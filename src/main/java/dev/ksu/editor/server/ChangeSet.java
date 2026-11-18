@@ -17,7 +17,7 @@ final class ChangeSet {
     static void checkLocation(EntityPlayerMP player, BlockPos pos) {
         WorldServer world = player.getServerWorld();
         if (pos.getY() < 0 || pos.getY() >= world.getHeight() || !world.getWorldBorder().contains(pos)
-                || player.getDistanceSqToCenter(pos) > Limits.RANGE * Limits.RANGE)
+                || (ServerRules.reach() > 0 && player.getDistanceSqToCenter(pos) > ServerRules.reach() * ServerRules.reach()))
             throw new EditFailure(Result.RANGE);
         if (!world.isBlockLoaded(pos, false)) throw new EditFailure(Result.UNLOADED);
     }

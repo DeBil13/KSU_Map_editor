@@ -21,7 +21,9 @@ final class EditOperations {
     private static final Map<Tool, Planner> PLANNERS = new EnumMap<>(Tool.class);
     static {
         PLANNERS.put(Tool.LINE, EditOperations::line);
-        for (Tool t : Tool.values()) if (t.brush) PLANNERS.put(t, EditOperations::terrain);
+        PLANNERS.put(Tool.RAISE, EditOperations::terrain);
+        PLANNERS.put(Tool.LOWER, EditOperations::terrain);
+        PLANNERS.put(Tool.LEVEL, EditOperations::terrain);
     }
 
     static ChangeSet plan(EntityPlayerMP player, Box clip, EditRequest r) {
@@ -29,6 +31,9 @@ final class EditOperations {
         if (planner == null || r.mask == null || r.radius < 1 || r.radius > Limits.MAX_RADIUS
                 || r.step < 1 || r.step > Limits.MAX_STEP || r.level < 0 || r.level > 255
                 || r.diameter < 1 || r.diameter > Limits.MAX_DIAMETER)
+            throw new EditFailure(Result.INVALID);
+        if (r.mask != Mask.OFF && (r.maskBlock < 0 || r.maskBlock > 4095
+                || Block.getIdFromBlock(Block.getBlockById(r.maskBlock)) != r.maskBlock))
             throw new EditFailure(Result.INVALID);
         ChangeSet changes = new ChangeSet();
         planner.plan(player, clip, r, changes);
@@ -38,8 +43,8 @@ final class EditOperations {
     private static void line(EntityPlayerMP player, Box clip, EditRequest r, ChangeSet out) {
         if (r.a.distanceSq(r.b) > Limits.MAX_LINE * Limits.MAX_LINE) throw new EditFailure(Result.LIMIT);
         WorldServer world = player.getServerWorld();
-        IBlockState fill = Block.getStateById(r.material);
-        if (fill == null || Block.getStateId(fill) != r.material || !canPlace(fill)
+        IBlockState fill = Block.BLOCK_STATE_IDS.getByValue(r.material);
+        if (fill == null || !canPlace(fill)
                 || fill.getBlockHardness(world, r.a) < 0) throw new EditFailure(Result.MATERIAL);
         for (BlockPos p : Footprints.line(r.a, r.b, r.diameter)) {
             if (clip != null && !clip.contains(p)) continue;

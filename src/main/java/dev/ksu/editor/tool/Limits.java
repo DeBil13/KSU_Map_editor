@@ -1,7 +1,7 @@
 package dev.ksu.editor.tool;
 
 public final class Limits {
-    public static final int RANGE = 96;
+    public static final int PICK_DISTANCE = 128;
     public static final int MAX_RADIUS = 8;
     public static final int MAX_STEP = 6;
     public static final int MAX_DIAMETER = 9;

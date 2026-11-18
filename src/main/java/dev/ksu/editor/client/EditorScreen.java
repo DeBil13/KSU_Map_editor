@@ -30,7 +30,7 @@ final class EditorScreen extends GuiScreen {
     }
 
     @Override public void initGui() {
-        if (camera == null) camera = new EditorCamera(mc);
+        if (camera == null) camera = new EditorCamera(mc, model.reach);
         desk.refresh(width, height);
     }
 

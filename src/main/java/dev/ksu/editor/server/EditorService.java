@@ -79,6 +79,7 @@ public final class EditorService {
     private void send(EntityPlayerMP player, Session s, Result result, long token, int count) {
         EditorReply reply = new EditorReply(result, token, player.dimension);
         reply.count = count;
+        reply.reach = ServerRules.reach();
         if (s != null) {
             reply.selection = s.selection;
             reply.undo = s.undo.size();

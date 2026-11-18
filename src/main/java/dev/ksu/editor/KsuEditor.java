@@ -3,6 +3,7 @@ package dev.ksu.editor;
 import dev.ksu.editor.network.EditorChannel;
 import dev.ksu.editor.server.AccessCommand;
 import dev.ksu.editor.server.EditorService;
+import dev.ksu.editor.server.ServerRules;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.SidedProxy;
@@ -14,6 +15,10 @@ public final class KsuEditor {
     public static final String ID = "ksueditor";
     @SidedProxy(clientSide = "dev.ksu.editor.client.ClientProxy", serverSide = "dev.ksu.editor.CommonProxy")
     public static CommonProxy proxy;
+
+    @Mod.EventHandler public void configure(FMLPreInitializationEvent event) {
+        ServerRules.load(event.getSuggestedConfigurationFile());
+    }
 
     @Mod.EventHandler public void init(FMLInitializationEvent event) {
         EditorChannel.register();

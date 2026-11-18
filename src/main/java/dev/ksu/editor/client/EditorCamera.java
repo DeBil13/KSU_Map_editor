@@ -1,6 +1,5 @@
 package dev.ksu.editor.client;
 
-import dev.ksu.editor.tool.Limits;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityOtherPlayerMP;
 import net.minecraft.entity.Entity;
@@ -14,11 +13,12 @@ final class EditorCamera {
     final EntityOtherPlayerMP eye;
     private final Minecraft mc;
     private final Entity previous;
-    private final int perspective;
+    private final int perspective, reach;
     private int cursorX, cursorY;
     boolean looking;
 
-    EditorCamera(Minecraft mc) {
+    EditorCamera(Minecraft mc, int reach) {
+        this.reach = reach;
         this.mc = mc;
         previous = mc.getRenderViewEntity();
         perspective = mc.gameSettings.thirdPersonView;
@@ -74,7 +74,7 @@ final class EditorCamera {
         Vec3d next = eye.getPositionVector().add(movement.normalize().scale(speed));
         Vec3d origin = mc.player.getPositionVector();
         Vec3d offset = next.subtract(origin);
-        if (offset.length() > Limits.RANGE - 2) next = origin.add(offset.normalize().scale(Limits.RANGE - 2));
+        if (reach > 0 && offset.length() > reach) next = origin.add(offset.normalize().scale(reach));
         eye.setPosition(next.x, MathHelper.clamp(next.y, 0, 255), next.z);
     }
 

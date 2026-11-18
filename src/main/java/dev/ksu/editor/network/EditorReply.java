@@ -15,7 +15,7 @@ public final class EditorReply implements IMessage {
 
     public Result result;
     public long session;
-    public int dimension, count, undo, redo;
+    public int dimension, count, undo, redo, reach;
     public Box selection;
 
     public EditorReply() {}
@@ -28,6 +28,7 @@ public final class EditorReply implements IMessage {
     @Override public void toBytes(ByteBuf buf) {
         buf.writeByte(result.ordinal()).writeLong(session).writeInt(dimension).writeInt(count)
             .writeByte(undo).writeByte(redo).writeBoolean(selection != null);
+        if (result == Result.OPENED) buf.writeShort(reach);
         if (selection != null) buf.writeLong(selection.min.toLong()).writeLong(selection.max.toLong());
     }
 
@@ -38,6 +39,8 @@ public final class EditorReply implements IMessage {
         count = buf.readInt();
         undo = buf.readUnsignedByte();
         redo = buf.readUnsignedByte();
-        if (buf.readBoolean()) selection = new Box(BlockPos.fromLong(buf.readLong()), BlockPos.fromLong(buf.readLong()));
+        boolean hasSelection = buf.readBoolean();
+        if (result == Result.OPENED) reach = buf.readUnsignedShort();
+        if (hasSelection) selection = new Box(BlockPos.fromLong(buf.readLong()), BlockPos.fromLong(buf.readLong()));
     }
 }

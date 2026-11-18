@@ -27,7 +27,7 @@ final class WorldOverlay {
         Vec3d near = unproject(pixelX, pixelY, 0);
         Vec3d far = unproject(pixelX, pixelY, 0.9f);
         if (near == null || far == null) return null;
-        Vec3d end = near.add(far.subtract(near).normalize().scale(Limits.RANGE));
+        Vec3d end = near.add(far.subtract(near).normalize().scale(Limits.PICK_DISTANCE));
         return Minecraft.getMinecraft().world.rayTraceBlocks(near, end, false, true, false);
     }
 

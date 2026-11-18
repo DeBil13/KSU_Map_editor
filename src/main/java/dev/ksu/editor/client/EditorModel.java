@@ -17,7 +17,7 @@ final class EditorModel {
     enum Pick { NONE, MATERIAL, MASK, HEIGHT }
 
     final long token;
-    final int dimension;
+    final int dimension, reach;
     Tool tool = Tool.SELECT;
     Pick pick = Pick.NONE;
     Mask mask = Mask.OFF;
@@ -34,6 +34,7 @@ final class EditorModel {
     EditorModel(EditorReply opened) {
         token = opened.session;
         dimension = opened.dimension;
+        reach = opened.reach;
         accept(opened);
     }
 
@@ -113,7 +114,7 @@ final class EditorModel {
         r.step = step;
         r.diameter = diameter;
         r.level = level == null ? 0 : level;
-        r.material = Block.getStateId(material);
+        r.material = Block.BLOCK_STATE_IDS.get(material);
         r.mask = mask;
         r.maskBlock = Block.getIdFromBlock(maskBlock);
         submit(r);
