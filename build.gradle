@@ -1,0 +1,48 @@
+buildscript {
+    repositories {
+        maven { url 'https://maven.minecraftforge.net/' }
+        mavenCentral()
+    }
+    dependencies { classpath 'net.minecraftforge.gradle:ForgeGradle:3.0.197' }
+}
+apply plugin: 'net.minecraftforge.gradle'
+
+group = 'dev.ksu'
+version = '0.1.0'
+archivesBaseName = 'ksu-map-editor-1.12.2'
+sourceCompatibility = targetCompatibility = JavaVersion.VERSION_1_8
+tasks.withType(JavaCompile) { options.encoding = 'UTF-8' }
+sourceSets.main.output.resourcesDir = sourceSets.main.output.classesDirs.singleFile
+
+minecraft {
+    mappings channel: 'stable', version: '39-1.12'
+    runs {
+        client { workingDirectory project.file('run/client') }
+        server { workingDirectory project.file('run/server') }
+    }
+}
+
+repositories {
+    maven { url 'https://maven.minecraftforge.net/' }
+    mavenCentral()
+}
+configurations { forgeRuntimeDefinitions }
+def forgeVersion = 'net.minecraftforge:forge:1.12.2-14.23.5.2860'
+dependencies {
+    minecraft forgeVersion
+    forgeRuntimeDefinitions "${forgeVersion}:universal@jar"
+    testImplementation 'junit:junit:4.13.2'
+}
+
+jar.finalizedBy('reobfJar')
+
+// LegacyDev's merge tool injects a different Side enum. Use Forge's own enum for dev launches.
+task prepareDevSide(type: Sync) {
+    from { zipTree(configurations.forgeRuntimeDefinitions.singleFile) }
+    include 'net/minecraftforge/fml/relauncher/Side.class'
+    into "$buildDir/dev-side"
+}
+tasks.withType(JavaExec).matching { it.name in ['runClient', 'runServer'] }.all {
+    dependsOn prepareDevSide
+    doFirst { classpath = files(prepareDevSide.destinationDir) + classpath }
+}
