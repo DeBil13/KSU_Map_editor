@@ -62,16 +62,16 @@ final class EditorCamera {
         eye.prevRotationPitch = eye.rotationPitch = pitch;
     }
 
-    void tick() {
+    void tick(double multiplier, boolean moving) {
         rememberPosition();
-        if (!Display.isActive()) return;
+        if (!moving || !Display.isActive()) return;
         double forward = axis(EditorKeys.held(EditorKeys.FORWARD), EditorKeys.held(EditorKeys.BACK));
         double left = axis(EditorKeys.held(EditorKeys.LEFT), EditorKeys.held(EditorKeys.RIGHT));
         double up = axis(EditorKeys.held(EditorKeys.UP), EditorKeys.held(EditorKeys.DOWN));
         double yaw = Math.toRadians(eye.rotationYaw);
         Vec3d movement = eye.getLookVec().scale(forward).add(left * Math.cos(yaw), up, left * Math.sin(yaw));
         double speed = EditorKeys.held(EditorKeys.FAST) ? 1.35 : 0.4;
-        Vec3d next = eye.getPositionVector().add(movement.normalize().scale(speed));
+        Vec3d next = eye.getPositionVector().add(movement.normalize().scale(speed * multiplier));
         Vec3d origin = mc.player.getPositionVector();
         Vec3d offset = next.subtract(origin);
         if (reach > 0 && offset.length() > reach) next = origin.add(offset.normalize().scale(reach));

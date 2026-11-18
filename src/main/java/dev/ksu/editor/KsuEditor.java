@@ -9,8 +9,8 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.SidedProxy;
 import net.minecraftforge.fml.common.event.*;
 
-@Mod(modid = KsuEditor.ID, name = "KSU Map Editor", version = "0.1.0",
-     acceptedMinecraftVersions = "[1.12.2]", acceptableRemoteVersions = "[0.1.0]")
+@Mod(modid = KsuEditor.ID, name = "KSU Map Editor", version = "0.1.1",
+     acceptedMinecraftVersions = "[1.12.2]", acceptableRemoteVersions = "[0.1.1]")
 public final class KsuEditor {
     public static final String ID = "ksueditor";
     @SidedProxy(clientSide = "dev.ksu.editor.client.ClientProxy", serverSide = "dev.ksu.editor.CommonProxy")

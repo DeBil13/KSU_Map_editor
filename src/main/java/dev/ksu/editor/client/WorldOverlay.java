@@ -21,6 +21,7 @@ final class WorldOverlay {
     private final FloatBuffer vector = BufferUtils.createFloatBuffer(3);
     private Vec3d origin;
     RayTraceResult hover;
+    BlockPos inspected;
 
     RayTraceResult pick(int pixelX, int pixelY) {
         if (origin == null) return null;
@@ -45,8 +46,10 @@ final class WorldOverlay {
         GL11.glGetInteger(GL11.GL_VIEWPORT, viewport);
         boolean look = screen.camera != null && screen.camera.looking;
         int x = look ? mc.displayWidth / 2 : Mouse.getX(), y = look ? mc.displayHeight / 2 : Mouse.getY();
-        hover = look || screen.inView(x * screen.width / mc.displayWidth, screen.height - 1 - y * screen.height / mc.displayHeight)
-                ? pick(x, y) : null;
+        boolean pointing = look || screen.inView(x * screen.width / mc.displayWidth,
+                screen.height - 1 - y * screen.height / mc.displayHeight);
+        hover = pointing ? pick(x, y) : null;
+        if (pointing) inspected = hover == null ? null : hover.getBlockPos();
         EditorModel m = screen.model;
         BlockPos target = m.target(hover);
 

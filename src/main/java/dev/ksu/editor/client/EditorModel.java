@@ -18,6 +18,8 @@ final class EditorModel {
 
     final long token;
     final int dimension, reach;
+    final EditorPreferences preferences = new EditorPreferences();
+    private IBlockState submittedMaterial;
     Tool tool = Tool.SELECT;
     Pick pick = Pick.NONE;
     Mask mask = Mask.OFF;
@@ -35,10 +37,13 @@ final class EditorModel {
         token = opened.session;
         dimension = opened.dimension;
         reach = opened.reach;
+        if (!preferences.recent().isEmpty()) material = preferences.recent().get(0);
         accept(opened);
     }
 
     void accept(EditorReply reply) {
+        if (submittedMaterial != null && reply.result == EditorReply.Result.CHANGED) preferences.remember(submittedMaterial);
+        submittedMaterial = null;
         pending = false;
         selection = reply.selection;
         undo = reply.undo;
@@ -70,14 +75,8 @@ final class EditorModel {
         if (hit == null) { note("ksu.hint.miss"); return; }
         IBlockState state = Minecraft.getMinecraft().world.getBlockState(hit.getBlockPos());
         switch (kind) {
-            case MATERIAL:
-                material = state;
-                note("ksu.picked.material", stateName(state));
-                break;
-            case MASK:
-                maskBlock = state.getBlock();
-                if (mask == Mask.OFF) mask = Mask.ONLY;
-                note("ksu.picked.mask", maskBlock.getLocalizedName());
+            case MATERIAL: case MASK:
+                useBlock(kind, state);
                 break;
             case HEIGHT:
                 level = hit.getBlockPos().getY();
@@ -86,6 +85,24 @@ final class EditorModel {
             default: break;
         }
         pick = Pick.NONE;
+    }
+
+    void useBlock(Pick kind, IBlockState state) {
+        pick = Pick.NONE;
+        if (kind == Pick.MASK) {
+            maskBlock = state.getBlock();
+            if (mask == Mask.OFF) mask = Mask.ONLY;
+            note("ksu.picked.mask", maskBlock.getLocalizedName());
+        } else if (kind == Pick.MATERIAL) {
+            Minecraft mc = Minecraft.getMinecraft();
+            if (!LineMaterial.canPlace(state, mc.world, mc.player.getPosition())) {
+                note("ksu.result.material");
+                return;
+            }
+            material = state;
+            preferences.remember(state);
+            note("ksu.picked.material", stateName(state));
+        }
     }
 
     BlockPos target(RayTraceResult hit) {
@@ -117,6 +134,7 @@ final class EditorModel {
         r.material = Block.BLOCK_STATE_IDS.get(material);
         r.mask = mask;
         r.maskBlock = Block.getIdFromBlock(maskBlock);
+        if (tool == Tool.LINE) submittedMaterial = material;
         submit(r);
         return tool.brush;
     }
@@ -152,7 +170,7 @@ final class EditorModel {
 
     static String stateName(IBlockState state) {
         Block block = state.getBlock();
-        ItemStack stack = new ItemStack(block, 1, block.damageDropped(state));
+        ItemStack stack = EditorArt.stack(state);
         return stack.isEmpty() ? block.getLocalizedName() : stack.getDisplayName();
     }
 }

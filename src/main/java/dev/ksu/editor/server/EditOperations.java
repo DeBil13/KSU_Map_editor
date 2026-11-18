@@ -6,7 +6,6 @@ import dev.ksu.editor.tool.*;
 import java.util.EnumMap;
 import java.util.Map;
 import net.minecraft.block.Block;
-import net.minecraft.block.BlockFalling;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
@@ -44,8 +43,7 @@ final class EditOperations {
         if (r.a.distanceSq(r.b) > Limits.MAX_LINE * Limits.MAX_LINE) throw new EditFailure(Result.LIMIT);
         WorldServer world = player.getServerWorld();
         IBlockState fill = Block.BLOCK_STATE_IDS.getByValue(r.material);
-        if (fill == null || !canPlace(fill)
-                || fill.getBlockHardness(world, r.a) < 0) throw new EditFailure(Result.MATERIAL);
+        if (!LineMaterial.canPlace(fill, world, r.a)) throw new EditFailure(Result.MATERIAL);
         for (BlockPos p : Footprints.line(r.a, r.b, r.diameter)) {
             if (clip != null && !clip.contains(p)) continue;
             ChangeSet.checkLocation(player, p);
@@ -56,11 +54,6 @@ final class EditOperations {
 
     private static boolean accepts(EditRequest r, IBlockState before) {
         return r.mask.accepts(Block.getIdFromBlock(before.getBlock()), r.maskBlock);
-    }
-
-    private static boolean canPlace(IBlockState state) {
-        return state.isFullCube() && state.getMaterial().isSolid() && !state.getBlock().hasTileEntity(state)
-                && !(state.getBlock() instanceof BlockFalling);
     }
 
     private static void terrain(EntityPlayerMP player, Box clip, EditRequest r, ChangeSet out) {
@@ -99,7 +92,7 @@ final class EditOperations {
 
     private static void shapeColumn(EntityPlayerMP player, Box clip, ChangeSet out,
                                     BlockPos top, IBlockState soil, int delta) {
-        if (delta > 0 && (!canPlace(soil) || soil.getBlockHardness(player.world, top) < 0)) return;
+        if (delta > 0 && !LineMaterial.canPlace(soil, player.world, top)) return;
         for (int i = 0; i < Math.abs(delta); i++) {
             BlockPos p = delta > 0 ? top.up(i + 1) : top.down(i);
             if (p.getY() < 0 || p.getY() >= player.world.getHeight()) break;

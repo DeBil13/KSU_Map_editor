@@ -1,33 +1,36 @@
 package dev.ksu.editor.client;
 
-import dev.ksu.editor.KsuEditor;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.util.ResourceLocation;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.MathHelper;
 import net.minecraftforge.common.config.Configuration;
 
 final class FloatingPanel extends Gui {
-    static final int HEADER = 15, FOOTER = 16, MARGIN = 4, ROW = 15;
-    private static final int TEXT = 0xffe4ebe9, DIM = 0xffa1adae, AMBER = 0xffefc082;
+    static final int HEADER = 11, FOOTER = 14, MARGIN = 2, MIN_WIDTH = 62, MAX_WIDTH = 192;
+    private static final int ROW = 13, GRID = 15, PAD = 2;
     final String id;
     int x, y, w, h;
-    boolean folded;
+    boolean folded, floating;
     private double u, v;
-    private int cursor;
-    private final List<Cell> cells = new ArrayList<>();
+    private int cursor, gridCount;
     private String title;
+    private final List<Cell> cells = new ArrayList<>();
 
-    FloatingPanel(String id, int width, double u, double v, boolean folded, Configuration cfg) {
+    FloatingPanel(String id, int width, boolean right, boolean folded, Configuration cfg) {
         this.id = id;
-        this.w = cfg.getInt("width", id, width, 78, 192, "");
-        this.u = cfg.getFloat("x", id, (float) u, 0, 1, "");
-        this.v = cfg.getFloat("y", id, (float) v, 0, 1, "");
+        boolean legacy = cfg.hasKey(id, "x") && !cfg.hasKey(id, "floating");
+        w = cfg.getInt("width", id, width, MIN_WIDTH, MAX_WIDTH, "");
+        u = cfg.getFloat("x", id, right ? 1 : 0, 0, 1, "");
+        v = cfg.getFloat("y", id, 0, 0, 1, "");
         this.folded = cfg.getBoolean("folded", id, folded, "");
+        // 0.1.0 saved even untouched panels. Re-dock its defaults and keep custom positions and sizes.
+        boolean oldDefault = u == ("tools".equals(id) ? 0 : 1) && v == ("mask".equals(id) ? 1 : 0);
+        floating = cfg.getBoolean("floating", id, legacy && !oldDefault, "");
+        if (legacy && w == ("tools".equals(id) ? 90 : 112)) w = width;
     }
 
     void save(Configuration cfg) {
@@ -35,63 +38,68 @@ final class FloatingPanel extends Gui {
         cfg.get(id, "x", u).set(u);
         cfg.get(id, "y", v).set(v);
         cfg.get(id, "folded", folded).set(folded);
+        cfg.get(id, "floating", floating).set(floating);
     }
 
     void begin(String title) {
         this.title = title;
         cells.clear();
-        cursor = HEADER + 3;
+        cursor = HEADER + PAD;
+        gridCount = 0;
     }
 
-    void button(String text, String tip, boolean selected, Runnable action) {
-        add(3, cursor, w - 6, text, tip, selected, action, null);
+    void tile(String icon, ItemStack stack, String tip, boolean selected, Runnable action) {
+        int columns = Math.max(1, (w - PAD * 2) / GRID);
+        add(PAD + gridCount % columns * GRID, cursor + gridCount / columns * GRID, GRID - 1, GRID - 1,
+                "", icon, stack, tip, selected, action);
+        gridCount++;
+    }
+
+    private void finishGrid() {
+        int columns = Math.max(1, (w - PAD * 2) / GRID);
+        cursor += (gridCount + columns - 1) / columns * GRID;
+        gridCount = 0;
+    }
+
+    void row(String value, String icon, ItemStack stack, String tip, boolean selected, Runnable action) {
+        finishGrid();
+        add(PAD, cursor, w - 2 * PAD, ROW - 1, value, icon, stack, tip, selected, action);
         cursor += ROW;
     }
 
-    void tool(String id, String text, String tip, boolean selected, Runnable action) {
-        add(3, cursor, w - 6, text, tip, selected, action,
-                new ResourceLocation(KsuEditor.ID, "textures/gui/tools/" + id + ".png"));
+    void stepper(String value, Runnable less, Runnable more, String tip) {
+        finishGrid();
+        add(PAD, cursor, w - PAD * 2 - ROW * 2, ROW - 1, value, null, ItemStack.EMPTY, tip, false, null);
+        add(w - PAD - ROW * 2, cursor, ROW - 1, ROW - 1, "", "actions/minus", ItemStack.EMPTY, tip, false, less);
+        add(w - PAD - ROW, cursor, ROW - 1, ROW - 1, "", "actions/plus", ItemStack.EMPTY, tip, false, more);
         cursor += ROW;
     }
 
-    void pair(String left, String right, Runnable a, Runnable b, String tipA, String tipB) {
-        int half = (w - 7) / 2;
-        add(3, cursor, half, left, tipA, false, a, null);
-        add(half + 4, cursor, w - 7 - half, right, tipB, false, b, null);
-        cursor += ROW;
+    private void add(int left, int top, int width, int height, String text, String icon, ItemStack stack,
+                     String tip, boolean selected, Runnable action) {
+        cells.add(new Cell(left, top, width, height, text, icon, stack, tip, selected, action));
     }
 
-    void stepper(String text, Runnable less, Runnable more, String tip) {
-        add(3, cursor, w - 37, text, tip, false, null, null);
-        add(w - 32, cursor, 14, "−", tip, false, less, null);
-        add(w - 17, cursor, 14, "+", tip, false, more, null);
-        cursor += ROW;
+    void layout(int width, int height, boolean right, int dockY) {
+        finishGrid();
+        h = folded ? HEADER : cursor + 1;
+        x = MARGIN + (floating ? (int) Math.round(u * availableX(width)) : right ? availableX(width) : 0);
+        y = MARGIN + (floating ? (int) Math.round(v * availableY(height)) : Math.min(dockY - MARGIN, availableY(height)));
     }
 
-    private void add(int left, int top, int width, String text, String tip, boolean selected, Runnable action, ResourceLocation icon) {
-        cells.add(new Cell(left, top, width, text, tip, selected, action, icon));
-    }
-
-    void layout(int screenW, int screenH) {
-        h = folded ? HEADER : cursor + 2;
-        x = MARGIN + (int) Math.round(u * availableX(screenW));
-        y = MARGIN + (int) Math.round(v * availableY(screenH));
-    }
-
-    void move(int left, int top, int screenW, int screenH) {
-        u = MathHelper.clamp((left - MARGIN) / (double) Math.max(1, availableX(screenW)), 0, 1);
-        v = MathHelper.clamp((top - MARGIN) / (double) Math.max(1, availableY(screenH)), 0, 1);
-        layout(screenW, screenH);
+    void move(int left, int top, int width, int height) {
+        floating = true;
+        u = MathHelper.clamp((left - MARGIN) / (double) Math.max(1, availableX(width)), 0, 1);
+        v = MathHelper.clamp((top - MARGIN) / (double) Math.max(1, availableY(height)), 0, 1);
+        layout(width, height, false, MARGIN);
     }
 
     private int availableX(int width) { return Math.max(0, width - w - 2 * MARGIN); }
     private int availableY(int height) { return Math.max(0, height - FOOTER - h - 2 * MARGIN); }
-
     boolean contains(int mx, int my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
-    boolean isEdge(int mx, int my) { return !folded && mx >= x + w - 3 && my >= y + HEADER; }
+    boolean isEdge(int mx, int my) { return !folded && mx >= x + w - 2 && my >= y + HEADER; }
 
     String tooltip(int mx, int my) {
-        if (!contains(mx, my)) return "";
         if (my < y + HEADER) return EditorDesk.tr("ksu.ui.drag");
         if (isEdge(mx, my)) return EditorDesk.tr("ksu.ui.resize");
         Cell c = cell(mx, my);
@@ -109,43 +117,51 @@ final class FloatingPanel extends Gui {
     }
 
     void draw(int mx, int my, boolean onTopAtMouse) {
-        Minecraft mc = Minecraft.getMinecraft();
-        FontRenderer font = mc.fontRenderer;
-        drawRect(x + 1, y + 2, x + w + 1, y + h + 2, 0x55000000);
-        drawRect(x, y, x + w, y + h, 0xee172427);
-        drawRect(x, y, x + w, y + HEADER, 0xfa233336);
-        drawRect(x, y, x + 2, y + HEADER, 0xff83bab2);
-        font.drawString(font.trimStringToWidth(title, w - 22), x + 6, y + 4, TEXT);
-        font.drawString(folded ? "+" : "−", x + w - 11, y + 4, DIM);
+        FontRenderer font = Minecraft.getMinecraft().fontRenderer;
+        drawRect(x, y, x + w, y + h, EditorArt.PANEL);
+        drawRect(x, y, x + w, y + HEADER, EditorArt.HEADER);
+        drawRect(x, y + HEADER - 1, x + w, y + HEADER, EditorArt.RULE);
+        String tab = font.trimStringToWidth(title, w - 18);
+        drawRect(x + 1, y + 1, x + 6 + font.getStringWidth(tab), y + HEADER - 1, EditorArt.TAB);
+        font.drawString(tab, x + 3, y + 1, EditorArt.TEXT);
+        EditorArt.icon(folded ? "actions/expand" : "actions/collapse", x + w - 11, y, 10, true);
         if (folded) return;
         for (Cell c : cells) {
             int left = x + c.left, top = y + c.top;
-            boolean hover = onTopAtMouse && c.contains(mx - x, my - y) && c.action != null;
-            if (c.action != null) drawRect(left, top, left + c.w, top + ROW - 1,
-                    hover ? 0xff41514b : c.selected ? 0xff364a45 : 0xe32a383a);
-            if (c.selected) drawRect(left, top, left + 2, top + ROW - 1, AMBER);
-            int tx = left + 4;
-            if (c.icon != null) {
-                GlStateManager.color(1, 1, 1, 1);
-                mc.getTextureManager().bindTexture(c.icon);
-                drawModalRectWithCustomSizedTexture(tx, top + 2, 0, 0, 10, 10, 10, 10);
-                tx += 14;
+            boolean hovered = onTopAtMouse && c.contains(mx - x, my - y) && c.action != null;
+            if (c.action != null || c.text.isEmpty())
+                drawRect(left, top, left + c.w, top + c.h, hovered ? EditorArt.HOVER : c.selected ? EditorArt.ACTIVE
+                        : c.icon != null ? EditorArt.TILE : EditorArt.SLOT);
+            if (c.selected) drawRect(left, top + c.h - 1, left + c.w, top + c.h, EditorArt.ACCENT);
+            int size = c.h - 2;
+            int imageX = c.text.isEmpty() ? left + (c.w - size) / 2 : left + 1;
+            int textX = left + 2;
+            if (c.icon != null || !c.stack.isEmpty()) {
+                if (c.icon != null) EditorArt.icon(c.icon, imageX, top + 1, size, true);
+                else EditorArt.item(c.stack, imageX, top + 1, size, false);
+                textX = imageX + size + 3;
             }
-            String label = font.trimStringToWidth(c.text, Math.max(1, left + c.w - tx - 2));
-            font.drawString(label, tx, top + 3, c.selected ? AMBER : c.action == null ? DIM : TEXT);
+            if (!c.text.isEmpty()) {
+                String label = font.trimStringToWidth(c.text, Math.max(1, left + c.w - textX - 1));
+                font.drawString(label, textX, top + 2, c.action == null ? EditorArt.MUTED : EditorArt.TEXT);
+            }
         }
     }
 
     private static final class Cell {
-        final int left, top, w;
-        final String text, tip;
+        final int left, top, w, h;
+        final String text, icon, tip;
+        final ItemStack stack;
         final boolean selected;
         final Runnable action;
-        final ResourceLocation icon;
-        Cell(int left, int top, int w, String text, String tip, boolean selected, Runnable action, ResourceLocation icon) {
-            this.left = left; this.top = top; this.w = w;
-            this.text = text; this.tip = tip; this.selected = selected; this.action = action; this.icon = icon;
+
+        Cell(int left, int top, int w, int h, String text, String icon, ItemStack stack,
+             String tip, boolean selected, Runnable action) {
+            this.left = left; this.top = top; this.w = w; this.h = h;
+            this.text = text; this.icon = icon; this.stack = stack;
+            this.tip = tip; this.selected = selected; this.action = action;
         }
-        boolean contains(int x, int y) { return x >= left && x < left + w && y >= top && y < top + ROW - 1; }
+
+        boolean contains(int x, int y) { return x >= left && x < left + w && y >= top && y < top + h; }
     }
 }

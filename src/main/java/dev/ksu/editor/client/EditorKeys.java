@@ -19,6 +19,9 @@ final class EditorKeys {
     static final KeyBinding APPLY = bind("apply", -100);
     static final KeyBinding LOOK = bind("look", -99);
     static final KeyBinding PANELS = bind("panels", Keyboard.KEY_TAB);
+    static final KeyBinding INVENTORY = bind("inventory", Keyboard.KEY_E);
+    static final KeyBinding SLOWER = bind("slower", Keyboard.KEY_MINUS);
+    static final KeyBinding FASTER = bind("faster", Keyboard.KEY_EQUALS);
     static final KeyBinding MATERIAL = bind("material", -98);
     static final KeyBinding MASK = bind("mask", Keyboard.KEY_M);
     static final KeyBinding HEIGHT = bind("height", Keyboard.KEY_V);
@@ -43,6 +46,18 @@ final class EditorKeys {
     static boolean held(KeyBinding key) {
         return GameSettings.isKeyDown(key) && (key.getKeyModifier() == KeyModifier.NONE
                 || key.getKeyModifier().isActive(key.getKeyConflictContext()));
+    }
+
+    static String speedLabel(KeyBinding binding) {
+        if (!binding.isSetToDefaultValue()) return binding.getDisplayName();
+        return binding == FASTER ? "+" : "−";
+    }
+
+    static boolean speedKey(KeyBinding binding, int code, char typed) {
+        if (binding.isActiveAndMatches(code)) return true;
+        if (!binding.isSetToDefaultValue() || KeyModifier.CONTROL.isActive() || KeyModifier.ALT.isActive()) return false;
+        if (binding == FASTER) return code == Keyboard.KEY_ADD || typed == '+';
+        return code == Keyboard.KEY_SUBTRACT || typed == '-';
     }
 
     private static KeyBinding bind(String key, int code) { return register(key, IN_EDITOR, KeyModifier.NONE, code); }
