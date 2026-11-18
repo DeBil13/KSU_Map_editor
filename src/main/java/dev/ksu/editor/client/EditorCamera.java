@@ -1,0 +1,96 @@
+package dev.ksu.editor.client;
+
+import dev.ksu.editor.tool.Limits;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityOtherPlayerMP;
+import net.minecraft.entity.Entity;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
+import org.lwjgl.input.Mouse;
+import org.lwjgl.opengl.Display;
+
+/** Local view entity. Never inserted into the world or used as the network player. */
+final class EditorCamera {
+    final EntityOtherPlayerMP eye;
+    private final Minecraft mc;
+    private final Entity previous;
+    private final int perspective;
+    private int cursorX, cursorY;
+    boolean looking;
+
+    EditorCamera(Minecraft mc) {
+        this.mc = mc;
+        previous = mc.getRenderViewEntity();
+        perspective = mc.gameSettings.thirdPersonView;
+        eye = new EntityOtherPlayerMP(mc.world, mc.player.getGameProfile());
+        eye.noClip = true;
+        eye.setPosition(mc.player.posX, mc.player.posY + mc.player.getEyeHeight() - eye.getEyeHeight(), mc.player.posZ);
+        angles(mc.player.rotationYaw, mc.player.rotationPitch);
+        rememberPosition();
+        mc.gameSettings.thirdPersonView = 0;
+        mc.setRenderViewEntity(eye);
+    }
+
+    void beginLook() {
+        if (looking || !Display.isActive()) return;
+        cursorX = Mouse.getX();
+        cursorY = Mouse.getY();
+        Mouse.setGrabbed(true);
+        Mouse.getDX();
+        Mouse.getDY();
+        looking = true;
+    }
+
+    void endLook() {
+        if (!looking) return;
+        looking = false;
+        Mouse.setGrabbed(false);
+        Mouse.setCursorPosition(cursorX, cursorY);
+    }
+
+    void rotate() {
+        if (!looking) return;
+        if (!Display.isActive() || !EditorKeys.held(EditorKeys.LOOK)) { endLook(); return; }
+        float f = mc.gameSettings.mouseSensitivity * 0.6f + 0.2f;
+        float gain = f * f * f * 8f * 0.15f;
+        angles(eye.rotationYaw + Mouse.getDX() * gain,
+                MathHelper.clamp(eye.rotationPitch - Mouse.getDY() * gain * (mc.gameSettings.invertMouse ? -1 : 1), -90, 90));
+    }
+
+    private void angles(float yaw, float pitch) {
+        eye.prevRotationYaw = eye.rotationYaw = eye.rotationYawHead = eye.prevRotationYawHead = yaw;
+        eye.prevRotationPitch = eye.rotationPitch = pitch;
+    }
+
+    void tick() {
+        rememberPosition();
+        if (!Display.isActive()) return;
+        double forward = axis(EditorKeys.held(EditorKeys.FORWARD), EditorKeys.held(EditorKeys.BACK));
+        double left = axis(EditorKeys.held(EditorKeys.LEFT), EditorKeys.held(EditorKeys.RIGHT));
+        double up = axis(EditorKeys.held(EditorKeys.UP), EditorKeys.held(EditorKeys.DOWN));
+        double yaw = Math.toRadians(eye.rotationYaw);
+        Vec3d movement = eye.getLookVec().scale(forward).add(left * Math.cos(yaw), up, left * Math.sin(yaw));
+        double speed = EditorKeys.held(EditorKeys.FAST) ? 1.35 : 0.4;
+        Vec3d next = eye.getPositionVector().add(movement.normalize().scale(speed));
+        Vec3d origin = mc.player.getPositionVector();
+        Vec3d offset = next.subtract(origin);
+        if (offset.length() > Limits.RANGE - 2) next = origin.add(offset.normalize().scale(Limits.RANGE - 2));
+        eye.setPosition(next.x, MathHelper.clamp(next.y, 0, 255), next.z);
+    }
+
+    private static int axis(boolean plus, boolean minus) { return (plus ? 1 : 0) - (minus ? 1 : 0); }
+
+    private void rememberPosition() {
+        eye.lastTickPosX = eye.prevPosX = eye.posX;
+        eye.lastTickPosY = eye.prevPosY = eye.posY;
+        eye.lastTickPosZ = eye.prevPosZ = eye.posZ;
+    }
+
+    void detach() {
+        endLook();
+        if (mc.getRenderViewEntity() == eye) {
+            mc.setRenderViewEntity(previous != null && previous.world == mc.world ? previous : mc.player);
+        }
+        mc.gameSettings.thirdPersonView = perspective;
+    }
+}
