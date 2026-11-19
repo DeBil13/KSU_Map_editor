@@ -150,14 +150,9 @@ final class EditorModel {
             return false;
         }
         EditRequest r = new EditRequest(EditRequest.Action.APPLY, token);
-        r.tool = tool;
+        r.settings = settings().snapshot();
         r.a = tool.twoPoints ? anchor : target;
         r.b = target;
-        ToolSettings settings = settings();
-        if (tool.brush) r.radius = settings.get(RADIUS);
-        if (tool == Tool.LINE) r.diameter = settings.get(DIAMETER);
-        if (tool == Tool.RAISE || tool == Tool.LOWER) r.step = settings.get(STEP);
-        if (tool == Tool.LEVEL) r.level = HEIGHT.visible(settings) ? settings.get(HEIGHT) : target.getY();
         r.material = Block.BLOCK_STATE_IDS.get(material);
         r.mask = mask;
         r.maskBlock = Block.getIdFromBlock(maskBlock);
@@ -196,7 +191,7 @@ final class EditorModel {
     void bounds(BlockPos a, BlockPos b) {
         if (pending || placement != null) return;
         EditRequest r = new EditRequest(EditRequest.Action.APPLY, token);
-        r.tool = Tool.SELECT;
+        r.settings = preferences.settings(Tool.SELECT).snapshot();
         r.a = a;
         r.b = b;
         cancelGesture();

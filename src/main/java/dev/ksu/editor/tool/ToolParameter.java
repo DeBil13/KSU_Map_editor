@@ -3,14 +3,17 @@ package dev.ksu.editor.tool;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.HashSet;
 import net.minecraft.util.math.BlockPos;
 
 /** A setting declaration shared by the inspector, preferences and server. Values live in ToolSettings. */
 public abstract class ToolParameter<T> {
+    public static final int MAX_TOKEN_LENGTH = 64;
     public final String id;
     public final T initial;
 
     protected ToolParameter(String id, T initial) {
+        if (id.isEmpty() || id.length() > MAX_TOKEN_LENGTH) throw new IllegalArgumentException(id);
         this.id = id;
         this.initial = initial;
     }
@@ -63,7 +66,9 @@ public abstract class ToolParameter<T> {
         public Choice(String id, String initial, String... choices) {
             super(id, initial);
             this.choices = Collections.unmodifiableList(Arrays.asList(choices.clone()));
-            if (!accepts(initial)) throw new IllegalArgumentException(id);
+            if (!accepts(initial) || new HashSet<>(this.choices).size() != choices.length) throw new IllegalArgumentException(id);
+            for (String choice : choices)
+                if (choice.isEmpty() || choice.length() > MAX_TOKEN_LENGTH) throw new IllegalArgumentException(choice);
         }
 
         @Override boolean accepts(String value) { return value != null && choices.contains(value); }

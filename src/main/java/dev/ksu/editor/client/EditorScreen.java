@@ -176,7 +176,7 @@ final class EditorScreen extends GuiScreen {
                     || (pos.getZ() >> 4) != (lastEye.getZ() >> 4) || lastViewDistance != distance) {
                 EditRequest view = new EditRequest(EditRequest.Action.VIEW, model.token);
                 view.a = pos;
-                view.radius = distance;
+                view.viewDistance = distance;
                 EditorChannel.request(view);
                 lastEye = pos;
                 lastViewDistance = distance;
