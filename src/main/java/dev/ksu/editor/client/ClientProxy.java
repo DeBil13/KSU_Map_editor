@@ -1,0 +1,93 @@
+package dev.ksu.editor.client;
+
+import dev.ksu.editor.CommonProxy;
+import dev.ksu.editor.network.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.INetHandler;
+import net.minecraft.util.MovementInput;
+import net.minecraft.util.text.TextComponentTranslation;
+import net.minecraftforge.client.event.*;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.InputEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
+import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
+
+public final class ClientProxy extends CommonProxy {
+    private INetHandler opening;
+
+    @Override public void init() {
+        EditorKeys.init();
+        MinecraftForge.EVENT_BUS.register(this);
+    }
+
+    @SubscribeEvent public void key(InputEvent.KeyInputEvent e) {
+        if (Keyboard.getEventKeyState() && !Keyboard.isRepeatEvent()) tryOpen(Keyboard.getEventKey());
+    }
+
+    @SubscribeEvent public void mouse(InputEvent.MouseInputEvent e) {
+        if (Mouse.getEventButtonState()) tryOpen(Mouse.getEventButton() - 100);
+    }
+
+    private void tryOpen(int code) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.currentScreen == null && mc.player != null && EditorKeys.OPEN.isActiveAndMatches(code)) {
+            opening = mc.getConnection();
+            EditorChannel.request(new EditRequest(EditRequest.Action.OPEN, 0));
+        }
+    }
+
+    @Override public void receive(INetHandler connection, EditorReply reply) {
+        Minecraft mc = Minecraft.getMinecraft();
+        mc.addScheduledTask(() -> {
+            if (connection != mc.getConnection() || mc.player == null) return;
+            EditorScreen screen = current();
+            if (reply.result == EditorReply.Result.OPENED) {
+                if (opening == connection && screen == null && mc.currentScreen == null && mc.player.dimension == reply.dimension) {
+                    mc.displayGuiScreen(new EditorScreen(reply));
+                } else if (screen == null) {
+                    EditorChannel.request(new EditRequest(EditRequest.Action.CLOSE, reply.session));
+                }
+                opening = null;
+            } else if (reply.result == EditorReply.Result.DENIED) {
+                opening = null;
+                if (screen != null && screen.model.token == reply.session) mc.displayGuiScreen(null);
+                mc.player.sendStatusMessage(new TextComponentTranslation(reply.result.key()), true);
+            } else if (screen != null && reply.session == screen.model.token) {
+                if (reply.result == EditorReply.Result.CLOSED || reply.dimension != mc.player.dimension) mc.displayGuiScreen(null);
+                else screen.reply(reply);
+            }
+        });
+    }
+
+    private static EditorScreen current() {
+        Minecraft mc = Minecraft.getMinecraft();
+        return mc.currentScreen instanceof EditorScreen ? (EditorScreen) mc.currentScreen : null;
+    }
+
+    @SubscribeEvent public void renderWorld(RenderWorldLastEvent e) {
+        EditorScreen screen = current();
+        if (screen != null) screen.worldOverlay.render(screen);
+    }
+
+    @SubscribeEvent public void renderTick(TickEvent.RenderTickEvent e) {
+        EditorScreen screen = current();
+        if (screen != null && screen.camera != null && e.phase == TickEvent.Phase.START) screen.camera.rotate();
+    }
+
+    @SubscribeEvent public void overlay(RenderGameOverlayEvent.Pre e) {
+        if (e.getType() == RenderGameOverlayEvent.ElementType.ALL && current() != null) e.setCanceled(true);
+    }
+
+    @SubscribeEvent public void hand(RenderHandEvent e) { if (current() != null) e.setCanceled(true); }
+
+    @SubscribeEvent public void blockHighlight(DrawBlockHighlightEvent e) { if (current() != null) e.setCanceled(true); }
+
+    @SubscribeEvent public void input(InputUpdateEvent e) {
+        if (current() == null || e.getEntityPlayer() != Minecraft.getMinecraft().player) return;
+        MovementInput input = e.getMovementInput();
+        input.moveForward = input.moveStrafe = 0;
+        input.jump = input.sneak = false;
+    }
+}

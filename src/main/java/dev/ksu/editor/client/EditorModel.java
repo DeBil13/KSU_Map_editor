@@ -1,0 +1,176 @@
+package dev.ksu.editor.client;
+
+import dev.ksu.editor.network.*;
+import dev.ksu.editor.tool.*;
+import java.util.Locale;
+import net.minecraft.block.Block;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.I18n;
+import net.minecraft.init.Blocks;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.RayTraceResult;
+
+final class EditorModel {
+    enum Pick { NONE, MATERIAL, MASK, HEIGHT }
+
+    final long token;
+    final int dimension, reach;
+    final EditorPreferences preferences = new EditorPreferences();
+    private IBlockState submittedMaterial;
+    Tool tool = Tool.SELECT;
+    Pick pick = Pick.NONE;
+    Mask mask = Mask.OFF;
+    Block maskBlock = Blocks.STONE;
+    IBlockState material = Blocks.STONE.getDefaultState();
+    Box selection;
+    BlockPos anchor;
+    Integer level;
+    int radius = 3, step = 1, diameter = 1, undo, redo;
+    boolean outside = true, pending;
+    private String notice = "";
+    private long noticeUntil;
+
+    EditorModel(EditorReply opened) {
+        token = opened.session;
+        dimension = opened.dimension;
+        reach = opened.reach;
+        if (!preferences.recent().isEmpty()) material = preferences.recent().get(0);
+        accept(opened);
+    }
+
+    void accept(EditorReply reply) {
+        if (submittedMaterial != null && reply.result == EditorReply.Result.CHANGED) preferences.remember(submittedMaterial);
+        submittedMaterial = null;
+        pending = false;
+        selection = reply.selection;
+        undo = reply.undo;
+        redo = reply.redo;
+        if (reply.result == EditorReply.Result.SELECTED || reply.result == EditorReply.Result.CHANGED
+                || reply.result == EditorReply.Result.CLEARED) anchor = null;
+        if (reply.result != EditorReply.Result.OPENED) note(reply.result.key(), reply.count);
+    }
+
+    void choose(Tool next) {
+        tool = next;
+        cancelGesture();
+        noticeUntil = 0;
+    }
+
+    boolean cancelGesture() {
+        boolean hadGesture = anchor != null || pick != Pick.NONE;
+        anchor = null;
+        pick = Pick.NONE;
+        return hadGesture;
+    }
+
+    void arm(Pick next) {
+        pick = pick == next ? Pick.NONE : next;
+        noticeUntil = 0;
+    }
+
+    void sample(Pick kind, RayTraceResult hit) {
+        if (hit == null) { note("ksu.hint.miss"); return; }
+        IBlockState state = Minecraft.getMinecraft().world.getBlockState(hit.getBlockPos());
+        switch (kind) {
+            case MATERIAL: case MASK:
+                useBlock(kind, state);
+                break;
+            case HEIGHT:
+                level = hit.getBlockPos().getY();
+                note("ksu.picked.height", level);
+                break;
+            default: break;
+        }
+        pick = Pick.NONE;
+    }
+
+    void useBlock(Pick kind, IBlockState state) {
+        pick = Pick.NONE;
+        if (kind == Pick.MASK) {
+            maskBlock = state.getBlock();
+            if (mask == Mask.OFF) mask = Mask.ONLY;
+            note("ksu.picked.mask", maskBlock.getLocalizedName());
+        } else if (kind == Pick.MATERIAL) {
+            Minecraft mc = Minecraft.getMinecraft();
+            if (!LineMaterial.canPlace(state, mc.world, mc.player.getPosition())) {
+                note("ksu.result.material");
+                return;
+            }
+            material = state;
+            preferences.remember(state);
+            note("ksu.picked.material", stateName(state));
+        }
+    }
+
+    BlockPos target(RayTraceResult hit) {
+        if (hit == null) return null;
+        return tool == Tool.LINE && outside && pick == Pick.NONE
+                ? hit.getBlockPos().offset(hit.sideHit) : hit.getBlockPos();
+    }
+
+    /** Returns true for a submitted terrain dab, allowing a held button to continue the stroke. */
+    boolean click(RayTraceResult hit) {
+        if (pending) return false;
+        if (hit == null) { note("ksu.hint.miss"); return false; }
+        if (pick != Pick.NONE) { sample(pick, hit); return false; }
+        if (tool == Tool.LEVEL && level == null) { sample(Pick.HEIGHT, hit); return false; }
+        BlockPos target = target(hit);
+        if (tool.twoPoints && anchor == null) {
+            anchor = target;
+            noticeUntil = 0;
+            return false;
+        }
+        EditRequest r = new EditRequest(EditRequest.Action.APPLY, token);
+        r.tool = tool;
+        r.a = tool.twoPoints ? anchor : target;
+        r.b = target;
+        r.radius = radius;
+        r.step = step;
+        r.diameter = diameter;
+        r.level = level == null ? 0 : level;
+        r.material = Block.BLOCK_STATE_IDS.get(material);
+        r.mask = mask;
+        r.maskBlock = Block.getIdFromBlock(maskBlock);
+        if (tool == Tool.LINE) submittedMaterial = material;
+        submit(r);
+        return tool.brush;
+    }
+
+    void action(EditRequest.Action action) {
+        if (pending) return;
+        cancelGesture();
+        submit(new EditRequest(action, token));
+    }
+
+    private void submit(EditRequest request) {
+        pending = true;
+        EditorChannel.request(request);
+    }
+
+    void resize(int direction) {
+        if (tool.brush) radius = MathHelper.clamp(radius + direction, 1, Limits.MAX_RADIUS);
+        if (tool == Tool.LINE) diameter = MathHelper.clamp(diameter + direction, 1, Limits.MAX_DIAMETER);
+    }
+
+    void note(String key, Object... args) {
+        notice = I18n.format(key, args);
+        noticeUntil = Minecraft.getSystemTime() + 2400;
+    }
+
+    String hint() {
+        if (pick != Pick.NONE) return I18n.format("ksu.pick." + pick.name().toLowerCase(Locale.ROOT));
+        if (Minecraft.getSystemTime() < noticeUntil) return notice;
+        if (tool.twoPoints) return I18n.format(anchor == null ? "ksu.hint.first" : "ksu.hint.second");
+        if (tool == Tool.LEVEL && level == null) return I18n.format("ksu.pick.height");
+        return I18n.format("ksu.hint.brush", EditorKeys.APPLY.getDisplayName());
+    }
+
+    static String stateName(IBlockState state) {
+        Block block = state.getBlock();
+        ItemStack stack = EditorArt.stack(state);
+        return stack.isEmpty() ? block.getLocalizedName() : stack.getDisplayName();
+    }
+}

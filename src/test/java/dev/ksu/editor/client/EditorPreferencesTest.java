@@ -1,0 +1,123 @@
+package dev.ksu.editor.client;
+
+import java.io.File;
+import java.lang.reflect.Field;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.init.Blocks;
+import net.minecraft.init.Bootstrap;
+import net.minecraft.init.Items;
+import net.minecraft.item.ItemStack;
+import net.minecraftforge.common.config.Configuration;
+import net.minecraftforge.fml.relauncher.FMLInjectionData;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import static org.junit.Assert.*;
+
+public class EditorPreferencesTest {
+    @Rule public final TemporaryFolder temp = new TemporaryFolder();
+
+    private Field gameDirectory;
+    private Object previousDirectory;
+
+    @Before public void configureStandaloneForge() throws Exception {
+        // Configuration resolves paths relative to the game directory supplied by LaunchWrapper.
+        gameDirectory = FMLInjectionData.class.getDeclaredField("minecraftHome");
+        gameDirectory.setAccessible(true);
+        previousDirectory = gameDirectory.get(null);
+        gameDirectory.set(null, temp.getRoot());
+    }
+
+    @After public void restoreDirectory() throws Exception {
+        gameDirectory.set(null, previousDirectory);
+    }
+
+    @Test public void paletteAndFlightSpeedRoundTripWithDistinctBlockVariants() throws Exception {
+        Bootstrap.register();
+        File file = temp.newFile("client.cfg");
+        EditorPreferences prefs = new EditorPreferences(file);
+        for (int colour = 0; colour < 16; colour++) prefs.remember(Blocks.WOOL.getStateFromMeta(colour));
+        IBlockState blue = Blocks.WOOL.getStateFromMeta(11);
+        prefs.remember(blue);
+        prefs.changeSpeed(20);
+        assertEquals(8, prefs.speed(), 0);
+        prefs.changeSpeed(-20);
+        assertEquals(0.25, prefs.speed(), 0);
+        prefs.save();
+
+        EditorPreferences restored = new EditorPreferences(file);
+        assertEquals(prefs.recent(), restored.recent());
+        assertEquals(10, restored.recent().size());
+        assertSame(blue, restored.recent().get(0));
+        assertEquals(0, restored.recent().lastIndexOf(blue));
+        assertFalse(restored.recent().contains(Blocks.WOOL.getStateFromMeta(1)));
+        assertEquals(0.25, restored.speed(), 0);
+    }
+
+    @Test public void inventoryResolvesBlockVariantsAndPlacementOnlyMetadata() {
+        Bootstrap.register();
+        assertSame(Blocks.PISTON.getDefaultState(), BlockInventory.stateOf(new ItemStack(Blocks.PISTON)));
+        assertSame(Blocks.WOOL.getStateFromMeta(14), BlockInventory.stateOf(new ItemStack(Blocks.WOOL, 1, 14)));
+        assertNull(BlockInventory.stateOf(new ItemStack(Items.DIAMOND)));
+        assertNull(BlockInventory.stateOf(ItemStack.EMPTY));
+    }
+
+    @Test public void paletteSkipsMissingBlocksAndMalformedMetadata() throws Exception {
+        Bootstrap.register();
+        File file = temp.newFile("old.cfg");
+        Configuration config = new Configuration(file);
+        config.get("palette", "recent", new String[0]).set(new String[]{"removed:block#0", "minecraft:stone#99",
+                "bad", "minecraft:stone#oops", "minecraft:wool#3", "minecraft:wool#3"});
+        config.save();
+        EditorPreferences prefs = new EditorPreferences(file);
+        assertEquals(1, prefs.recent().size());
+        assertSame(Blocks.WOOL.getStateFromMeta(3), prefs.recent().get(0));
+    }
+
+    @Test public void foldAndUnfoldKeepTheFloatingHeaderInPlace() throws Exception {
+        Configuration cfg = new Configuration(temp.newFile("fold.cfg"));
+        FloatingPanel panel = new FloatingPanel("mask", 82, false, false, cfg);
+        panel.begin("Mask");
+        for (int i = 0; i < 4; i++) panel.row("", null, ItemStack.EMPTY, "", false, null);
+        panel.layout(320, 240, false, 2);
+        panel.move(110, 91, 320, 240);
+        panel.folded = true;
+        panel.layout(320, 240, false, 2);
+        assertEquals(91, panel.y);
+        panel.folded = false;
+        panel.layout(320, 240, false, 2);
+        assertEquals(91, panel.y);
+    }
+
+    @Test public void legacyPanelDefaultsDockAndCustomPositionsSurviveReload() throws Exception {
+        File file = temp.newFile("layout.cfg");
+        Configuration cfg = new Configuration(file);
+        cfg.get("options", "x", 1.0).set(1.0);
+        cfg.get("options", "y", 0.0).set(0.0);
+        cfg.get("options", "width", 112).set(112);
+        cfg.get("mask", "x", 0.5).set(0.5);
+        cfg.get("mask", "y", 0.25).set(0.25);
+        cfg.get("mask", "width", 102).set(102);
+        FloatingPanel options = new FloatingPanel("options", 82, false, false, cfg);
+        FloatingPanel mask = new FloatingPanel("mask", 82, false, true, cfg);
+        options.begin("Options");
+        options.layout(320, 240, false, 40);
+        assertFalse(options.floating);
+        assertEquals(FloatingPanel.MARGIN, options.x);
+        assertEquals(40, options.y);
+        assertEquals(82, options.w);
+        assertTrue(mask.floating);
+        assertEquals(102, mask.w);
+        options.move(65, 77, 320, 240);
+        options.save(cfg);
+        cfg.save();
+        FloatingPanel loaded = new FloatingPanel("options", 82, false, false, new Configuration(file));
+        loaded.begin("Options");
+        loaded.layout(320, 240, false, 40);
+        assertTrue(loaded.floating);
+        assertEquals(65, loaded.x);
+        assertEquals(77, loaded.y);
+    }
+}

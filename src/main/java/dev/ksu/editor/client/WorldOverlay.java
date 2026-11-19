@@ -1,0 +1,116 @@
+package dev.ksu.editor.client;
+
+import dev.ksu.editor.tool.*;
+import java.nio.FloatBuffer;
+import java.nio.IntBuffer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.*;
+import net.minecraft.client.renderer.entity.RenderManager;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import net.minecraft.util.math.*;
+import org.lwjgl.BufferUtils;
+import org.lwjgl.input.Mouse;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.util.glu.GLU;
+
+/** Unprojects the actual viewport, including the current FOV, GUI scale and camera rotation. */
+final class WorldOverlay {
+    private final FloatBuffer modelview = BufferUtils.createFloatBuffer(16);
+    private final FloatBuffer projection = BufferUtils.createFloatBuffer(16);
+    private final IntBuffer viewport = BufferUtils.createIntBuffer(16);
+    private final FloatBuffer vector = BufferUtils.createFloatBuffer(3);
+    private Vec3d origin;
+    RayTraceResult hover;
+    BlockPos inspected;
+
+    RayTraceResult pick(int pixelX, int pixelY) {
+        if (origin == null) return null;
+        Vec3d near = unproject(pixelX, pixelY, 0);
+        Vec3d far = unproject(pixelX, pixelY, 0.9f);
+        if (near == null || far == null) return null;
+        Vec3d end = near.add(far.subtract(near).normalize().scale(Limits.PICK_DISTANCE));
+        return Minecraft.getMinecraft().world.rayTraceBlocks(near, end, false, true, false);
+    }
+
+    private Vec3d unproject(int x, int y, float depth) {
+        if (!GLU.gluUnProject(x, y, depth, modelview, projection, viewport, vector)) return null;
+        return origin.add(vector.get(0), vector.get(1), vector.get(2));
+    }
+
+    void render(EditorScreen screen) {
+        Minecraft mc = Minecraft.getMinecraft();
+        RenderManager rm = mc.getRenderManager();
+        origin = new Vec3d(rm.viewerPosX, rm.viewerPosY, rm.viewerPosZ);
+        GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, modelview);
+        GL11.glGetFloat(GL11.GL_PROJECTION_MATRIX, projection);
+        GL11.glGetInteger(GL11.GL_VIEWPORT, viewport);
+        boolean look = screen.camera != null && screen.camera.looking;
+        int x = look ? mc.displayWidth / 2 : Mouse.getX(), y = look ? mc.displayHeight / 2 : Mouse.getY();
+        boolean pointing = look || screen.inView(x * screen.width / mc.displayWidth,
+                screen.height - 1 - y * screen.height / mc.displayHeight);
+        hover = pointing ? pick(x, y) : null;
+        if (pointing) inspected = hover == null ? null : hover.getBlockPos();
+        EditorModel m = screen.model;
+        BlockPos target = m.target(hover);
+
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(-origin.x, -origin.y, -origin.z);
+        GlStateManager.disableTexture2D();
+        GlStateManager.disableLighting();
+        GlStateManager.enableBlend();
+        GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
+        GlStateManager.depthMask(false);
+        GlStateManager.glLineWidth(2);
+        if (m.selection != null) outline(m.selection, 0.25f, 0.84f, 0.76f);
+        if (target != null) {
+            outline(new Box(target, target), 1f, 0.78f, 0.39f);
+            if (m.pick == EditorModel.Pick.NONE) {
+                if (m.tool.brush) ring(target, m.radius);
+                if (m.tool == Tool.SELECT && m.anchor != null) outline(new Box(m.anchor, target), 1f, 0.78f, 0.39f);
+                if (m.tool == Tool.LINE) {
+                    nib(target, m.diameter);
+                    if (m.anchor != null) segment(m.anchor, target);
+                }
+            }
+        }
+        if (m.anchor != null) {
+            if (m.tool == Tool.LINE) nib(m.anchor, m.diameter);
+            else outline(new Box(m.anchor, m.anchor), 1f, 0.65f, 0.28f);
+        }
+        GlStateManager.glLineWidth(1);
+        GlStateManager.depthMask(true);
+        GlStateManager.enableTexture2D();
+        GlStateManager.disableBlend();
+        GlStateManager.color(1, 1, 1, 1);
+        GlStateManager.popMatrix();
+    }
+
+    private static void nib(BlockPos p, int diameter) {
+        int low = -(diameter - 1) / 2, high = diameter / 2;
+        outline(new Box(p.add(low, low, low), p.add(high, high, high)), 1f, 0.7f, 0.33f);
+    }
+
+    private static void outline(Box box, float r, float g, float b) {
+        AxisAlignedBB bb = new AxisAlignedBB(box.min, box.max.add(1, 1, 1)).grow(0.007);
+        RenderGlobal.drawSelectionBoundingBox(bb, r, g, b, 0.95f);
+    }
+
+    private static void ring(BlockPos p, int radius) {
+        BufferBuilder buf = Tessellator.getInstance().getBuffer();
+        buf.begin(GL11.GL_LINE_STRIP, DefaultVertexFormats.POSITION_COLOR);
+        for (int i = 0; i <= 64; i++) {
+            double a = Math.PI * 2 * i / 64;
+            buf.pos(p.getX() + 0.5 + Math.cos(a) * (radius + 0.5), p.getY() + 1.025,
+                    p.getZ() + 0.5 + Math.sin(a) * (radius + 0.5)).color(255, 197, 95, 225).endVertex();
+        }
+        Tessellator.getInstance().draw();
+    }
+
+    private static void segment(BlockPos a, BlockPos b) {
+        BufferBuilder buf = Tessellator.getInstance().getBuffer();
+        buf.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
+        buf.pos(a.getX() + 0.5, a.getY() + 0.5, a.getZ() + 0.5).color(255, 197, 95, 240).endVertex();
+        buf.pos(b.getX() + 0.5, b.getY() + 0.5, b.getZ() + 0.5).color(255, 197, 95, 240).endVertex();
+        Tessellator.getInstance().draw();
+    }
+}

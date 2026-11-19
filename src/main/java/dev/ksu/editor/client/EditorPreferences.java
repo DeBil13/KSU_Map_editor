@@ -1,0 +1,82 @@
+package dev.ksu.editor.client;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import net.minecraft.block.Block;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.MathHelper;
+import net.minecraftforge.common.config.Configuration;
+import net.minecraftforge.fml.common.Loader;
+
+/** Client-local preferences shared by worlds, with registry names that survive ID remapping. */
+final class EditorPreferences {
+    static final int PALETTE_SIZE = 10;
+    private static final double[] SPEEDS = {0.25, 0.5, 1, 2, 4, 8};
+    private final Configuration config;
+    private final List<IBlockState> recent = new ArrayList<>();
+    private int speed;
+
+    EditorPreferences() {
+        this(new File(Loader.instance().getConfigDir(), "ksu-editor-client.cfg"));
+    }
+
+    EditorPreferences(File file) {
+        config = new Configuration(file);
+        config.load();
+        speed = config.getInt("speed", "camera", 2, 0, SPEEDS.length - 1, "");
+        for (String entry : config.get("palette", "recent", new String[0]).getStringList()) {
+            IBlockState state = decode(entry);
+            if (state != null && !recent.contains(state)) recent.add(state);
+            if (recent.size() == PALETTE_SIZE) break;
+        }
+    }
+
+    double speed() { return SPEEDS[speed]; }
+
+    String speedLabel() {
+        double value = speed();
+        return (value >= 1 ? Integer.toString((int) value) : Double.toString(value)) + "×";
+    }
+
+    void changeSpeed(int delta) {
+        speed = MathHelper.clamp(speed + delta, 0, SPEEDS.length - 1);
+    }
+
+    List<IBlockState> recent() { return Collections.unmodifiableList(recent); }
+
+    void remember(IBlockState state) {
+        Block block = state.getBlock();
+        IBlockState stored = block.getStateFromMeta(block.getMetaFromState(state));
+        recent.remove(stored);
+        recent.add(0, stored);
+        if (recent.size() > PALETTE_SIZE) recent.remove(PALETTE_SIZE);
+    }
+
+    void save() {
+        String[] entries = new String[recent.size()];
+        for (int i = 0; i < entries.length; i++) {
+            IBlockState state = recent.get(i);
+            Block block = state.getBlock();
+            entries[i] = block.getRegistryName() + "#" + block.getMetaFromState(state);
+        }
+        config.get("palette", "recent", new String[0]).set(entries);
+        config.get("camera", "speed", 2).set(speed);
+        if (config.hasChanged()) config.save();
+    }
+
+    private static IBlockState decode(String entry) {
+        int split = entry.lastIndexOf('#');
+        if (split <= 0) return null;
+        try {
+            ResourceLocation id = new ResourceLocation(entry.substring(0, split));
+            int meta = Integer.parseInt(entry.substring(split + 1));
+            if (meta < 0 || meta > 15 || !Block.REGISTRY.containsKey(id)) return null;
+            return Block.REGISTRY.getObject(id).getStateFromMeta(meta);
+        } catch (IllegalArgumentException | IndexOutOfBoundsException malformed) {
+            return null;
+        }
+    }
+}

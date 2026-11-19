@@ -1,0 +1,328 @@
+package dev.ksu.editor.client;
+
+import dev.ksu.editor.network.*;
+import dev.ksu.editor.tool.Tool;
+import java.io.IOException;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.gui.GuiTextField;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.network.INetHandler;
+import net.minecraft.util.math.RayTraceResult;
+import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
+import org.lwjgl.opengl.Display;
+
+final class EditorScreen extends GuiScreen {
+    private enum Footer {
+        UNDO("undo"), REDO("redo"), PANELS("panels"), EXIT("exit");
+        final String icon;
+        Footer(String icon) { this.icon = "actions/" + icon; }
+    }
+    private static final int BUTTON = 15;
+    final EditorModel model;
+    final EditorDesk desk;
+    final WorldOverlay worldOverlay = new WorldOverlay();
+    final INetHandler connection;
+    EditorCamera camera;
+    private BlockInventory inventory;
+    private GuiTextField heightField;
+    private BlockPos lastEye;
+    private int lastViewDistance;
+    private boolean painting, previousRepeat;
+    private int ticks, nextDab;
+    private long tipSince;
+    private String lastTip = "";
+
+    EditorScreen(EditorReply opened) {
+        connection = Minecraft.getMinecraft().getConnection();
+        model = new EditorModel(opened);
+        desk = new EditorDesk(model, worldOverlay, this::openInventory, this::openHeight);
+    }
+
+    @Override public void initGui() {
+        if (camera == null) camera = new EditorCamera(mc, model.reach);
+        desk.refresh(width, height);
+        if (inventory != null) inventory.layout(width, height);
+        if (heightField != null) positionHeightField();
+    }
+
+    @Override public boolean doesGuiPauseGame() { return false; }
+
+    boolean inView(int x, int y) {
+        return heightField == null && inventory == null && x >= 0 && x < width && y >= 0 && y < height - FloatingPanel.FOOTER && desk.at(x, y) == null;
+    }
+
+    private void openHeight() {
+        painting = false;
+        camera.endLook();
+        heightField = new GuiTextField(1, fontRenderer, 0, 0, 80, 14);
+        positionHeightField();
+        heightField.setMaxStringLength(3);
+        heightField.setValidator(text -> text.matches("[0-9]{0,3}"));
+        heightField.setText(Integer.toString(model.level == null ? camera.eye.getPosition().getY() : model.level));
+        heightField.setSelectionPos(0);
+        heightField.setFocused(true);
+        heightField.setCanLoseFocus(false);
+    }
+
+    private void positionHeightField() {
+        heightField.x = (width - heightField.width) / 2;
+        heightField.y = height / 2 - 6;
+    }
+
+    private void heightKey(char ch, int code) {
+        if (code == Keyboard.KEY_ESCAPE) heightField = null;
+        else if (code == Keyboard.KEY_RETURN || code == Keyboard.KEY_NUMPADENTER) {
+            String text = heightField.getText();
+            if (!text.isEmpty() && Integer.parseInt(text) <= 255) {
+                model.level = Integer.parseInt(text);
+                model.pick = EditorModel.Pick.NONE;
+                heightField = null;
+                desk.refresh(width, height);
+            }
+        } else heightField.textboxKeyTyped(ch, code);
+    }
+
+    private void openInventory(EditorModel.Pick purpose) {
+        painting = false;
+        camera.endLook();
+        desk.release();
+        lastTip = "";
+        inventory = new BlockInventory(model, purpose, this::closeInventory);
+        inventory.layout(width, height);
+        previousRepeat = Keyboard.areRepeatEventsEnabled();
+        Keyboard.enableRepeatEvents(true);
+    }
+
+    private void closeInventory() {
+        if (inventory == null) return;
+        inventory = null;
+        Keyboard.enableRepeatEvents(previousRepeat);
+        lastTip = "";
+        desk.refresh(width, height);
+    }
+
+    @Override public void updateScreen() {
+        if (mc.world != camera.eye.world || mc.player == null || !mc.player.isEntityAlive()
+                || mc.player.dimension != model.dimension || mc.getConnection() != connection
+                || mc.getRenderViewEntity() != camera.eye) {
+            mc.displayGuiScreen(null);
+            return;
+        }
+        ticks++;
+        camera.tick(model.preferences.speed(), inventory == null && heightField == null);
+        if (heightField != null) heightField.updateCursorCounter();
+        if (ticks % 4 == 1) {
+            BlockPos pos = camera.eye.getPosition();
+            int distance = mc.gameSettings.renderDistanceChunks;
+            if (ticks % 40 == 1 || lastEye == null || (pos.getX() >> 4) != (lastEye.getX() >> 4)
+                    || (pos.getZ() >> 4) != (lastEye.getZ() >> 4) || lastViewDistance != distance) {
+                EditRequest view = new EditRequest(EditRequest.Action.VIEW, model.token);
+                view.a = pos;
+                view.radius = distance;
+                EditorChannel.request(view);
+                lastEye = pos;
+                lastViewDistance = distance;
+            }
+        }
+        if (inventory != null) inventory.tick();
+        if (!Display.isActive() || !EditorKeys.held(EditorKeys.APPLY)) painting = false;
+        if (painting && ticks >= nextDab && !model.pending && worldOverlay.hover != null) {
+            model.click(worldOverlay.hover);
+            nextDab = ticks + 4;
+        }
+        desk.refresh(width, height);
+    }
+
+    void reply(EditorReply reply) {
+        model.accept(reply);
+        if (reply.result != EditorReply.Result.CHANGED) painting = false;
+        desk.refresh(width, height);
+    }
+
+    @Override public void drawScreen(int x, int y, float partialTicks) {
+        int mx = camera.looking || heightField != null || inventory != null ? -1 : x, my = mx == -1 ? -1 : y;
+        String tip = desk.draw(mx, my);
+        if (camera.looking) {
+            int cx = width / 2, cy = height / 2;
+            drawRect(cx - 3, cy, cx + 4, cy + 1, EditorArt.ACCENT);
+            drawRect(cx, cy - 3, cx + 1, cy + 4, EditorArt.ACCENT);
+        }
+        String footerTip = drawFooter(mx, my);
+        if (!footerTip.isEmpty()) tip = footerTip;
+        if (inventory != null) tip = inventory.draw(x, y, width, height);
+        if (heightField != null) {
+            int cx = width / 2, cy = height / 2;
+            drawRect(cx - 78, cy - 25, cx + 78, cy + 26, EditorArt.PANEL);
+            drawCenteredString(fontRenderer, EditorDesk.tr("ksu.ui.heightTitle"), cx, cy - 19, EditorArt.TEXT);
+            String value = heightField.getText();
+            heightField.setTextColor(value.isEmpty() || Integer.parseInt(value) > 255 ? 0xff8888 : 0xffffff);
+            heightField.drawTextBox();
+            drawCenteredString(fontRenderer, EditorDesk.tr("ksu.ui.heightKeys"), cx, cy + 13, EditorArt.MUTED);
+            return;
+        }
+        if (!tip.equals(lastTip)) { tipSince = Minecraft.getSystemTime(); lastTip = tip; }
+        if (!camera.looking && !tip.isEmpty() && Minecraft.getSystemTime() - tipSince > 300)
+            drawHoveringText(fontRenderer.listFormattedStringToWidth(tip, Math.min(182, width / 2)), x, y);
+    }
+
+    private int footerX(Footer button) {
+        switch (button) {
+            case UNDO: return 2;
+            case REDO: return 2 + BUTTON;
+            case PANELS: return width - 2 - 2 * BUTTON;
+            default: return width - 2 - BUTTON;
+        }
+    }
+
+    private boolean enabled(Footer button) {
+        if (button == Footer.UNDO) return !model.pending && model.undo > 0;
+        if (button == Footer.REDO) return !model.pending && model.redo > 0;
+        return true;
+    }
+
+    private String footerTip(Footer button) {
+        switch (button) {
+            case UNDO: return EditorDesk.tr("ksu.desc.undo", EditorKeys.UNDO.getDisplayName(), model.undo);
+            case REDO: return EditorDesk.tr("ksu.desc.redo", EditorKeys.REDO.getDisplayName(), model.redo);
+            case PANELS: return EditorDesk.tr("ksu.desc.panels", EditorKeys.PANELS.getDisplayName());
+            default: return EditorDesk.tr("ksu.desc.exit", EditorKeys.OPEN.getDisplayName());
+        }
+    }
+
+    private String drawFooter(int x, int y) {
+        int top = height - FloatingPanel.FOOTER;
+        drawRect(0, top, width, height, EditorArt.HEADER);
+        drawRect(0, top, width, top + 1, EditorArt.RULE);
+        String tip = "";
+        for (Footer button : Footer.values()) {
+            int left = footerX(button);
+            boolean hover = y >= top && x >= left && x < left + BUTTON - 1;
+            boolean enabled = enabled(button);
+            drawRect(left, top + 1, left + BUTTON - 1, height - 1,
+                    !enabled ? EditorArt.DISABLED : hover ? EditorArt.HOVER : EditorArt.TILE);
+            EditorArt.icon(button.icon, left + 1, top + 1, 12, enabled);
+            if (hover) tip = footerTip(button);
+        }
+        String speed = EditorDesk.tr("ksu.ui.speed", model.preferences.speedLabel());
+        int speedX = footerX(Footer.PANELS) - 5 - fontRenderer.getStringWidth(speed);
+        fontRenderer.drawString(speed, speedX, top + 3, EditorArt.ACCENT);
+        if (y >= top && x >= speedX - 4 && x < footerX(Footer.PANELS))
+            tip = EditorDesk.tr("ksu.ui.speedTip", EditorKeys.speedLabel(EditorKeys.SLOWER), EditorKeys.speedLabel(EditorKeys.FASTER),
+                    EditorKeys.FAST.getDisplayName());
+        int messageX = footerX(Footer.REDO) + BUTTON + 5;
+        String look = EditorDesk.tr("ksu.ui.look", EditorKeys.LOOK.getDisplayName());
+        int lookX = speedX - 10 - fontRenderer.getStringWidth(look);
+        if (lookX > width / 2) fontRenderer.drawString(look, lookX, top + 3, EditorArt.MUTED);
+        else lookX = speedX;
+        fontRenderer.drawString(fontRenderer.trimStringToWidth(model.hint(), Math.max(0, lookX - messageX - 5)),
+                messageX, top + 3, EditorArt.TEXT);
+        if (tip.isEmpty() && y >= top) tip = EditorDesk.tr("ksu.ui.fly", EditorKeys.FORWARD.getDisplayName(),
+                EditorKeys.BACK.getDisplayName(), EditorKeys.LEFT.getDisplayName(), EditorKeys.RIGHT.getDisplayName(),
+                EditorKeys.UP.getDisplayName(), EditorKeys.DOWN.getDisplayName(), EditorKeys.FAST.getDisplayName());
+        return tip;
+    }
+
+    private void pressFooter(int x) {
+        for (Footer button : Footer.values()) {
+            int left = footerX(button);
+            if (x < left || x >= left + BUTTON - 1 || !enabled(button)) continue;
+            switch (button) {
+                case UNDO: model.action(EditRequest.Action.UNDO); return;
+                case REDO: model.action(EditRequest.Action.REDO); return;
+                case PANELS: desk.visible = !desk.visible; return;
+                case EXIT: mc.displayGuiScreen(null); return;
+            }
+        }
+    }
+
+    @Override protected void mouseClicked(int x, int y, int button) {
+        if (heightField != null) { heightField.mouseClicked(x, y, button); return; }
+        if (inventory != null) { inventory.click(x, y, button); return; }
+        if (!camera.looking && !inView(x, y)) {
+            if (button == 0) {
+                if (y >= height - FloatingPanel.FOOTER) pressFooter(x);
+                else desk.press(x, y);
+            }
+            painting = false;
+            return;
+        }
+        dispatch(button - 100, (char) 0, true);
+    }
+
+    @Override protected void mouseClickMove(int x, int y, int button, long elapsed) {
+        if (inventory == null && !camera.looking && button == 0) desk.drag(x, y);
+    }
+
+    @Override protected void mouseReleased(int x, int y, int button) {
+        if (button == 0) desk.release();
+        if (button - 100 == EditorKeys.APPLY.getKeyCode()) painting = false;
+        if (button - 100 == EditorKeys.LOOK.getKeyCode()) camera.endLook();
+    }
+
+    @Override public void handleMouseInput() throws IOException {
+        if (camera.looking && Mouse.getEventButton() == -1 && Mouse.getEventDWheel() == 0)
+            camera.motion(Mouse.getEventDX(), Mouse.getEventDY());
+        super.handleMouseInput();
+        if (mc.currentScreen != this || heightField != null) return;
+        int wheel = Mouse.getEventDWheel();
+        if (wheel == 0) return;
+        if (inventory != null) inventory.scroll(-Integer.signum(wheel));
+        else if (inView(Mouse.getEventX() * width / mc.displayWidth,
+                height - 1 - Mouse.getEventY() * height / mc.displayHeight)) model.resize(Integer.signum(wheel));
+    }
+
+    @Override protected void keyTyped(char ch, int code) {
+        if (heightField != null) { heightKey(ch, code); return; }
+        if (inventory != null) {
+            if (!Keyboard.isRepeatEvent() && (!inventory.typing() || ch < 32) && EditorKeys.OPEN.isActiveAndMatches(code))
+                mc.displayGuiScreen(null);
+            else inventory.key(ch, code);
+        } else if (code == Keyboard.KEY_ESCAPE) {
+            if (!model.cancelGesture()) mc.displayGuiScreen(null);
+        } else if (!Keyboard.isRepeatEvent()) dispatch(code == 0 ? ch + 256 : code, ch, false);
+    }
+
+    private void dispatch(int code, char typed, boolean mouseEvent) {
+        if (EditorKeys.OPEN.isActiveAndMatches(code)) { mc.displayGuiScreen(null); return; }
+        if (EditorKeys.PANELS.isActiveAndMatches(code)) { desk.visible = !desk.visible; return; }
+        if (EditorKeys.INVENTORY.isActiveAndMatches(code)) { openInventory(EditorModel.Pick.MATERIAL); return; }
+        if (EditorKeys.UNDO.isActiveAndMatches(code)) { model.action(EditRequest.Action.UNDO); return; }
+        if (EditorKeys.REDO.isActiveAndMatches(code)) { model.action(EditRequest.Action.REDO); return; }
+        if (EditorKeys.speedKey(EditorKeys.SLOWER, code, typed)) { model.preferences.changeSpeed(-1); return; }
+        if (EditorKeys.speedKey(EditorKeys.FASTER, code, typed)) { model.preferences.changeSpeed(1); return; }
+        for (Tool tool : Tool.values()) {
+            if (EditorKeys.TOOLS.get(tool).isActiveAndMatches(code)) {
+                painting = false;
+                model.choose(tool);
+                return;
+            }
+        }
+        int x = mouseEvent ? Mouse.getEventX() : Mouse.getX();
+        int y = mouseEvent ? Mouse.getEventY() : Mouse.getY();
+        if (camera.looking) { x = mc.displayWidth / 2; y = mc.displayHeight / 2; }
+        else if (!inView(x * width / mc.displayWidth, height - 1 - y * height / mc.displayHeight)) return;
+        if (EditorKeys.LOOK.isActiveAndMatches(code)) { camera.beginLook(); return; }
+        RayTraceResult hit = worldOverlay.pick(x, y);
+        if (EditorKeys.APPLY.isActiveAndMatches(code)) {
+            painting = model.click(hit);
+            nextDab = ticks + 4;
+        } else if (EditorKeys.MATERIAL.isActiveAndMatches(code)) model.sample(EditorModel.Pick.MATERIAL, hit);
+        else if (EditorKeys.MASK.isActiveAndMatches(code)) model.sample(EditorModel.Pick.MASK, hit);
+        else if (EditorKeys.HEIGHT.isActiveAndMatches(code)) model.sample(EditorModel.Pick.HEIGHT, hit);
+    }
+
+    @Override public void onGuiClosed() {
+        painting = false;
+        if (inventory != null) {
+            inventory = null;
+            Keyboard.enableRepeatEvents(previousRepeat);
+        }
+        if (camera != null) camera.detach();
+        if (connection != null && mc.getConnection() == connection)
+            EditorChannel.request(new EditRequest(EditRequest.Action.CLOSE, model.token));
+        desk.save();
+        model.preferences.save();
+    }
+}
