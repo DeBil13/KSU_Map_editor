@@ -69,9 +69,13 @@ final class FloatingPanel extends Gui {
         cursor += ROW;
     }
 
-    void stepper(String value, Runnable edit, Runnable less, Runnable more, String tip) {
+    void stepper(String label, String value, Runnable edit, Runnable less, Runnable more, String tip) {
         finishGrid();
-        add(PAD, cursor, w - PAD * 2 - ROW * 2, ROW - 1, value, null, ItemStack.EMPTY, tip, false, edit);
+        int textCell = w - PAD * 2 - ROW * 2;
+        FontRenderer font = Minecraft.getMinecraft().fontRenderer;
+        String prefix = font.trimStringToWidth(label, Math.max(0, textCell - 3 - font.getStringWidth("  " + value)));
+        String text = prefix.isEmpty() ? value : prefix + "  " + value;
+        add(PAD, cursor, textCell, ROW - 1, text, null, ItemStack.EMPTY, tip, false, edit);
         add(w - PAD - ROW * 2, cursor, ROW - 1, ROW - 1, "", "actions/minus", ItemStack.EMPTY, tip, false, less);
         add(w - PAD - ROW, cursor, ROW - 1, ROW - 1, "", "actions/plus", ItemStack.EMPTY, tip, false, more);
         cursor += ROW;

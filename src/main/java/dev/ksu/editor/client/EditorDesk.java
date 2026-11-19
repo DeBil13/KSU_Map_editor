@@ -143,7 +143,7 @@ final class EditorDesk {
             if (p instanceof ToolParameter.IntRange) {
                 ToolParameter.IntRange number = (ToolParameter.IntRange) p;
                 Integer value = settings.get(number);
-                options.stepper(tr(p.key()) + "  " + (value == null ? "—" : value), () -> editNumber.accept(number),
+                options.stepper(tr(p.key()), value == null ? "—" : value.toString(), () -> editNumber.accept(number),
                         value != null && value > number.min ? () -> settings.adjust(number, -1) : null,
                         value == null || value < number.max ? () -> settings.adjust(number, 1) : null, tip);
             } else if (p instanceof ToolParameter.Toggle) {

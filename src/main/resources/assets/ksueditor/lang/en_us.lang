@@ -187,3 +187,4 @@ ksu.param.adjacent.tip=Switch the line endpoint between the targeted block and t
 ksu.param.height_source.fixed=Fixed height
 ksu.param.height_source.cursor=Cursor height
 ksu.param.height_source.tip=Use one reference height or level each brush dab to the Y coordinate of the block you click.
+ksu.hint.parameter=Set the %s parameter.

@@ -89,7 +89,6 @@ final class EditorScreen extends GuiScreen {
         numberParameter = parameter;
         numberField = new GuiTextField(1, fontRenderer, 0, 0, 80, 14);
         positionNumberField();
-        numberField.setMaxStringLength(Math.max(Integer.toString(parameter.min).length(), Integer.toString(parameter.max).length()));
         String pattern = parameter.min < 0 ? "-?[0-9]*" : "[0-9]*";
         numberField.setValidator(text -> text.matches(pattern));
         Integer value = numberOwner.get(parameter);

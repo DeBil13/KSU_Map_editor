@@ -187,3 +187,4 @@ ksu.param.adjacent.tip=Переключить конец линии между �
 ksu.param.height_source.fixed=Фиксированная Y
 ksu.param.height_source.cursor=Y под курсором
 ksu.param.height_source.tip=Выравнивать по одной эталонной высоте или по высоте блока под курсором при каждом нажатии.
+ksu.hint.parameter=Задайте параметр «%s».

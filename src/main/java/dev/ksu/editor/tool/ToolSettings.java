@@ -19,13 +19,14 @@ public final class ToolSettings {
         return (T) overrides.getOrDefault(parameter, parameter.initial);
     }
 
-    public <T> void set(ToolParameter<T> parameter, T value) {
+    public <T> boolean set(ToolParameter<T> parameter, T value) {
         T previous = get(parameter);
         if (!parameter.accepts(value)) throw new IllegalArgumentException(parameter.id);
-        if (Objects.equals(previous, value)) return;
+        if (Objects.equals(previous, value)) return false;
         if (Objects.equals(parameter.initial, value)) overrides.remove(parameter);
         else overrides.put(parameter, value);
         revision++;
+        return true;
     }
 
     public void adjust(ToolParameter.IntRange parameter, int delta) {
@@ -35,10 +36,12 @@ public final class ToolSettings {
 
     public long revision() { return revision; }
 
-    public boolean ready() {
-        for (ToolParameter<?> p : tool.parameters) if (p.visible(this) && get(p) == null) return false;
-        return true;
+    public ToolParameter<?> missing() {
+        for (ToolParameter<?> p : tool.parameters) if (p.visible(this) && get(p) == null) return p;
+        return null;
     }
+
+    public boolean ready() { return missing() == null; }
 
     public String format(ToolParameter<?> parameter) {
         Object value = get(parameter);

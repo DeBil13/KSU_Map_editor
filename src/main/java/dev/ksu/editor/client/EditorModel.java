@@ -65,10 +65,7 @@ final class EditorModel {
     ToolSettings settings() { return preferences.settings(tool); }
 
     <T> void setParameter(ToolParameter<T> parameter, T value) {
-        ToolSettings settings = settings();
-        long before = settings.revision();
-        settings.set(parameter, value);
-        if (parameter == ADJACENT && settings.revision() != before) anchor = null;
+        if (settings().set(parameter, value) && parameter == ADJACENT) anchor = null;
     }
 
     void choose(Tool next) {
@@ -142,7 +139,12 @@ final class EditorModel {
             return false;
         }
         if (pick != Pick.NONE) { sample(pick, hit); return false; }
-        if (tool == Tool.LEVEL && !settings().ready()) { sample(Pick.HEIGHT, hit); return false; }
+        ToolParameter<?> missing = settings().missing();
+        if (missing != null) {
+            if (missing == HEIGHT) sample(Pick.HEIGHT, hit);
+            else note("ksu.hint.parameter", I18n.format(missing.key()));
+            return false;
+        }
         BlockPos target = target(hit);
         if (tool.twoPoints && anchor == null) {
             anchor = target;
@@ -217,8 +219,10 @@ final class EditorModel {
         if (Minecraft.getSystemTime() < noticeUntil) return notice;
         if (placement != null) return I18n.format(placement.canMove() ? "ksu.preview.place" : "ksu.preview.delete",
                 EditorKeys.CONFIRM.getDisplayName());
+        ToolParameter<?> missing = settings().missing();
+        if (missing == HEIGHT) return I18n.format("ksu.pick.height");
+        if (missing != null) return I18n.format("ksu.hint.parameter", I18n.format(missing.key()));
         if (tool.twoPoints) return I18n.format(anchor == null ? "ksu.hint.first" : "ksu.hint.second");
-        if (tool == Tool.LEVEL && !settings().ready()) return I18n.format("ksu.pick.height");
         return I18n.format("ksu.hint.brush", EditorKeys.APPLY.getDisplayName());
     }
 
