@@ -1,0 +1,130 @@
+package dev.ksu.editor.structure;
+
+import com.google.common.io.ByteStreams;
+import java.io.*;
+import java.util.Arrays;
+import java.util.BitSet;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
+import net.minecraft.block.Block;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.nbt.*;
+import net.minecraft.util.ResourceLocation;
+
+/** Classic MCEdit / Schematica Alpha files with legacy 12-bit block IDs and four metadata bits. */
+public final class SchematicIO {
+    public static final int MAX_BYTES = 2 * 1024 * 1024;
+
+    public static final class Problem extends IOException {
+        public final String key;
+        public Problem(String key) { super(key); this.key = key; }
+    }
+
+    public static StructureData read(InputStream file) throws IOException {
+        return read(file, false);
+    }
+
+    public static StructureData read(InputStream file, boolean blocksOnly) throws IOException {
+        try (DataInputStream in = new DataInputStream(ByteStreams.limit(new GZIPInputStream(file), MAX_BYTES))) {
+            NBTTagCompound tag = CompressedStreamTools.read(in, new NBTSizeTracker(MAX_BYTES));
+            if (tag.hasKey("Materials") && !"Alpha".equals(tag.getString("Materials"))) throw new Problem("format");
+            int x = tag.getShort("Width"), y = tag.getShort("Height"), z = tag.getShort("Length");
+            int n;
+            try { n = StructureData.volume(x, y, z); }
+            catch (IllegalArgumentException ex) { throw new Problem("size"); }
+            for (String name : new String[]{"Entities", "TileEntities"}) {
+                if (!tag.hasKey(name)) continue;
+                if (!tag.hasKey(name, 9)) throw new Problem("format");
+                NBTTagList list = (NBTTagList) tag.getTag(name);
+                if (list.tagCount() > 0 && list.getTagType() != 10) throw new Problem("format");
+                if (!blocksOnly && list.tagCount() > 0) throw new Problem("entities");
+            }
+            byte[] ids = tag.getByteArray("Blocks"), data = tag.getByteArray("Data"), add = tag.getByteArray("AddBlocks");
+            if (ids.length != n || data.length != n || tag.hasKey("AddBlocks") && (add.length < (n + 1) / 2
+                    || add.length > n / 2 + 1)) throw new Problem("format");
+
+            int[] remap = new int[4096];
+            Arrays.fill(remap, -1);
+            NBTTagCompound names = tag.getCompoundTag("SchematicaMapping");
+            for (String name : names.getKeySet()) {
+                int original = names.getShort(name) & 65535;
+                if (original >= remap.length || remap[original] != -1) throw new Problem("format");
+                ResourceLocation key = new ResourceLocation(name);
+                remap[original] = Block.REGISTRY.containsKey(key) ? Block.getIdFromBlock(Block.REGISTRY.getObject(key)) : -2;
+            }
+            BitSet skipped = new BitSet();
+            NBTTagList tiles = tag.getTagList("TileEntities", 10);
+            for (int i = 0; i < tiles.tagCount(); i++) {
+                NBTTagCompound tile = tiles.getCompoundTagAt(i);
+                if (!tile.hasKey("x", 99) || !tile.hasKey("y", 99) || !tile.hasKey("z", 99)) throw new Problem("format");
+                int tx = tile.getInteger("x"), ty = tile.getInteger("y"), tz = tile.getInteger("z");
+                if (tx < 0 || tx >= x || ty < 0 || ty >= y || tz < 0 || tz >= z) throw new Problem("format");
+                skipped.set((ty * z + tz) * x + tx);
+            }
+            char[] codes = new char[n];
+            for (int i = 0; i < n; i++) {
+                if (skipped.get(i)) continue;
+                int id = ids[i] & 255;
+                if (add.length != 0) id |= ((add[i >> 1] >> ((i & 1) * 4)) & 15) << 8;
+                if (remap[id] == -2) throw new Problem("unknown");
+                if (remap[id] >= 0) id = remap[id];
+                if ((data[i] & 255) > 15) throw new Problem("format");
+                codes[i] = (char) ((id << 4) | data[i]);
+                IBlockState state;
+                try { state = StructureData.decode(codes[i]); }
+                catch (RuntimeException unknown) { throw new Problem("unknown"); }
+                if (state.getBlock().hasTileEntity(state)) {
+                    if (!blocksOnly) throw new Problem("entities");
+                    skipped.set(i);
+                    codes[i] = 0;
+                }
+            }
+            return new StructureData(x, y, z, codes, skipped);
+        } catch (Problem problem) {
+            throw problem;
+        } catch (IOException | RuntimeException malformed) {
+            throw new Problem("format");
+        }
+    }
+
+    public static void write(StructureData blocks, OutputStream file) throws IOException {
+        if (blocks.skippedCount() != 0) throw new Problem("entities");
+        NBTTagCompound tag = new NBTTagCompound(), mapping = new NBTTagCompound();
+        tag.setShort("Width", (short) blocks.width);
+        tag.setShort("Height", (short) blocks.height);
+        tag.setShort("Length", (short) blocks.length);
+        tag.setString("Materials", "Alpha");
+        byte[] ids = new byte[blocks.size()], data = new byte[ids.length], add = new byte[(ids.length + 1) / 2];
+        boolean highIds = false;
+        for (int i = 0; i < ids.length; i++) {
+            char code = blocks.code(i);
+            int id = code >>> 4;
+            ids[i] = (byte) id;
+            data[i] = (byte) (code & 15);
+            if (id > 255) {
+                highIds = true;
+                add[i >> 1] |= (id >> 8) << ((i & 1) * 4);
+            }
+            Block block = StructureData.decode(code).getBlock();
+            mapping.setShort(Block.REGISTRY.getNameForObject(block).toString(), (short) id);
+        }
+        tag.setTag("SchematicaMapping", mapping);
+        tag.setByteArray("Blocks", ids);
+        tag.setByteArray("Data", data);
+        if (highIds) tag.setByteArray("AddBlocks", add);
+        tag.setTag("Entities", new NBTTagList());
+        tag.setTag("TileEntities", new NBTTagList());
+        // Vanilla writes an unnamed root (type + two zero name-length bytes).
+        // MCEdit and WorldEdit also recognize the original named root.
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        CompressedStreamTools.write(tag, new DataOutputStream(bytes));
+        byte[] unnamed = bytes.toByteArray();
+        try (DataOutputStream out = new DataOutputStream(new GZIPOutputStream(file))) {
+            out.writeByte(10);
+            out.writeUTF("Schematic");
+            out.write(unnamed, 3, unnamed.length - 3);
+        }
+    }
+
+    private SchematicIO() {}
+}

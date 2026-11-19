@@ -2,6 +2,7 @@ package dev.ksu.editor.client;
 
 import dev.ksu.editor.network.*;
 import dev.ksu.editor.tool.Tool;
+import dev.ksu.editor.structure.*;
 import java.io.IOException;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
@@ -26,6 +27,7 @@ final class EditorScreen extends GuiScreen {
     final INetHandler connection;
     EditorCamera camera;
     private BlockInventory inventory;
+    private StructureDialog dialog;
     private GuiTextField heightField;
     private BlockPos lastEye;
     private int lastViewDistance;
@@ -37,7 +39,7 @@ final class EditorScreen extends GuiScreen {
     EditorScreen(EditorReply opened) {
         connection = Minecraft.getMinecraft().getConnection();
         model = new EditorModel(opened);
-        desk = new EditorDesk(model, worldOverlay, this::openInventory, this::openHeight);
+        desk = new EditorDesk(model, worldOverlay, this::openInventory, this::openHeight, mode -> openDialog(mode, null));
     }
 
     @Override public void initGui() {
@@ -45,15 +47,37 @@ final class EditorScreen extends GuiScreen {
         desk.refresh(width, height);
         if (inventory != null) inventory.layout(width, height);
         if (heightField != null) positionHeightField();
+        if (dialog != null) dialog.layout(width, height);
     }
 
     @Override public boolean doesGuiPauseGame() { return false; }
 
     boolean inView(int x, int y) {
-        return heightField == null && inventory == null && x >= 0 && x < width && y >= 0 && y < height - FloatingPanel.FOOTER && desk.at(x, y) == null;
+        return dialog == null && heightField == null && inventory == null && x >= 0 && x < width && y >= 0 && y < height - FloatingPanel.FOOTER && desk.at(x, y) == null;
+    }
+
+    private void openDialog(StructureDialog.Mode mode, StructureData data) {
+        if (model.pending || dialog != null || inventory != null || heightField != null) return;
+        painting = false;
+        camera.endLook();
+        desk.release();
+        lastTip = "";
+        BlockPos fallback = worldOverlay.inspected == null ? mc.player.getPosition() : worldOverlay.inspected;
+        dialog = new StructureDialog(mode, model, fallback, data, this::closeDialog);
+        dialog.layout(width, height);
+        previousRepeat = Keyboard.areRepeatEventsEnabled();
+        Keyboard.enableRepeatEvents(true);
+    }
+
+    private void closeDialog() {
+        dialog = null;
+        Keyboard.enableRepeatEvents(previousRepeat);
+        lastTip = "";
+        desk.refresh(width, height);
     }
 
     private void openHeight() {
+        if (model.pending || model.placement != null) return;
         painting = false;
         camera.endLook();
         heightField = new GuiTextField(1, fontRenderer, 0, 0, 80, 14);
@@ -85,6 +109,7 @@ final class EditorScreen extends GuiScreen {
     }
 
     private void openInventory(EditorModel.Pick purpose) {
+        if (model.pending || model.placement != null) return;
         painting = false;
         camera.endLook();
         desk.release();
@@ -111,7 +136,7 @@ final class EditorScreen extends GuiScreen {
             return;
         }
         ticks++;
-        camera.tick(model.preferences.speed(), inventory == null && heightField == null);
+        camera.tick(model.preferences.speed(), inventory == null && heightField == null && dialog == null);
         if (heightField != null) heightField.updateCursorCounter();
         if (ticks % 4 == 1) {
             BlockPos pos = camera.eye.getPosition();
@@ -127,6 +152,7 @@ final class EditorScreen extends GuiScreen {
             }
         }
         if (inventory != null) inventory.tick();
+        if (dialog != null) dialog.tick();
         if (!Display.isActive() || !EditorKeys.held(EditorKeys.APPLY)) painting = false;
         if (painting && ticks >= nextDab && !model.pending && worldOverlay.hover != null) {
             model.click(worldOverlay.hover);
@@ -137,12 +163,17 @@ final class EditorScreen extends GuiScreen {
 
     void reply(EditorReply reply) {
         model.accept(reply);
+        if (reply.result == EditorReply.Result.STAGED) {
+            Placement p = model.placement;
+            if (!p.kind.usesSource() && worldOverlay.inspected != null) p.origin = worldOverlay.inspected.up();
+            desk.showOperations();
+        } else if (reply.result == EditorReply.Result.EXPORT_READY) openDialog(StructureDialog.Mode.SAVE, reply.data);
         if (reply.result != EditorReply.Result.CHANGED) painting = false;
         desk.refresh(width, height);
     }
 
     @Override public void drawScreen(int x, int y, float partialTicks) {
-        int mx = camera.looking || heightField != null || inventory != null ? -1 : x, my = mx == -1 ? -1 : y;
+        int mx = camera.looking || dialog != null || heightField != null || inventory != null ? -1 : x, my = mx == -1 ? -1 : y;
         String tip = desk.draw(mx, my);
         if (camera.looking) {
             int cx = width / 2, cy = height / 2;
@@ -151,6 +182,7 @@ final class EditorScreen extends GuiScreen {
         }
         String footerTip = drawFooter(mx, my);
         if (!footerTip.isEmpty()) tip = footerTip;
+        if (dialog != null) tip = dialog.draw(x, y, width, height);
         if (inventory != null) tip = inventory.draw(x, y, width, height);
         if (heightField != null) {
             int cx = width / 2, cy = height / 2;
@@ -177,8 +209,8 @@ final class EditorScreen extends GuiScreen {
     }
 
     private boolean enabled(Footer button) {
-        if (button == Footer.UNDO) return !model.pending && model.undo > 0;
-        if (button == Footer.REDO) return !model.pending && model.redo > 0;
+        if (button == Footer.UNDO) return !model.pending && model.placement == null && model.undo > 0;
+        if (button == Footer.REDO) return !model.pending && model.placement == null && model.redo > 0;
         return true;
     }
 
@@ -231,13 +263,14 @@ final class EditorScreen extends GuiScreen {
             switch (button) {
                 case UNDO: model.action(EditRequest.Action.UNDO); return;
                 case REDO: model.action(EditRequest.Action.REDO); return;
-                case PANELS: desk.visible = !desk.visible; return;
+                case PANELS: desk.toggleManager(); return;
                 case EXIT: mc.displayGuiScreen(null); return;
             }
         }
     }
 
     @Override protected void mouseClicked(int x, int y, int button) {
+        if (dialog != null) { dialog.click(x, y, button); return; }
         if (heightField != null) { heightField.mouseClicked(x, y, button); return; }
         if (inventory != null) { inventory.click(x, y, button); return; }
         if (!camera.looking && !inView(x, y)) {
@@ -252,7 +285,7 @@ final class EditorScreen extends GuiScreen {
     }
 
     @Override protected void mouseClickMove(int x, int y, int button, long elapsed) {
-        if (inventory == null && !camera.looking && button == 0) desk.drag(x, y);
+        if (dialog == null && inventory == null && !camera.looking && button == 0) desk.drag(x, y);
     }
 
     @Override protected void mouseReleased(int x, int y, int button) {
@@ -266,12 +299,15 @@ final class EditorScreen extends GuiScreen {
         if (mc.currentScreen != this || heightField != null) return;
         int wheel = Mouse.getEventDWheel();
         if (wheel == 0) return;
-        if (inventory != null) inventory.scroll(-Integer.signum(wheel));
+        if (dialog != null) dialog.scroll(-Integer.signum(wheel));
+        else if (model.placement != null) return;
+        else if (inventory != null) inventory.scroll(-Integer.signum(wheel));
         else if (inView(Mouse.getEventX() * width / mc.displayWidth,
                 height - 1 - Mouse.getEventY() * height / mc.displayHeight)) model.resize(Integer.signum(wheel));
     }
 
     @Override protected void keyTyped(char ch, int code) {
+        if (dialog != null) { dialog.key(ch, code); return; }
         if (heightField != null) { heightKey(ch, code); return; }
         if (inventory != null) {
             if (!Keyboard.isRepeatEvent() && (!inventory.typing() || ch < 32) && EditorKeys.OPEN.isActiveAndMatches(code))
@@ -285,6 +321,15 @@ final class EditorScreen extends GuiScreen {
     private void dispatch(int code, char typed, boolean mouseEvent) {
         if (EditorKeys.OPEN.isActiveAndMatches(code)) { mc.displayGuiScreen(null); return; }
         if (EditorKeys.PANELS.isActiveAndMatches(code)) { desk.visible = !desk.visible; return; }
+        if (model.placement != null && (EditorKeys.CONFIRM.isActiveAndMatches(code)
+                || code == Keyboard.KEY_NUMPADENTER && EditorKeys.CONFIRM.isSetToDefaultValue())) {
+            model.structure(StructureAction.CONFIRM, null);
+            return;
+        }
+        if (EditorKeys.COPY.isActiveAndMatches(code)) { model.structure(StructureAction.COPY, null); return; }
+        if (EditorKeys.CUT.isActiveAndMatches(code)) { model.structure(StructureAction.CUT, null); return; }
+        if (EditorKeys.PASTE.isActiveAndMatches(code)) { model.structure(StructureAction.PASTE, null); return; }
+        if (EditorKeys.DELETE.isActiveAndMatches(code)) { model.structure(StructureAction.DELETE, null); return; }
         if (EditorKeys.INVENTORY.isActiveAndMatches(code)) { openInventory(EditorModel.Pick.MATERIAL); return; }
         if (EditorKeys.UNDO.isActiveAndMatches(code)) { model.action(EditRequest.Action.UNDO); return; }
         if (EditorKeys.REDO.isActiveAndMatches(code)) { model.action(EditRequest.Action.REDO); return; }
@@ -306,15 +351,17 @@ final class EditorScreen extends GuiScreen {
         if (EditorKeys.APPLY.isActiveAndMatches(code)) {
             painting = model.click(hit);
             nextDab = ticks + 4;
-        } else if (EditorKeys.MATERIAL.isActiveAndMatches(code)) model.sample(EditorModel.Pick.MATERIAL, hit);
+        } else if (model.placement != null) return;
+        else if (EditorKeys.MATERIAL.isActiveAndMatches(code)) model.sample(EditorModel.Pick.MATERIAL, hit);
         else if (EditorKeys.MASK.isActiveAndMatches(code)) model.sample(EditorModel.Pick.MASK, hit);
         else if (EditorKeys.HEIGHT.isActiveAndMatches(code)) model.sample(EditorModel.Pick.HEIGHT, hit);
     }
 
     @Override public void onGuiClosed() {
         painting = false;
-        if (inventory != null) {
+        if (inventory != null || dialog != null) {
             inventory = null;
+            dialog = null;
             Keyboard.enableRepeatEvents(previousRepeat);
         }
         if (camera != null) camera.detach();

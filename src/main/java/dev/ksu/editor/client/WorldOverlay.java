@@ -20,6 +20,7 @@ final class WorldOverlay {
     private final IntBuffer viewport = BufferUtils.createIntBuffer(16);
     private final FloatBuffer vector = BufferUtils.createFloatBuffer(3);
     private Vec3d origin;
+    private final StructureGhost ghost = new StructureGhost();
     RayTraceResult hover;
     BlockPos inspected;
 
@@ -62,7 +63,14 @@ final class WorldOverlay {
         GlStateManager.depthMask(false);
         GlStateManager.glLineWidth(2);
         if (m.selection != null) outline(m.selection, 0.25f, 0.84f, 0.76f);
-        if (target != null) {
+        if (m.placement != null) {
+            Placement p = m.placement;
+            ghost.draw(p);
+            if (p.canMove()) outline(p.shape.bounds(p.origin), 0.42f, 1f, 0.53f);
+            else outline(p.shape.bounds(p.origin), 1f, 0.31f, 0.28f);
+            if (target != null && p.canMove()) nib(hover.getBlockPos().offset(hover.sideHit), 1);
+        } else ghost.clear();
+        if (m.placement == null && target != null) {
             outline(new Box(target, target), 1f, 0.78f, 0.39f);
             if (m.pick == EditorModel.Pick.NONE) {
                 if (m.tool.brush) ring(target, m.radius);

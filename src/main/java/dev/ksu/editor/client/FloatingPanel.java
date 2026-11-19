@@ -14,7 +14,7 @@ final class FloatingPanel extends Gui {
     private static final int ROW = 13, GRID = 15, PAD = 2;
     final String id;
     int x, y, w, h;
-    boolean folded, floating;
+    boolean folded, floating, open;
     private double u, v;
     private int cursor, gridCount, lastScreenHeight;
     private String title;
@@ -22,6 +22,7 @@ final class FloatingPanel extends Gui {
 
     FloatingPanel(String id, int width, boolean right, boolean folded, Configuration cfg) {
         this.id = id;
+        open = cfg.getBoolean("open", id, !"windows".equals(id), "");
         boolean legacy = cfg.hasKey(id, "x") && !cfg.hasKey(id, "floating");
         w = cfg.getInt("width", id, width, MIN_WIDTH, MAX_WIDTH, "");
         u = cfg.getFloat("x", id, right ? 1 : 0, 0, 1, "");
@@ -34,6 +35,7 @@ final class FloatingPanel extends Gui {
     }
 
     void save(Configuration cfg) {
+        cfg.get(id, "open", open).set(open);
         cfg.get(id, "width", w).set(w);
         cfg.get(id, "x", u).set(u);
         cfg.get(id, "y", v).set(v);
@@ -106,7 +108,11 @@ final class FloatingPanel extends Gui {
     boolean isEdge(int mx, int my) { return !folded && mx >= x + w - 2 && my >= y + HEADER; }
 
     String tooltip(int mx, int my) {
-        if (my < y + HEADER) return EditorDesk.tr("ksu.ui.drag");
+        if (my < y + HEADER) {
+            if (mx >= x + w - 11) return EditorDesk.tr("ksu.window.close");
+            if (mx >= x + w - 22) return EditorDesk.tr("ksu.window.fold");
+            return EditorDesk.tr("ksu.ui.drag");
+        }
         if (isEdge(mx, my)) return EditorDesk.tr("ksu.ui.resize");
         Cell c = cell(mx, my);
         return c == null ? "" : c.tip;
@@ -127,10 +133,11 @@ final class FloatingPanel extends Gui {
         drawRect(x, y, x + w, y + h, EditorArt.PANEL);
         drawRect(x, y, x + w, y + HEADER, EditorArt.HEADER);
         drawRect(x, y + HEADER - 1, x + w, y + HEADER, EditorArt.RULE);
-        String tab = font.trimStringToWidth(title, w - 18);
+        String tab = font.trimStringToWidth(title, w - 26);
         drawRect(x + 1, y + 1, x + 6 + font.getStringWidth(tab), y + HEADER - 1, EditorArt.TAB);
         font.drawString(tab, x + 3, y + 1, EditorArt.TEXT);
-        EditorArt.icon(folded ? "actions/expand" : "actions/collapse", x + w - 11, y, 10, true);
+        EditorArt.icon(folded ? "actions/expand" : "actions/collapse", x + w - 22, y, 10, true);
+        EditorArt.icon("actions/exit", x + w - 11, y, 10, true);
         if (folded) return;
         for (Cell c : cells) {
             int left = x + c.left, top = y + c.top;
@@ -143,7 +150,7 @@ final class FloatingPanel extends Gui {
             int imageX = c.text.isEmpty() ? left + (c.w - size) / 2 : left + 1;
             int textX = left + 2;
             if (c.icon != null || !c.stack.isEmpty()) {
-                if (c.icon != null) EditorArt.icon(c.icon, imageX, top + 1, size, true);
+                if (c.icon != null) EditorArt.icon(c.icon, imageX, top + 1, size, c.action != null || !c.text.isEmpty());
                 else EditorArt.item(c.stack, imageX, top + 1, size, false);
                 textX = imageX + size + 3;
             }

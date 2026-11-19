@@ -14,6 +14,10 @@ import net.minecraft.world.WorldServer;
 final class ChangeSet {
     private final List<Change> changes = new ArrayList<>();
 
+    private final int limit;
+    ChangeSet() { this(Limits.BLOCKS); }
+    ChangeSet(int limit) { this.limit = limit; }
+
     static void checkLocation(EntityPlayerMP player, BlockPos pos) {
         WorldServer world = player.getServerWorld();
         if (pos.getY() < 0 || pos.getY() >= world.getHeight() || !world.getWorldBorder().contains(pos)
@@ -29,7 +33,7 @@ final class ChangeSet {
         IBlockState before = world.getBlockState(pos);
         if (before == after) return;
         ensureMutable(player, pos, before);
-        if (changes.size() >= Limits.BLOCKS) throw new EditFailure(Result.LIMIT);
+        if (changes.size() >= limit) throw new EditFailure(Result.LIMIT);
         changes.add(new Change(pos, before, after));
     }
 
