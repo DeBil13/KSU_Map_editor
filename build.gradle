@@ -8,7 +8,7 @@ buildscript {
 apply plugin: 'net.minecraftforge.gradle'
 
 group = 'dev.ksu'
-version = '0.1.2'
+version = '0.2.0-beta.1'
 archivesBaseName = 'ksu-map-editor-1.12.2'
 sourceCompatibility = targetCompatibility = JavaVersion.VERSION_1_8
 tasks.withType(JavaCompile) { options.encoding = 'UTF-8' }

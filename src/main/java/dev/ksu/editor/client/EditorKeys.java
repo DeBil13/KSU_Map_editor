@@ -25,6 +25,11 @@ final class EditorKeys {
     static final KeyBinding MATERIAL = bind("material", -98);
     static final KeyBinding MASK = bind("mask", Keyboard.KEY_M);
     static final KeyBinding HEIGHT = bind("height", Keyboard.KEY_V);
+    static final KeyBinding COPY = register("copy", IN_EDITOR, KeyModifier.CONTROL, Keyboard.KEY_C);
+    static final KeyBinding CUT = register("cut", IN_EDITOR, KeyModifier.CONTROL, Keyboard.KEY_X);
+    static final KeyBinding PASTE = register("paste", IN_EDITOR, KeyModifier.CONTROL, Keyboard.KEY_V);
+    static final KeyBinding DELETE = bind("delete", Keyboard.KEY_DELETE);
+    static final KeyBinding CONFIRM = bind("confirm", Keyboard.KEY_RETURN);
     static final KeyBinding UNDO = register("undo", IN_EDITOR, KeyModifier.CONTROL, Keyboard.KEY_Z);
     static final KeyBinding REDO = register("redo", IN_EDITOR, KeyModifier.CONTROL, Keyboard.KEY_Y);
     static final KeyBinding FORWARD = bind("forward", Keyboard.KEY_W);

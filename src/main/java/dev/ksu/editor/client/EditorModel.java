@@ -2,6 +2,7 @@ package dev.ksu.editor.client;
 
 import dev.ksu.editor.network.*;
 import dev.ksu.editor.tool.*;
+import dev.ksu.editor.structure.*;
 import java.util.Locale;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
@@ -26,6 +27,8 @@ final class EditorModel {
     Block maskBlock = Blocks.STONE;
     IBlockState material = Blocks.STONE.getDefaultState();
     Box selection;
+    Placement placement;
+    boolean hasClipboard;
     BlockPos anchor;
     Integer level;
     int radius = 3, step = 1, diameter = 1, undo, redo;
@@ -46,20 +49,29 @@ final class EditorModel {
         submittedMaterial = null;
         pending = false;
         selection = reply.selection;
+        hasClipboard = reply.clipboard;
+        if (reply.result == EditorReply.Result.STAGED) {
+            placement = new Placement(reply);
+            pick = Pick.NONE;
+            anchor = null;
+        } else if (placement != null && placement.id != reply.stage) placement = null;
         undo = reply.undo;
         redo = reply.redo;
         if (reply.result == EditorReply.Result.SELECTED || reply.result == EditorReply.Result.CHANGED
                 || reply.result == EditorReply.Result.CLEARED) anchor = null;
-        if (reply.result != EditorReply.Result.OPENED) note(reply.result.key(), reply.count);
+        if (reply.result == EditorReply.Result.STAGED) note(reply.result.key(), EditorKeys.CONFIRM.getDisplayName());
+        else if (reply.result != EditorReply.Result.OPENED) note(reply.result.key(), reply.count);
     }
 
     void choose(Tool next) {
+        if (placement != null || pending) return;
         tool = next;
         cancelGesture();
         noticeUntil = 0;
     }
 
     boolean cancelGesture() {
+        if (placement != null) { structure(StructureAction.CANCEL, null); return true; }
         boolean hadGesture = anchor != null || pick != Pick.NONE;
         anchor = null;
         pick = Pick.NONE;
@@ -115,6 +127,10 @@ final class EditorModel {
     boolean click(RayTraceResult hit) {
         if (pending) return false;
         if (hit == null) { note("ksu.hint.miss"); return false; }
+        if (placement != null) {
+            if (placement.canMove()) placement.origin = hit.getBlockPos().offset(hit.sideHit);
+            return false;
+        }
         if (pick != Pick.NONE) { sample(pick, hit); return false; }
         if (tool == Tool.LEVEL && level == null) { sample(Pick.HEIGHT, hit); return false; }
         BlockPos target = target(hit);
@@ -140,9 +156,40 @@ final class EditorModel {
     }
 
     void action(EditRequest.Action action) {
-        if (pending) return;
+        if (pending || placement != null) return;
         cancelGesture();
         submit(new EditRequest(action, token));
+    }
+
+    void structure(StructureAction operation, StructureData imported) {
+        if (pending) return;
+        boolean finishing = operation == StructureAction.CONFIRM || operation == StructureAction.CANCEL;
+        if (finishing != (placement != null)) return;
+        EditRequest r = new EditRequest(EditRequest.Action.STRUCTURE, token);
+        r.operation = operation;
+        r.data = imported;
+        if (finishing) {
+            r.stage = placement.id;
+            r.a = placement.origin;
+            r.orientation = placement.orientation;
+        } else cancelGesture();
+        submit(r);
+    }
+
+    void orient(Orientation candidate) {
+        if (pending || placement == null || !placement.canMove()) return;
+        try { placement.change(candidate); }
+        catch (IllegalArgumentException e) { note("ksu.result.orientation"); }
+    }
+
+    void bounds(BlockPos a, BlockPos b) {
+        if (pending || placement != null) return;
+        EditRequest r = new EditRequest(EditRequest.Action.APPLY, token);
+        r.tool = Tool.SELECT;
+        r.a = a;
+        r.b = b;
+        cancelGesture();
+        submit(r);
     }
 
     private void submit(EditRequest request) {
@@ -163,6 +210,8 @@ final class EditorModel {
     String hint() {
         if (pick != Pick.NONE) return I18n.format("ksu.pick." + pick.name().toLowerCase(Locale.ROOT));
         if (Minecraft.getSystemTime() < noticeUntil) return notice;
+        if (placement != null) return I18n.format(placement.canMove() ? "ksu.preview.place" : "ksu.preview.delete",
+                EditorKeys.CONFIRM.getDisplayName());
         if (tool.twoPoints) return I18n.format(anchor == null ? "ksu.hint.first" : "ksu.hint.second");
         if (tool == Tool.LEVEL && level == null) return I18n.format("ksu.pick.height");
         return I18n.format("ksu.hint.brush", EditorKeys.APPLY.getDisplayName());

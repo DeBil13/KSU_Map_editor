@@ -3,6 +3,7 @@ package dev.ksu.editor.client;
 import dev.ksu.editor.client.EditorModel.Pick;
 import dev.ksu.editor.network.EditRequest.Action;
 import dev.ksu.editor.tool.Limits;
+import dev.ksu.editor.structure.StructureAction;
 import dev.ksu.editor.tool.Mask;
 import dev.ksu.editor.tool.Tool;
 import java.io.File;
@@ -22,7 +23,9 @@ import net.minecraftforge.fml.common.Loader;
 
 final class EditorDesk {
     private final Configuration layout;
-    private final FloatingPanel tools, options, mask, target, palette, active;
+    private final FloatingPanel tools, options, mask, target, palette, active, operations, manager;
+    private final List<FloatingPanel> managed;
+    private final Consumer<StructureDialog.Mode> dialog;
     private final List<FloatingPanel> windows = new ArrayList<>();
     private final EditorModel model;
     private final Consumer<Pick> inventory;
@@ -33,7 +36,8 @@ final class EditorDesk {
     private boolean resizing;
     private int offsetX, offsetY, viewW, viewH;
 
-    EditorDesk(EditorModel model, WorldOverlay overlay, Consumer<Pick> inventory, Runnable editHeight) {
+    EditorDesk(EditorModel model, WorldOverlay overlay, Consumer<Pick> inventory, Runnable editHeight, Consumer<StructureDialog.Mode> dialog) {
+        this.dialog = dialog;
         this.editHeight = editHeight;
         this.model = model;
         this.overlay = overlay;
@@ -46,6 +50,9 @@ final class EditorDesk {
         target = panel("target", true, false);
         palette = panel("palette", true, false);
         active = panel("active", true, false);
+        operations = panel("operations", false, false);
+        managed = new ArrayList<>(windows);
+        manager = panel("windows", true, false);
         windows.sort(java.util.Comparator.comparing(p -> p.floating));
     }
 
@@ -129,15 +136,88 @@ final class EditorDesk {
         active.row(EditorModel.stateName(model.material), null, EditorArt.stack(model.material), materialTip, false,
                 () -> inventory.accept(Pick.MATERIAL));
 
+        structureTools();
+        manager.begin(tr("ksu.ui.windows"));
+        for (FloatingPanel p : managed) {
+            manager.row(tr("ksu.ui." + p.id), p.open ? "actions/confirm" : "actions/closed", ItemStack.EMPTY,
+                    tr(p.open ? "ksu.window.hide" : "ksu.window.show", tr("ksu.ui." + p.id)), p.open, () -> {
+                        p.open = !p.open;
+                        if (p.open) front(p);
+                    });
+        }
         int left = dock(tools, false, FloatingPanel.MARGIN);
         left = dock(options, false, left);
+        left = dock(operations, false, left);
         dock(mask, false, left);
         int right = dock(target, true, FloatingPanel.MARGIN);
         right = dock(palette, true, right);
         dock(active, true, right);
+        dock(manager, true, viewH - FloatingPanel.FOOTER);
+    }
+
+    void toggleManager() {
+        manager.open = !visible || !manager.open;
+        visible = true;
+        if (manager.open) { manager.folded = false; front(manager); }
+        refresh(viewW, viewH);
+    }
+
+    void showOperations() {
+        visible = operations.open = true;
+        operations.folded = false;
+        front(operations);
+    }
+
+    private void front(FloatingPanel p) {
+        windows.remove(p);
+        windows.add(p);
+    }
+
+    private void structureTools() {
+        Placement preview = model.placement;
+        operations.begin(preview == null ? tr("ksu.ui.operations") : tr("ksu.stage." + preview.kind.name().toLowerCase(Locale.ROOT)));
+        boolean selected = model.selection != null;
+        if (preview == null) {
+            tile("bounds", true, () -> dialog.accept(StructureDialog.Mode.BOUNDS));
+            command("copy", selected, StructureAction.COPY);
+            command("cut", selected, StructureAction.CUT);
+            command("paste", model.hasClipboard, StructureAction.PASTE);
+            command("transform", selected, StructureAction.TRANSFORM);
+            command("delete", selected, StructureAction.DELETE);
+            tile("import", true, () -> dialog.accept(StructureDialog.Mode.OPEN));
+            command("export", selected, StructureAction.EXPORT);
+            return;
+        }
+        if (preview.canMove()) {
+            String axis = "XYZ".substring(preview.axis, preview.axis + 1);
+            operations.row(tr("ksu.preview.axis", axis), "actions/axis", ItemStack.EMPTY, tr("ksu.preview.axisTip"),
+                    false, () -> preview.axis = (preview.axis + 1) % 3);
+            String coords = preview.origin.getX() + " " + preview.origin.getY() + " " + preview.origin.getZ();
+            operations.row(coords, "actions/bounds", ItemStack.EMPTY, tr("ksu.preview.positionTip", coords),
+                    false, () -> dialog.accept(StructureDialog.Mode.POSITION));
+            tile("left", true, () -> model.orient(preview.orientation.rotate(preview.axis, -1)));
+            tile("right", true, () -> model.orient(preview.orientation.rotate(preview.axis, 1)));
+            tile("reverse", true, () -> model.orient(preview.orientation.rotate(preview.axis, 2)));
+            tile("mirror", true, () -> model.orient(preview.orientation.mirror(preview.axis)));
+        }
+        command("confirm", true, StructureAction.CONFIRM);
+        command("cancel", true, StructureAction.CANCEL);
+        int skipped = preview.original.skippedCount();
+        if (skipped > 0) operations.row(tr("ksu.preview.skipped", skipped), null, ItemStack.EMPTY,
+                tr("ksu.files.blocksOnlyTip"), false, null);
+    }
+
+    private void command(String icon, boolean available, StructureAction action) {
+        tile(icon, available, () -> model.structure(action, null));
+    }
+
+    private void tile(String icon, boolean available, Runnable action) {
+        operations.tile("actions/" + icon, ItemStack.EMPTY, tr("ksu.op." + icon), false,
+                available && !model.pending ? action : null);
     }
 
     private int dock(FloatingPanel panel, boolean right, int y) {
+        if (!panel.open) return y;
         panel.layout(viewW, viewH, right, y);
         return panel.floating ? y : y + panel.h + 2;
     }
@@ -145,7 +225,7 @@ final class EditorDesk {
     FloatingPanel at(int x, int y) {
         if (visible) for (int i = windows.size() - 1; i >= 0; i--) {
             FloatingPanel p = windows.get(i);
-            if (p.contains(x, y)) return p;
+            if (p.open && p.contains(x, y)) return p;
         }
         return null;
     }
@@ -153,9 +233,9 @@ final class EditorDesk {
     boolean press(int x, int y) {
         FloatingPanel p = at(x, y);
         if (p == null) return false;
-        windows.remove(p);
-        windows.add(p);
-        if (y < p.y + FloatingPanel.HEADER && x >= p.x + p.w - 12) p.folded = !p.folded;
+        front(p);
+        if (y < p.y + FloatingPanel.HEADER && x >= p.x + p.w - 11) p.open = false;
+        else if (y < p.y + FloatingPanel.HEADER && x >= p.x + p.w - 22) p.folded = !p.folded;
         else if (y < p.y + FloatingPanel.HEADER || p.isEdge(x, y)) {
             dragging = p;
             resizing = p.isEdge(x, y);
@@ -182,7 +262,7 @@ final class EditorDesk {
     String draw(int x, int y) {
         if (!visible) return "";
         FloatingPanel hover = at(x, y);
-        for (FloatingPanel w : windows) w.draw(x, y, w == hover);
+        for (FloatingPanel w : windows) if (w.open) w.draw(x, y, w == hover);
         return hover == null || dragging != null ? "" : hover.tooltip(x, y);
     }
 
