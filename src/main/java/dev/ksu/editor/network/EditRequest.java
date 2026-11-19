@@ -8,7 +8,7 @@ import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 
 /** Fixed-size payloads. An edit describes a gesture, never an arbitrary list of block writes. */
 public final class EditRequest implements IMessage {
-    public enum Action { OPEN, CLOSE, APPLY, CLEAR, UNDO, REDO }
+    public enum Action { OPEN, CLOSE, APPLY, CLEAR, UNDO, REDO, VIEW }
 
     public Action action;
     public long session;
@@ -25,6 +25,7 @@ public final class EditRequest implements IMessage {
 
     @Override public void toBytes(ByteBuf buf) {
         buf.writeByte(action.ordinal()).writeLong(session);
+        if (action == Action.VIEW) buf.writeLong(a.toLong()).writeByte(radius);
         if (action == Action.APPLY) {
             buf.writeByte(tool.ordinal()).writeLong(a.toLong()).writeLong(b.toLong())
                 .writeByte(radius).writeByte(step).writeShort(level).writeByte(diameter)
@@ -36,6 +37,10 @@ public final class EditRequest implements IMessage {
         int code = buf.readUnsignedByte();
         action = code < Action.values().length ? Action.values()[code] : null;
         session = buf.readLong();
+        if (action == Action.VIEW) {
+            a = BlockPos.fromLong(buf.readLong());
+            radius = buf.readUnsignedByte();
+        }
         if (action == Action.APPLY) {
             code = buf.readUnsignedByte();
             tool = code < Tool.values().length ? Tool.values()[code] : null;

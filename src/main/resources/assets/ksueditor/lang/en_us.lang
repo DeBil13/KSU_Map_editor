@@ -119,3 +119,6 @@ ksu.inventory.noMatches=No matching blocks
 ksu.inventory.blockOnly=Choose a block for the mask
 ksu.mask.short.only=only
 ksu.mask.short.except=except
+ksu.ui.editHeight=Enter a height from 0 to 255. Use %s to sample the world.
+ksu.ui.heightTitle=Height Y (0–255)
+ksu.ui.heightKeys=Enter to apply   Esc to cancel

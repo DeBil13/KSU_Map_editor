@@ -16,6 +16,7 @@ final class EditorCamera {
     private final int perspective, reach;
     private int cursorX, cursorY;
     boolean looking;
+    private boolean discardMotion;
 
     EditorCamera(Minecraft mc, int reach) {
         this.reach = reach;
@@ -26,6 +27,7 @@ final class EditorCamera {
         eye.noClip = true;
         eye.setPosition(mc.player.posX, mc.player.posY + mc.player.getEyeHeight() - eye.getEyeHeight(), mc.player.posZ);
         angles(mc.player.rotationYaw, mc.player.rotationPitch);
+        syncChunkCoordinates();
         rememberPosition();
         mc.gameSettings.thirdPersonView = 0;
         mc.setRenderViewEntity(eye);
@@ -36,8 +38,7 @@ final class EditorCamera {
         cursorX = Mouse.getX();
         cursorY = Mouse.getY();
         Mouse.setGrabbed(true);
-        Mouse.getDX();
-        Mouse.getDY();
+        discardMotion = true;
         looking = true;
     }
 
@@ -45,16 +46,24 @@ final class EditorCamera {
         if (!looking) return;
         looking = false;
         Mouse.setGrabbed(false);
-        Mouse.setCursorPosition(cursorX, cursorY);
+        if (Display.isActive()) Mouse.setCursorPosition(cursorX, cursorY);
     }
 
     void rotate() {
         if (!looking) return;
-        if (!Display.isActive() || !EditorKeys.held(EditorKeys.LOOK)) { endLook(); return; }
+        if (!Display.isActive() || !Mouse.isGrabbed() || !EditorKeys.held(EditorKeys.LOOK)) endLook();
+    }
+
+    void motion(int dx, int dy) {
+        if (!looking || !Display.isActive() || !Mouse.isGrabbed()) return;
+        if (dx == 0 && dy == 0) return;
+        if (discardMotion) { discardMotion = false; return; }
         float f = mc.gameSettings.mouseSensitivity * 0.6f + 0.2f;
         float gain = f * f * f * 8f * 0.15f;
-        angles(eye.rotationYaw + Mouse.getDX() * gain,
-                MathHelper.clamp(eye.rotationPitch - Mouse.getDY() * gain * (mc.gameSettings.invertMouse ? -1 : 1), -90, 90));
+        // Ignore individual cursor warps, without discarding the other events in a fast turn.
+        if (Math.abs(dx * gain) > 90 || Math.abs(dy * gain) > 90) return;
+        angles(eye.rotationYaw + dx * gain,
+                MathHelper.clamp(eye.rotationPitch - dy * gain * (mc.gameSettings.invertMouse ? -1 : 1), -90, 90));
     }
 
     private void angles(float yaw, float pitch) {
@@ -76,6 +85,13 @@ final class EditorCamera {
         Vec3d offset = next.subtract(origin);
         if (reach > 0 && offset.length() > reach) next = origin.add(offset.normalize().scale(reach));
         eye.setPosition(next.x, MathHelper.clamp(next.y, 0, 255), next.z);
+        syncChunkCoordinates();
+    }
+
+    private void syncChunkCoordinates() {
+        eye.chunkCoordX = MathHelper.floor(eye.posX) >> 4;
+        eye.chunkCoordY = MathHelper.floor(eye.posY) >> 4;
+        eye.chunkCoordZ = MathHelper.floor(eye.posZ) >> 4;
     }
 
     private static int axis(boolean plus, boolean minus) { return (plus ? 1 : 0) - (minus ? 1 : 0); }

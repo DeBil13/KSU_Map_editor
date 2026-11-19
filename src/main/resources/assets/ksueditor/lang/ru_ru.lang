@@ -119,3 +119,6 @@ ksu.inventory.noMatches=Блоки не найдены
 ksu.inventory.blockOnly=Для маски нужен блок
 ksu.mask.short.only=только
 ksu.mask.short.except=кроме
+ksu.ui.editHeight=Введите высоту Y от 0 до 255. Клавиша %s берёт высоту из мира.
+ksu.ui.heightTitle=Высота Y (0–255)
+ksu.ui.heightKeys=Enter — принять   Esc — отмена

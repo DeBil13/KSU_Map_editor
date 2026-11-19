@@ -27,12 +27,14 @@ final class EditorDesk {
     private final EditorModel model;
     private final Consumer<Pick> inventory;
     private final WorldOverlay overlay;
+    private final Runnable editHeight;
     boolean visible = true;
     private FloatingPanel dragging;
     private boolean resizing;
     private int offsetX, offsetY, viewW, viewH;
 
-    EditorDesk(EditorModel model, WorldOverlay overlay, Consumer<Pick> inventory) {
+    EditorDesk(EditorModel model, WorldOverlay overlay, Consumer<Pick> inventory, Runnable editHeight) {
+        this.editHeight = editHeight;
         this.model = model;
         this.overlay = overlay;
         this.inventory = inventory;
@@ -44,6 +46,7 @@ final class EditorDesk {
         target = panel("target", true, false);
         palette = panel("palette", true, false);
         active = panel("active", true, false);
+        windows.sort(java.util.Comparator.comparing(p -> p.floating));
     }
 
     private FloatingPanel panel(String id, boolean right, boolean folded) {
@@ -74,7 +77,7 @@ final class EditorDesk {
                         tr("ksu.ui.radiusTip"));
                 if (model.tool == Tool.LEVEL) {
                     options.row(tr("ksu.ui.level", model.level == null ? "—" : model.level), "actions/height",
-                            ItemStack.EMPTY, tr("ksu.pick.height"), model.pick == Pick.HEIGHT, () -> model.arm(Pick.HEIGHT));
+                            ItemStack.EMPTY, tr("ksu.ui.editHeight", EditorKeys.HEIGHT.getDisplayName()), false, editHeight);
                 } else {
                     options.stepper(tr("ksu.ui.step", model.step), () -> model.step = Math.max(1, model.step - 1),
                             () -> model.step = Math.min(Limits.MAX_STEP, model.step + 1), tr("ksu.ui.stepTip"));

@@ -76,6 +76,21 @@ public class EditorPreferencesTest {
         assertSame(Blocks.WOOL.getStateFromMeta(3), prefs.recent().get(0));
     }
 
+    @Test public void foldAndUnfoldKeepTheFloatingHeaderInPlace() throws Exception {
+        Configuration cfg = new Configuration(temp.newFile("fold.cfg"));
+        FloatingPanel panel = new FloatingPanel("mask", 82, false, false, cfg);
+        panel.begin("Mask");
+        for (int i = 0; i < 4; i++) panel.row("", null, ItemStack.EMPTY, "", false, null);
+        panel.layout(320, 240, false, 2);
+        panel.move(110, 91, 320, 240);
+        panel.folded = true;
+        panel.layout(320, 240, false, 2);
+        assertEquals(91, panel.y);
+        panel.folded = false;
+        panel.layout(320, 240, false, 2);
+        assertEquals(91, panel.y);
+    }
+
     @Test public void legacyPanelDefaultsDockAndCustomPositionsSurviveReload() throws Exception {
         File file = temp.newFile("layout.cfg");
         Configuration cfg = new Configuration(file);

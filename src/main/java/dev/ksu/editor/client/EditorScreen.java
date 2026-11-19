@@ -5,6 +5,8 @@ import dev.ksu.editor.tool.Tool;
 import java.io.IOException;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.gui.GuiTextField;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.network.INetHandler;
 import net.minecraft.util.math.RayTraceResult;
 import org.lwjgl.input.Keyboard;
@@ -24,6 +26,9 @@ final class EditorScreen extends GuiScreen {
     final INetHandler connection;
     EditorCamera camera;
     private BlockInventory inventory;
+    private GuiTextField heightField;
+    private BlockPos lastEye;
+    private int lastViewDistance;
     private boolean painting, previousRepeat;
     private int ticks, nextDab;
     private long tipSince;
@@ -32,19 +37,51 @@ final class EditorScreen extends GuiScreen {
     EditorScreen(EditorReply opened) {
         connection = Minecraft.getMinecraft().getConnection();
         model = new EditorModel(opened);
-        desk = new EditorDesk(model, worldOverlay, this::openInventory);
+        desk = new EditorDesk(model, worldOverlay, this::openInventory, this::openHeight);
     }
 
     @Override public void initGui() {
         if (camera == null) camera = new EditorCamera(mc, model.reach);
         desk.refresh(width, height);
         if (inventory != null) inventory.layout(width, height);
+        if (heightField != null) positionHeightField();
     }
 
     @Override public boolean doesGuiPauseGame() { return false; }
 
     boolean inView(int x, int y) {
-        return inventory == null && x >= 0 && x < width && y >= 0 && y < height - FloatingPanel.FOOTER && desk.at(x, y) == null;
+        return heightField == null && inventory == null && x >= 0 && x < width && y >= 0 && y < height - FloatingPanel.FOOTER && desk.at(x, y) == null;
+    }
+
+    private void openHeight() {
+        painting = false;
+        camera.endLook();
+        heightField = new GuiTextField(1, fontRenderer, 0, 0, 80, 14);
+        positionHeightField();
+        heightField.setMaxStringLength(3);
+        heightField.setValidator(text -> text.matches("[0-9]{0,3}"));
+        heightField.setText(Integer.toString(model.level == null ? camera.eye.getPosition().getY() : model.level));
+        heightField.setSelectionPos(0);
+        heightField.setFocused(true);
+        heightField.setCanLoseFocus(false);
+    }
+
+    private void positionHeightField() {
+        heightField.x = (width - heightField.width) / 2;
+        heightField.y = height / 2 - 6;
+    }
+
+    private void heightKey(char ch, int code) {
+        if (code == Keyboard.KEY_ESCAPE) heightField = null;
+        else if (code == Keyboard.KEY_RETURN || code == Keyboard.KEY_NUMPADENTER) {
+            String text = heightField.getText();
+            if (!text.isEmpty() && Integer.parseInt(text) <= 255) {
+                model.level = Integer.parseInt(text);
+                model.pick = EditorModel.Pick.NONE;
+                heightField = null;
+                desk.refresh(width, height);
+            }
+        } else heightField.textboxKeyTyped(ch, code);
     }
 
     private void openInventory(EditorModel.Pick purpose) {
@@ -74,7 +111,21 @@ final class EditorScreen extends GuiScreen {
             return;
         }
         ticks++;
-        camera.tick(model.preferences.speed(), inventory == null);
+        camera.tick(model.preferences.speed(), inventory == null && heightField == null);
+        if (heightField != null) heightField.updateCursorCounter();
+        if (ticks % 4 == 1) {
+            BlockPos pos = camera.eye.getPosition();
+            int distance = mc.gameSettings.renderDistanceChunks;
+            if (ticks % 40 == 1 || lastEye == null || (pos.getX() >> 4) != (lastEye.getX() >> 4)
+                    || (pos.getZ() >> 4) != (lastEye.getZ() >> 4) || lastViewDistance != distance) {
+                EditRequest view = new EditRequest(EditRequest.Action.VIEW, model.token);
+                view.a = pos;
+                view.radius = distance;
+                EditorChannel.request(view);
+                lastEye = pos;
+                lastViewDistance = distance;
+            }
+        }
         if (inventory != null) inventory.tick();
         if (!Display.isActive() || !EditorKeys.held(EditorKeys.APPLY)) painting = false;
         if (painting && ticks >= nextDab && !model.pending && worldOverlay.hover != null) {
@@ -91,7 +142,7 @@ final class EditorScreen extends GuiScreen {
     }
 
     @Override public void drawScreen(int x, int y, float partialTicks) {
-        int mx = camera.looking || inventory != null ? -1 : x, my = mx == -1 ? -1 : y;
+        int mx = camera.looking || heightField != null || inventory != null ? -1 : x, my = mx == -1 ? -1 : y;
         String tip = desk.draw(mx, my);
         if (camera.looking) {
             int cx = width / 2, cy = height / 2;
@@ -101,6 +152,16 @@ final class EditorScreen extends GuiScreen {
         String footerTip = drawFooter(mx, my);
         if (!footerTip.isEmpty()) tip = footerTip;
         if (inventory != null) tip = inventory.draw(x, y, width, height);
+        if (heightField != null) {
+            int cx = width / 2, cy = height / 2;
+            drawRect(cx - 78, cy - 25, cx + 78, cy + 26, EditorArt.PANEL);
+            drawCenteredString(fontRenderer, EditorDesk.tr("ksu.ui.heightTitle"), cx, cy - 19, EditorArt.TEXT);
+            String value = heightField.getText();
+            heightField.setTextColor(value.isEmpty() || Integer.parseInt(value) > 255 ? 0xff8888 : 0xffffff);
+            heightField.drawTextBox();
+            drawCenteredString(fontRenderer, EditorDesk.tr("ksu.ui.heightKeys"), cx, cy + 13, EditorArt.MUTED);
+            return;
+        }
         if (!tip.equals(lastTip)) { tipSince = Minecraft.getSystemTime(); lastTip = tip; }
         if (!camera.looking && !tip.isEmpty() && Minecraft.getSystemTime() - tipSince > 300)
             drawHoveringText(fontRenderer.listFormattedStringToWidth(tip, Math.min(182, width / 2)), x, y);
@@ -177,6 +238,7 @@ final class EditorScreen extends GuiScreen {
     }
 
     @Override protected void mouseClicked(int x, int y, int button) {
+        if (heightField != null) { heightField.mouseClicked(x, y, button); return; }
         if (inventory != null) { inventory.click(x, y, button); return; }
         if (!camera.looking && !inView(x, y)) {
             if (button == 0) {
@@ -200,8 +262,10 @@ final class EditorScreen extends GuiScreen {
     }
 
     @Override public void handleMouseInput() throws IOException {
+        if (camera.looking && Mouse.getEventButton() == -1 && Mouse.getEventDWheel() == 0)
+            camera.motion(Mouse.getEventDX(), Mouse.getEventDY());
         super.handleMouseInput();
-        if (mc.currentScreen != this) return;
+        if (mc.currentScreen != this || heightField != null) return;
         int wheel = Mouse.getEventDWheel();
         if (wheel == 0) return;
         if (inventory != null) inventory.scroll(-Integer.signum(wheel));
@@ -210,6 +274,7 @@ final class EditorScreen extends GuiScreen {
     }
 
     @Override protected void keyTyped(char ch, int code) {
+        if (heightField != null) { heightKey(ch, code); return; }
         if (inventory != null) {
             if (!Keyboard.isRepeatEvent() && (!inventory.typing() || ch < 32) && EditorKeys.OPEN.isActiveAndMatches(code))
                 mc.displayGuiScreen(null);

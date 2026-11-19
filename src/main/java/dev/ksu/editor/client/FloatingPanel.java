@@ -16,7 +16,7 @@ final class FloatingPanel extends Gui {
     int x, y, w, h;
     boolean folded, floating;
     private double u, v;
-    private int cursor, gridCount;
+    private int cursor, gridCount, lastScreenHeight;
     private String title;
     private final List<Cell> cells = new ArrayList<>();
 
@@ -82,7 +82,13 @@ final class FloatingPanel extends Gui {
 
     void layout(int width, int height, boolean right, int dockY) {
         finishGrid();
-        h = folded ? HEADER : cursor + 1;
+        int nextHeight = folded ? HEADER : cursor + 1;
+        if (floating && nextHeight != h && lastScreenHeight == height) {
+            int travel = height - FOOTER - nextHeight - 2 * MARGIN;
+            v = MathHelper.clamp((y - MARGIN) / (double) Math.max(1, travel), 0, 1);
+        }
+        h = nextHeight;
+        lastScreenHeight = height;
         x = MARGIN + (floating ? (int) Math.round(u * availableX(width)) : right ? availableX(width) : 0);
         y = MARGIN + (floating ? (int) Math.round(v * availableY(height)) : Math.min(dockY - MARGIN, availableY(height)));
     }
