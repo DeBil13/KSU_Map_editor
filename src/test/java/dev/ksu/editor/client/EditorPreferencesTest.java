@@ -1,5 +1,7 @@
 package dev.ksu.editor.client;
 
+import dev.ksu.editor.tool.Tool;
+import static dev.ksu.editor.tool.ToolParameters.*;
 import java.io.File;
 import java.lang.reflect.Field;
 import net.minecraft.block.state.IBlockState;
@@ -54,6 +56,40 @@ public class EditorPreferencesTest {
         assertEquals(0, restored.recent().lastIndexOf(blue));
         assertFalse(restored.recent().contains(Blocks.WOOL.getStateFromMeta(1)));
         assertEquals(0.25, restored.speed(), 0);
+    }
+
+    @Test public void toolOptionsKeepIndependentValuesAcrossEditorSessions() throws Exception {
+        File file = temp.newFile("options.cfg");
+        EditorPreferences preferences = new EditorPreferences(file);
+        preferences.settings(Tool.RAISE).set(RADIUS, 8);
+        preferences.settings(Tool.LOWER).set(STEP, 6);
+        preferences.settings(Tool.LEVEL).set(HEIGHT, 0);
+        preferences.settings(Tool.LEVEL).set(HEIGHT_SOURCE, CURSOR);
+        preferences.settings(Tool.LINE).set(ADJACENT, false);
+        preferences.save();
+
+        EditorPreferences restored = new EditorPreferences(file);
+        assertEquals(Integer.valueOf(8), restored.settings(Tool.RAISE).get(RADIUS));
+        assertEquals(Integer.valueOf(3), restored.settings(Tool.LOWER).get(RADIUS));
+        assertEquals(Integer.valueOf(6), restored.settings(Tool.LOWER).get(STEP));
+        assertFalse(HEIGHT.visible(restored.settings(Tool.LEVEL)));
+        assertEquals(Integer.valueOf(0), restored.settings(Tool.LEVEL).get(HEIGHT));
+        assertFalse(restored.settings(Tool.LINE).get(ADJACENT));
+    }
+
+    @Test public void invalidStoredOptionResetsOnlyItsOwnField() throws Exception {
+        File file = temp.newFile("bad-options.cfg");
+        Configuration cfg = new Configuration(file);
+        cfg.get("tools.raise", "radius", "3").set("999");
+        cfg.get("tools.raise", "step", "1").set("5");
+        cfg.get("tools.level", "height_source", FIXED).set("missing");
+        cfg.save();
+
+        EditorPreferences restored = new EditorPreferences(file);
+        assertEquals(RADIUS.initial, restored.settings(Tool.RAISE).get(RADIUS));
+        assertEquals(Integer.valueOf(5), restored.settings(Tool.RAISE).get(STEP));
+        assertEquals(FIXED, restored.settings(Tool.LEVEL).get(HEIGHT_SOURCE));
+        assertNull(restored.settings(Tool.LEVEL).get(HEIGHT));
     }
 
     @Test public void inventoryResolvesBlockVariantsAndPlacementOnlyMetadata() {
