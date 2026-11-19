@@ -2,7 +2,8 @@ package dev.ksu.editor.client;
 
 import dev.ksu.editor.client.EditorModel.Pick;
 import dev.ksu.editor.network.EditRequest.Action;
-import dev.ksu.editor.tool.Limits;
+import dev.ksu.editor.tool.ToolParameter;
+import dev.ksu.editor.tool.ToolSettings;
 import dev.ksu.editor.structure.StructureAction;
 import dev.ksu.editor.tool.Mask;
 import dev.ksu.editor.tool.Tool;
@@ -30,15 +31,17 @@ final class EditorDesk {
     private final EditorModel model;
     private final Consumer<Pick> inventory;
     private final WorldOverlay overlay;
-    private final Runnable editHeight;
+    private final Consumer<ToolParameter.IntRange> editNumber;
+    private ToolSettings displayedSettings;
+    private long displayedRevision;
     boolean visible = true;
     private FloatingPanel dragging;
     private boolean resizing;
     private int offsetX, offsetY, viewW, viewH;
 
-    EditorDesk(EditorModel model, WorldOverlay overlay, Consumer<Pick> inventory, Runnable editHeight, Consumer<StructureDialog.Mode> dialog) {
+    EditorDesk(EditorModel model, WorldOverlay overlay, Consumer<Pick> inventory, Consumer<ToolParameter.IntRange> editNumber, Consumer<StructureDialog.Mode> dialog) {
         this.dialog = dialog;
-        this.editHeight = editHeight;
+        this.editNumber = editNumber;
         this.model = model;
         this.overlay = overlay;
         this.inventory = inventory;
@@ -73,33 +76,7 @@ final class EditorDesk {
             tools.tile("tools/" + t.id, ItemStack.EMPTY, tip, model.tool == t, () -> model.choose(t));
         }
 
-        options.begin(tr("ksu.ui.options"));
-        switch (model.tool) {
-            case SELECT:
-                if (model.selection == null) options.row(tr("ksu.ui.noSelection"), null, ItemStack.EMPTY,
-                        tr("ksu.ui.selectionTip"), false, null);
-                break;
-            case RAISE: case LOWER: case LEVEL:
-                options.stepper(tr("ksu.ui.radius", model.radius), () -> model.resize(-1), () -> model.resize(1),
-                        tr("ksu.ui.radiusTip"));
-                if (model.tool == Tool.LEVEL) {
-                    options.row(tr("ksu.ui.level", model.level == null ? "—" : model.level), "actions/height",
-                            ItemStack.EMPTY, tr("ksu.ui.editHeight", EditorKeys.HEIGHT.getDisplayName()), false, editHeight);
-                } else {
-                    options.stepper(tr("ksu.ui.step", model.step), () -> model.step = Math.max(1, model.step - 1),
-                            () -> model.step = Math.min(Limits.MAX_STEP, model.step + 1), tr("ksu.ui.stepTip"));
-                }
-                break;
-            case LINE:
-                options.stepper(tr("ksu.ui.width", model.diameter), () -> model.resize(-1), () -> model.resize(1),
-                        tr("ksu.ui.widthTip"));
-                options.row(tr(model.outside ? "ksu.ui.adjacent" : "ksu.ui.inside"), "actions/face", ItemStack.EMPTY,
-                        tr("ksu.ui.placementTip"), false, () -> { model.outside = !model.outside; model.anchor = null; });
-                break;
-            default: break;
-        }
-        if (model.selection != null) options.row(model.selection.dimensions(), "actions/clear", ItemStack.EMPTY,
-                tr("ksu.ui.clearTip"), false, () -> model.action(Action.CLEAR));
+        refreshOptions();
 
         String mode = tr("ksu.mask." + model.mask.name().toLowerCase(Locale.ROOT));
         String summary = mask.folded && model.mask != Mask.OFF ? " · " + tr(model.mask == Mask.ONLY
@@ -153,6 +130,39 @@ final class EditorDesk {
         right = dock(palette, true, right);
         dock(active, true, right);
         dock(manager, true, viewH - FloatingPanel.FOOTER);
+    }
+
+    private void refreshOptions() {
+        ToolSettings settings = model.settings();
+        displayedSettings = settings;
+        displayedRevision = settings.revision();
+        options.begin(tr("ksu.ui.options"));
+        for (ToolParameter<?> p : settings.tool.parameters) {
+            if (!p.visible(settings)) continue;
+            String tip = tr(p.key() + ".tip");
+            if (p instanceof ToolParameter.IntRange) {
+                ToolParameter.IntRange number = (ToolParameter.IntRange) p;
+                Integer value = settings.get(number);
+                options.stepper(tr(p.key()) + "  " + (value == null ? "—" : value), () -> editNumber.accept(number),
+                        value != null && value > number.min ? () -> settings.adjust(number, -1) : null,
+                        value == null || value < number.max ? () -> settings.adjust(number, 1) : null, tip);
+            } else if (p instanceof ToolParameter.Toggle) {
+                ToolParameter.Toggle toggle = (ToolParameter.Toggle) p;
+                boolean value = settings.get(toggle);
+                options.row(tr(p.key() + "." + value), value ? "actions/confirm" : "actions/closed",
+                        ItemStack.EMPTY, tip, value, () -> model.setParameter(toggle, !value));
+            } else if (p instanceof ToolParameter.Choice) {
+                ToolParameter.Choice choice = (ToolParameter.Choice) p;
+                String value = settings.get(choice);
+                options.row(tr(p.key() + "." + value), "actions/next", ItemStack.EMPTY, tip, false,
+                        () -> model.setParameter(choice, choice.next(value)));
+            }
+        }
+        // The clip applies to every tool independently of its settings.
+        if (model.selection != null) options.row(model.selection.dimensions(), "actions/clear", ItemStack.EMPTY,
+                tr("ksu.ui.clearTip"), false, () -> model.action(Action.CLEAR));
+        else if (settings.tool.parameters.isEmpty()) options.row(tr("ksu.ui.noSelection"), null, ItemStack.EMPTY,
+                tr("ksu.ui.selectionTip"), false, null);
     }
 
     void toggleManager() {
@@ -223,6 +233,10 @@ final class EditorDesk {
     }
 
     FloatingPanel at(int x, int y) {
+        // Keyboard, wheel and world picks can change the active rows between two GUI ticks.
+        ToolSettings activeSettings = model.settings();
+        if (viewW > 0 && (activeSettings != displayedSettings || activeSettings.revision() != displayedRevision))
+            refresh(viewW, viewH);
         if (visible) for (int i = windows.size() - 1; i >= 0; i--) {
             FloatingPanel p = windows.get(i);
             if (p.open && p.contains(x, y)) return p;

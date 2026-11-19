@@ -1,6 +1,7 @@
 package dev.ksu.editor.client;
 
 import dev.ksu.editor.tool.*;
+import static dev.ksu.editor.tool.ToolParameters.*;
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import net.minecraft.client.Minecraft;
@@ -73,16 +74,16 @@ final class WorldOverlay {
         if (m.placement == null && target != null) {
             outline(new Box(target, target), 1f, 0.78f, 0.39f);
             if (m.pick == EditorModel.Pick.NONE) {
-                if (m.tool.brush) ring(target, m.radius);
+                if (m.tool.brush && m.tool.parameters.contains(RADIUS)) ring(target, m.settings().get(RADIUS));
                 if (m.tool == Tool.SELECT && m.anchor != null) outline(new Box(m.anchor, target), 1f, 0.78f, 0.39f);
                 if (m.tool == Tool.LINE) {
-                    nib(target, m.diameter);
+                    nib(target, m.settings().get(DIAMETER));
                     if (m.anchor != null) segment(m.anchor, target);
                 }
             }
         }
         if (m.anchor != null) {
-            if (m.tool == Tool.LINE) nib(m.anchor, m.diameter);
+            if (m.tool == Tool.LINE) nib(m.anchor, m.settings().get(DIAMETER));
             else outline(new Box(m.anchor, m.anchor), 1f, 0.65f, 0.28f);
         }
         GlStateManager.glLineWidth(1);

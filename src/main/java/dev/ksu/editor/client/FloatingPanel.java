@@ -69,9 +69,9 @@ final class FloatingPanel extends Gui {
         cursor += ROW;
     }
 
-    void stepper(String value, Runnable less, Runnable more, String tip) {
+    void stepper(String value, Runnable edit, Runnable less, Runnable more, String tip) {
         finishGrid();
-        add(PAD, cursor, w - PAD * 2 - ROW * 2, ROW - 1, value, null, ItemStack.EMPTY, tip, false, null);
+        add(PAD, cursor, w - PAD * 2 - ROW * 2, ROW - 1, value, null, ItemStack.EMPTY, tip, false, edit);
         add(w - PAD - ROW * 2, cursor, ROW - 1, ROW - 1, "", "actions/minus", ItemStack.EMPTY, tip, false, less);
         add(w - PAD - ROW, cursor, ROW - 1, ROW - 1, "", "actions/plus", ItemStack.EMPTY, tip, false, more);
         cursor += ROW;
