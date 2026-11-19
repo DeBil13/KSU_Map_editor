@@ -20,6 +20,7 @@ final class EditOperations {
     }
     private static final Map<Tool, Planner> PLANNERS = new EnumMap<>(Tool.class);
     static {
+        PLANNERS.put(Tool.PEN, EditOperations::pen);
         PLANNERS.put(Tool.LINE, EditOperations::line);
         PLANNERS.put(Tool.RAISE, EditOperations::terrain);
         PLANNERS.put(Tool.LOWER, EditOperations::terrain);
@@ -39,10 +40,24 @@ final class EditOperations {
 
     private static void line(EntityPlayerMP player, Box clip, EditRequest r, ChangeSet out) {
         if (r.a.distanceSq(r.b) > Limits.MAX_LINE * Limits.MAX_LINE) throw new EditFailure(Result.LIMIT);
+        place(player, clip, r, out, Footprints.line(r.a, r.b, r.settings.get(DIAMETER)));
+    }
+
+    private static void pen(EntityPlayerMP player, Box clip, EditRequest r, ChangeSet out) {
+        if (r.penCenters.isEmpty() || r.penCenters.size() > Limits.BLOCKS) throw new EditFailure(Result.INVALID);
+        for (BlockPos center : r.penCenters) ChangeSet.checkLocation(player, center);
+        try {
+            place(player, clip, r, out, PenStroke.blocks(r.penCenters, r.settings.get(PEN_WIDTH), r.settings.get(PEN_HEIGHT), clip));
+        } catch (PenStroke.Rejected shape) {
+            throw new EditFailure(shape.reason == PenStroke.Problem.RANGE ? Result.RANGE : Result.LIMIT);
+        }
+    }
+
+    private static void place(EntityPlayerMP player, Box clip, EditRequest r, ChangeSet out, Iterable<BlockPos> positions) {
         WorldServer world = player.getServerWorld();
         IBlockState fill = Block.BLOCK_STATE_IDS.getByValue(r.material);
         if (!LineMaterial.canPlace(fill, world, r.a)) throw new EditFailure(Result.MATERIAL);
-        for (BlockPos p : Footprints.line(r.a, r.b, r.settings.get(DIAMETER))) {
+        for (BlockPos p : positions) {
             if (clip != null && !clip.contains(p)) continue;
             ChangeSet.checkLocation(player, p);
             IBlockState before = world.getBlockState(p);
