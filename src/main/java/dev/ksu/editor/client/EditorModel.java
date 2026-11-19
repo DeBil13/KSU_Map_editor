@@ -11,7 +11,7 @@ import net.minecraft.client.resources.I18n;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.BlockPos;
-import static dev.ksu.editor.tool.ToolParameters.*;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RayTraceResult;
 
 final class EditorModel {
@@ -30,8 +30,9 @@ final class EditorModel {
     Placement placement;
     boolean hasClipboard;
     BlockPos anchor;
-    int undo, redo;
-    boolean pending;
+    Integer level;
+    int radius = 3, step = 1, diameter = 1, undo, redo;
+    boolean outside = true, pending;
     private String notice = "";
     private long noticeUntil;
 
@@ -62,12 +63,6 @@ final class EditorModel {
         else if (reply.result != EditorReply.Result.OPENED) note(reply.result.key(), reply.count);
     }
 
-    ToolSettings settings() { return preferences.settings(tool); }
-
-    <T> void setParameter(ToolParameter<T> parameter, T value) {
-        if (settings().set(parameter, value) && parameter == ADJACENT) anchor = null;
-    }
-
     void choose(Tool next) {
         if (placement != null || pending) return;
         tool = next;
@@ -96,10 +91,8 @@ final class EditorModel {
                 useBlock(kind, state);
                 break;
             case HEIGHT:
-                ToolSettings leveling = preferences.settings(Tool.LEVEL);
-                leveling.set(HEIGHT_SOURCE, FIXED);
-                leveling.set(HEIGHT, hit.getBlockPos().getY());
-                note("ksu.picked.height", leveling.get(HEIGHT));
+                level = hit.getBlockPos().getY();
+                note("ksu.picked.height", level);
                 break;
             default: break;
         }
@@ -126,7 +119,7 @@ final class EditorModel {
 
     BlockPos target(RayTraceResult hit) {
         if (hit == null) return null;
-        return tool == Tool.LINE && settings().get(ADJACENT) && pick == Pick.NONE
+        return tool == Tool.LINE && outside && pick == Pick.NONE
                 ? hit.getBlockPos().offset(hit.sideHit) : hit.getBlockPos();
     }
 
@@ -139,12 +132,7 @@ final class EditorModel {
             return false;
         }
         if (pick != Pick.NONE) { sample(pick, hit); return false; }
-        ToolParameter<?> missing = settings().missing();
-        if (missing != null) {
-            if (missing == HEIGHT) sample(Pick.HEIGHT, hit);
-            else note("ksu.hint.parameter", I18n.format(missing.key()));
-            return false;
-        }
+        if (tool == Tool.LEVEL && level == null) { sample(Pick.HEIGHT, hit); return false; }
         BlockPos target = target(hit);
         if (tool.twoPoints && anchor == null) {
             anchor = target;
@@ -152,9 +140,13 @@ final class EditorModel {
             return false;
         }
         EditRequest r = new EditRequest(EditRequest.Action.APPLY, token);
-        r.settings = settings().snapshot();
+        r.tool = tool;
         r.a = tool.twoPoints ? anchor : target;
         r.b = target;
+        r.radius = radius;
+        r.step = step;
+        r.diameter = diameter;
+        r.level = level == null ? 0 : level;
         r.material = Block.BLOCK_STATE_IDS.get(material);
         r.mask = mask;
         r.maskBlock = Block.getIdFromBlock(maskBlock);
@@ -193,7 +185,7 @@ final class EditorModel {
     void bounds(BlockPos a, BlockPos b) {
         if (pending || placement != null) return;
         EditRequest r = new EditRequest(EditRequest.Action.APPLY, token);
-        r.settings = preferences.settings(Tool.SELECT).snapshot();
+        r.tool = Tool.SELECT;
         r.a = a;
         r.b = b;
         cancelGesture();
@@ -206,7 +198,8 @@ final class EditorModel {
     }
 
     void resize(int direction) {
-        if (tool.wheel != null && tool.wheel.visible(settings())) settings().adjust(tool.wheel, direction);
+        if (tool.brush) radius = MathHelper.clamp(radius + direction, 1, Limits.MAX_RADIUS);
+        if (tool == Tool.LINE) diameter = MathHelper.clamp(diameter + direction, 1, Limits.MAX_DIAMETER);
     }
 
     void note(String key, Object... args) {
@@ -219,10 +212,8 @@ final class EditorModel {
         if (Minecraft.getSystemTime() < noticeUntil) return notice;
         if (placement != null) return I18n.format(placement.canMove() ? "ksu.preview.place" : "ksu.preview.delete",
                 EditorKeys.CONFIRM.getDisplayName());
-        ToolParameter<?> missing = settings().missing();
-        if (missing == HEIGHT) return I18n.format("ksu.pick.height");
-        if (missing != null) return I18n.format("ksu.hint.parameter", I18n.format(missing.key()));
         if (tool.twoPoints) return I18n.format(anchor == null ? "ksu.hint.first" : "ksu.hint.second");
+        if (tool == Tool.LEVEL && level == null) return I18n.format("ksu.pick.height");
         return I18n.format("ksu.hint.brush", EditorKeys.APPLY.getDisplayName());
     }
 

@@ -7,7 +7,6 @@ import java.util.Set;
 import net.minecraft.util.math.BlockPos;
 import org.junit.Test;
 import static org.junit.Assert.*;
-import static dev.ksu.editor.tool.ToolParameters.*;
 
 public class EditorGeometryTest {
     @Test public void lineIncludesEndpointsAndIsReversibleInEveryOctant() {
@@ -57,28 +56,30 @@ public class EditorGeometryTest {
 
     @Test public void gestureRoundTripsWithNegativeCoordinatesAndMetadata() {
         EditRequest out = new EditRequest(EditRequest.Action.APPLY, 389);
-        out.settings = new ToolSettings(Tool.LINE);
+        out.tool = Tool.LINE;
         out.a = new BlockPos(-23, 17, 8);
         out.b = new BlockPos(4, 30, -9);
         out.material = 8171;
         out.mask = Mask.EXCEPT;
         out.maskBlock = 2;
-        out.settings.set(DIAMETER, 4);
-        out.settings.set(ADJACENT, false);
+        out.level = 255;
+        out.step = 5;
+        out.diameter = 4;
         ByteBuf bytes = Unpooled.buffer();
         try {
             out.toBytes(bytes);
             EditRequest in = new EditRequest();
             in.fromBytes(bytes);
             assertEquals(out.session, in.session);
-            assertSame(out.settings.tool, in.settings.tool);
+            assertEquals(out.tool, in.tool);
             assertEquals(out.a, in.a);
             assertEquals(out.b, in.b);
             assertEquals(out.mask, in.mask);
             assertEquals(out.maskBlock, in.maskBlock);
             assertEquals(out.material, in.material);
-            assertEquals(Integer.valueOf(4), in.settings.get(DIAMETER));
-            assertFalse(in.settings.get(ADJACENT));
+            assertEquals(255, in.level);
+            assertEquals(5, in.step);
+            assertEquals(4, in.diameter);
             assertEquals(0, bytes.readableBytes());
         } finally { bytes.release(); }
     }

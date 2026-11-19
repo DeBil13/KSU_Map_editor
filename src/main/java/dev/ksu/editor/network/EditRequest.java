@@ -3,12 +3,7 @@ package dev.ksu.editor.network;
 import dev.ksu.editor.tool.Mask;
 import dev.ksu.editor.structure.*;
 import dev.ksu.editor.tool.Tool;
-import dev.ksu.editor.tool.ToolParameter;
-import dev.ksu.editor.tool.ToolSettings;
 import io.netty.buffer.ByteBuf;
-import java.util.HashMap;
-import java.util.Map;
-import net.minecraft.network.PacketBuffer;
 import net.minecraft.util.math.BlockPos;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 
@@ -18,9 +13,9 @@ public final class EditRequest implements IMessage {
 
     public Action action;
     public long session;
-    public ToolSettings settings;
+    public Tool tool;
     public BlockPos a = BlockPos.ORIGIN, b = BlockPos.ORIGIN;
-    public int viewDistance, material, maskBlock;
+    public int radius = 3, step = 1, level, diameter = 1, material, maskBlock;
     public StructureAction operation;
     public int stage;
     public Orientation orientation = Orientation.IDENTITY;
@@ -44,16 +39,11 @@ public final class EditRequest implements IMessage {
             }
             if (operation == StructureAction.IMPORT) data.write(buf);
         }
-        if (action == Action.VIEW) buf.writeLong(a.toLong()).writeByte(viewDistance);
+        if (action == Action.VIEW) buf.writeLong(a.toLong()).writeByte(radius);
         if (action == Action.APPLY) {
-            buf.writeByte(settings.tool.ordinal()).writeLong(a.toLong()).writeLong(b.toLong())
+            buf.writeByte(tool.ordinal()).writeLong(a.toLong()).writeLong(b.toLong())
+                .writeByte(radius).writeByte(step).writeShort(level).writeByte(diameter)
                 .writeInt(material).writeByte(mask.ordinal()).writeInt(maskBlock);
-            PacketBuffer packet = new PacketBuffer(buf);
-            packet.writeVarInt(settings.tool.parameters.size());
-            for (ToolParameter<?> parameter : settings.tool.parameters) {
-                packet.writeString(parameter.id);
-                packet.writeString(settings.format(parameter));
-            }
         }
     }
 
@@ -78,38 +68,21 @@ public final class EditRequest implements IMessage {
         }
         if (action == Action.VIEW) {
             a = BlockPos.fromLong(buf.readLong());
-            viewDistance = buf.readUnsignedByte();
+            radius = buf.readUnsignedByte();
         }
         if (action == Action.APPLY) {
-            settings = null;
-            try {
-                code = buf.readUnsignedByte();
-                if (code >= Tool.values().length) return;
-                Tool tool = Tool.values()[code];
-                a = BlockPos.fromLong(buf.readLong());
-                b = BlockPos.fromLong(buf.readLong());
-                material = buf.readInt();
-                code = buf.readUnsignedByte();
-                if (code >= Mask.values().length) return;
-                mask = Mask.values()[code];
-                maskBlock = buf.readInt();
-                settings = readSettings(tool, new PacketBuffer(buf));
-            } catch (RuntimeException invalid) {
-                settings = null;
-            }
+            code = buf.readUnsignedByte();
+            tool = code < Tool.values().length ? Tool.values()[code] : null;
+            a = BlockPos.fromLong(buf.readLong());
+            b = BlockPos.fromLong(buf.readLong());
+            radius = buf.readUnsignedByte();
+            step = buf.readUnsignedByte();
+            level = buf.readShort();
+            diameter = buf.readUnsignedByte();
+            material = buf.readInt();
+            code = buf.readUnsignedByte();
+            mask = code < Mask.values().length ? Mask.values()[code] : null;
+            maskBlock = buf.readInt();
         }
-    }
-
-    private static ToolSettings readSettings(Tool tool, PacketBuffer packet) {
-        if (packet.readVarInt() != tool.parameters.size()) return null;
-        Map<String, ToolParameter<?>> remaining = new HashMap<>();
-        for (ToolParameter<?> p : tool.parameters) remaining.put(p.id, p);
-        ToolSettings result = new ToolSettings(tool);
-        for (int i = 0; i < tool.parameters.size(); i++) {
-            ToolParameter<?> p = remaining.remove(packet.readString(ToolParameter.MAX_TOKEN_LENGTH));
-            if (p == null) return null;
-            result.parse(p, packet.readString(ToolParameter.MAX_TOKEN_LENGTH));
-        }
-        return !packet.isReadable() && result.ready() ? result : null;
     }
 }

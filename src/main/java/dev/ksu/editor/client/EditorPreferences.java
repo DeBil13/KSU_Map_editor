@@ -1,13 +1,9 @@
 package dev.ksu.editor.client;
 
-import dev.ksu.editor.tool.Tool;
-import dev.ksu.editor.tool.ToolParameter;
-import dev.ksu.editor.tool.ToolSettings;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.EnumMap;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.util.ResourceLocation;
@@ -21,7 +17,6 @@ final class EditorPreferences {
     private static final double[] SPEEDS = {0.25, 0.5, 1, 2, 4, 8};
     private final Configuration config;
     private final List<IBlockState> recent = new ArrayList<>();
-    private final EnumMap<Tool, ToolSettings> tools = new EnumMap<>(Tool.class);
     private int speed;
 
     EditorPreferences() {
@@ -31,15 +26,6 @@ final class EditorPreferences {
     EditorPreferences(File file) {
         config = new Configuration(file);
         config.load();
-        for (Tool tool : Tool.values()) {
-            ToolSettings settings = new ToolSettings(tool);
-            tools.put(tool, settings);
-            for (ToolParameter<?> p : tool.parameters) {
-                String text = config.get("tools." + tool.id, p.id, settings.format(p)).getString();
-                try { settings.parse(p, text); }
-                catch (IllegalArgumentException malformed) { /* Keep this field's default. */ }
-            }
-        }
         speed = config.getInt("speed", "camera", 2, 0, SPEEDS.length - 1, "");
         for (String entry : config.get("palette", "recent", new String[0]).getStringList()) {
             IBlockState state = decode(entry);
@@ -47,8 +33,6 @@ final class EditorPreferences {
             if (recent.size() == PALETTE_SIZE) break;
         }
     }
-
-    ToolSettings settings(Tool tool) { return tools.get(tool); }
 
     double speed() { return SPEEDS[speed]; }
 
@@ -72,12 +56,6 @@ final class EditorPreferences {
     }
 
     void save() {
-        for (ToolSettings settings : tools.values()) {
-            for (ToolParameter<?> p : settings.tool.parameters) {
-                String value = settings.format(p);
-                config.get("tools." + settings.tool.id, p.id, value).set(value);
-            }
-        }
         String[] entries = new String[recent.size()];
         for (int i = 0; i < entries.length; i++) {
             IBlockState state = recent.get(i);

@@ -46,7 +46,7 @@ public final class EditorService {
         }
 
         if (r.action == EditRequest.Action.VIEW) {
-            s.chunks.target(r.a, r.viewDistance);
+            s.chunks.target(r.a, r.radius);
             return;
         }
 
@@ -78,11 +78,10 @@ public final class EditorService {
                 return;
             }
 
-            if (r.settings == null) throw new EditFailure(Result.INVALID);
             ChangeSet.checkLocation(player, r.a);
-            Tool tool = r.settings.tool;
-            if (tool.twoPoints) ChangeSet.checkLocation(player, r.b);
-            if (tool == Tool.SELECT) {
+            if (r.tool == null) throw new EditFailure(Result.INVALID);
+            if (r.tool.twoPoints) ChangeSet.checkLocation(player, r.b);
+            if (r.tool == Tool.SELECT) {
                 s.selection = new Box(r.a, r.b);
                 send(player, s, Result.SELECTED, s.id, 0);
                 return;
