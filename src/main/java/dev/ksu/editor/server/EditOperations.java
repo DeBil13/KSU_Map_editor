@@ -3,6 +3,7 @@ package dev.ksu.editor.server;
 import dev.ksu.editor.network.EditRequest;
 import dev.ksu.editor.network.EditorReply.Result;
 import dev.ksu.editor.tool.*;
+import static dev.ksu.editor.tool.ToolParameters.*;
 import java.util.EnumMap;
 import java.util.Map;
 import net.minecraft.block.Block;
@@ -26,11 +27,8 @@ final class EditOperations {
     }
 
     static ChangeSet plan(EntityPlayerMP player, Box clip, EditRequest r) {
-        Planner planner = PLANNERS.get(r.tool);
-        if (planner == null || r.mask == null || r.radius < 1 || r.radius > Limits.MAX_RADIUS
-                || r.step < 1 || r.step > Limits.MAX_STEP || r.level < 0 || r.level > 255
-                || r.diameter < 1 || r.diameter > Limits.MAX_DIAMETER)
-            throw new EditFailure(Result.INVALID);
+        Planner planner = PLANNERS.get(r.settings.tool);
+        if (planner == null || r.mask == null || !r.settings.ready()) throw new EditFailure(Result.INVALID);
         if (r.mask != Mask.OFF && (r.maskBlock < 0 || r.maskBlock > 4095
                 || Block.getIdFromBlock(Block.getBlockById(r.maskBlock)) != r.maskBlock))
             throw new EditFailure(Result.INVALID);
@@ -44,7 +42,7 @@ final class EditOperations {
         WorldServer world = player.getServerWorld();
         IBlockState fill = Block.BLOCK_STATE_IDS.getByValue(r.material);
         if (!LineMaterial.canPlace(fill, world, r.a)) throw new EditFailure(Result.MATERIAL);
-        for (BlockPos p : Footprints.line(r.a, r.b, r.diameter)) {
+        for (BlockPos p : Footprints.line(r.a, r.b, r.settings.get(DIAMETER))) {
             if (clip != null && !clip.contains(p)) continue;
             ChangeSet.checkLocation(player, p);
             IBlockState before = world.getBlockState(p);
@@ -57,8 +55,15 @@ final class EditOperations {
     }
 
     private static void terrain(EntityPlayerMP player, Box clip, EditRequest r, ChangeSet out) {
-        for (int dx = -r.radius; dx <= r.radius; dx++) for (int dz = -r.radius; dz <= r.radius; dz++) {
-            if (dx * dx + dz * dz > r.radius * r.radius) continue;
+        ToolSettings settings = r.settings;
+        int radius = settings.get(RADIUS);
+        boolean leveling = settings.tool == Tool.LEVEL;
+        int targetY = r.a.getY(), step = 0;
+        if (leveling) {
+            if (FIXED.equals(settings.get(HEIGHT_SOURCE))) targetY = settings.get(HEIGHT);
+        } else step = settings.get(STEP) * (settings.tool == Tool.RAISE ? 1 : -1);
+        for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) {
+            if (dx * dx + dz * dz > radius * radius) continue;
             BlockPos center = r.a.add(dx, 0, dz);
             if (clip != null && (center.getX() < clip.min.getX() || center.getX() > clip.max.getX()
                     || center.getZ() < clip.min.getZ() || center.getZ() > clip.max.getZ())) continue;
@@ -67,8 +72,7 @@ final class EditOperations {
             if (top == null) continue;
             IBlockState soil = player.world.getBlockState(top);
             if (!accepts(r, soil)) continue;
-            int delta = r.tool == Tool.LEVEL ? Math.max(-Limits.LEVEL_STEP, Math.min(Limits.LEVEL_STEP, r.level - top.getY()))
-                    : (r.tool == Tool.RAISE ? r.step : -r.step);
+            int delta = leveling ? Math.max(-Limits.LEVEL_STEP, Math.min(Limits.LEVEL_STEP, targetY - top.getY())) : step;
             shapeColumn(player, clip, out, top, soil, delta);
         }
     }
