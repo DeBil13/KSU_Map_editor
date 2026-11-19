@@ -262,8 +262,6 @@ final class EditorScreen extends GuiScreen {
     }
 
     @Override public void handleMouseInput() throws IOException {
-        if (camera.looking && Mouse.getEventButton() == -1 && Mouse.getEventDWheel() == 0)
-            camera.motion(Mouse.getEventDX(), Mouse.getEventDY());
         super.handleMouseInput();
         if (mc.currentScreen != this || heightField != null) return;
         int wheel = Mouse.getEventDWheel();
