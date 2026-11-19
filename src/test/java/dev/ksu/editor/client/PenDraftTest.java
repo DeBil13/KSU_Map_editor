@@ -1,0 +1,90 @@
+package dev.ksu.editor.client;
+
+import dev.ksu.editor.tool.BezierPath;
+import dev.ksu.editor.tool.BezierPath.Knot;
+import net.minecraft.util.math.Vec3d;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class PenDraftTest {
+    private static final Vec3d A = new Vec3d(1, 64, 1), B = new Vec3d(8, 64, 2), C = new Vec3d(12, 69, 8);
+
+    private void add(PenDraft draft, Vec3d p) {
+        draft.beginNew(p);
+        draft.finish();
+    }
+
+    @Test public void dragIsOneUndoStepAndReopeningRestoresItsOriginalSeam() {
+        PenDraft d = new PenDraft();
+        add(d, A);
+        add(d, B);
+        add(d, C);
+        d.toggleClosed();
+        d.beginExisting(1);
+        for (int i = 0; i < 100; i++) d.move(B.add(0, i, 0));
+        d.finish();
+        assertEquals(5, d.historySize(false));
+        d.history(false);
+        assertEquals(B, d.knots.get(1).point);
+        assertTrue(d.closed);
+        d.history(false);
+        assertFalse(d.closed);
+        d.history(true);
+        assertTrue(d.closed);
+        d.beginExisting(1);
+        d.finish();
+        d.remove();
+        assertFalse(d.closed);
+        assertEquals(2, d.knots.size());
+        d.history(false);
+        assertTrue(d.closed);
+        assertEquals(B, d.knots.get(1).point);
+        assertEquals(1, d.selected);
+    }
+
+    @Test public void linkedAndIndependentHandlesAndAutomaticResetAreUndoable() {
+        PenDraft d = new PenDraft();
+        add(d, A);
+        add(d, B);
+        add(d, C);
+        d.beginExisting(1);
+        d.handle(true, B.add(2, 3, 0), true);
+        d.finish();
+        assertEquals(new Vec3d(-2, -3, 0), d.knots.get(1).in);
+        d.beginExisting(1);
+        d.handle(false, B.add(0, 5, 2), false);
+        d.finish();
+        Knot manual = d.knots.get(1);
+        assertEquals(new Vec3d(2, 3, 0), manual.out);
+        assertEquals(new Vec3d(0, 5, 2), manual.in);
+        d.setHandles(true);
+        assertNull(d.knots.get(1).in);
+        d.history(false);
+        assertEquals(manual, d.knots.get(1));
+        d.setHandles(false);
+        assertEquals(B, BezierPath.handle(d.knots, false, 1, true));
+        assertEquals(0, d.historySize(true));
+    }
+
+    @Test public void cancellingOrClickingAnExistingPointDoesNotRecordAnEdit() {
+        PenDraft d = new PenDraft();
+        add(d, A);
+        d.beginNew(B);
+        d.handle(true, C, true);
+        d.cancelDrag();
+        assertEquals(1, d.knots.size());
+        assertEquals(0, d.selected);
+        d.beginExisting(0);
+        d.finish();
+        assertEquals(1, d.historySize(false));
+        d.beginExisting(0);
+        d.move(B);
+        d.cancelDrag();
+        assertEquals(A, d.knots.get(0).point);
+        d.history(false);
+        assertTrue(d.knots.isEmpty());
+        assertTrue(d.hasHistory());
+        d.history(true);
+        assertEquals(A, d.knots.get(0).point);
+    }
+}
