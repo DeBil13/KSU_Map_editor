@@ -33,6 +33,7 @@ final class EditorDesk {
     private final WorldOverlay overlay;
     private final Consumer<ToolParameter.IntRange> editNumber;
     private ToolSettings displayedSettings;
+    private long displayedControls;
     private long displayedRevision;
     boolean visible = true;
     private FloatingPanel dragging;
@@ -158,6 +159,9 @@ final class EditorDesk {
                         () -> model.setParameter(choice, choice.next(value)));
             }
         }
+        ClientToolControls controls = ClientToolControls.active(model);
+        if (controls != null) controls.populate(options, model);
+        displayedControls = controls == null ? -1 : controls.revision(model);
         // The clip applies to every tool independently of its settings.
         if (model.selection != null) options.row(model.selection.dimensions(), "actions/clear", ItemStack.EMPTY,
                 tr("ksu.ui.clearTip"), false, () -> model.action(Action.CLEAR));
@@ -235,7 +239,10 @@ final class EditorDesk {
     FloatingPanel at(int x, int y) {
         // Keyboard, wheel and world picks can change the active rows between two GUI ticks.
         ToolSettings activeSettings = model.settings();
-        if (viewW > 0 && (activeSettings != displayedSettings || activeSettings.revision() != displayedRevision))
+        ClientToolControls controls = ClientToolControls.active(model);
+        long controlsRevision = controls == null ? -1 : controls.revision(model);
+        if (viewW > 0 && (activeSettings != displayedSettings || activeSettings.revision() != displayedRevision
+                || controlsRevision != displayedControls))
             refresh(viewW, viewH);
         if (visible) for (int i = windows.size() - 1; i >= 0; i--) {
             FloatingPanel p = windows.get(i);

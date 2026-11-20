@@ -13,10 +13,6 @@ import org.lwjgl.opengl.GL11;
 
 /** Batch exposed voxel faces once per orientation. Moving the anchor only changes the model matrix. */
 final class StructureGhost {
-    // Minecraft facing order is down, up, north, south, west, east. Vertex bits are X=1, Y=2, Z=4.
-    private static final int[][] QUADS = {
-        {0, 1, 5, 4}, {2, 6, 7, 3}, {0, 2, 3, 1}, {4, 5, 7, 6}, {0, 4, 6, 2}, {1, 3, 7, 5}
-    };
     private StructureData cached;
     private BufferBuilder.State mesh;
     private boolean red;
@@ -50,9 +46,7 @@ final class StructureGhost {
                     int r = (int) ((48 + ((color >> 16) & 255) * .80) * shade);
                     int g = (int) ((48 + ((color >> 8) & 255) * .80) * shade);
                     int b = (int) ((48 + (color & 255) * .80) * shade);
-                    for (int corner : QUADS[face.getIndex()])
-                        buf.pos(pos.getX() + (corner & 1), pos.getY() + ((corner >> 1) & 1),
-                                pos.getZ() + ((corner >> 2) & 1)).color(r, g, b, 120).endVertex();
+                    VoxelFace.emit(buf, pos, face, r, g, b, 120);
                 }
             }
             mesh = buf.getVertexState();

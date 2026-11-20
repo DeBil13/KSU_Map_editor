@@ -6,7 +6,8 @@ import java.util.List;
 import java.util.Set;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
-import static dev.ksu.editor.tool.ToolParameters.*;
+import static dev.ksu.editor.tool.PenStroke.PEN_WIDTH;
+import static dev.ksu.editor.tool.PenStroke.PEN_HEIGHT;
 
 final class PenPreview {
     private long revision = -1;

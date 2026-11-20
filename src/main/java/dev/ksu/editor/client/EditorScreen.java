@@ -25,6 +25,7 @@ final class EditorScreen extends GuiScreen {
     private static final int BUTTON = 15;
     final EditorModel model;
     final EditorDesk desk;
+    final PenInput penInput;
     final WorldOverlay worldOverlay = new WorldOverlay();
     final INetHandler connection;
     EditorCamera camera;
@@ -43,6 +44,7 @@ final class EditorScreen extends GuiScreen {
     EditorScreen(EditorReply opened) {
         connection = Minecraft.getMinecraft().getConnection();
         model = new EditorModel(opened);
+        penInput = new PenInput(model, worldOverlay);
         desk = new EditorDesk(model, worldOverlay, this::openInventory, this::openNumber, mode -> openDialog(mode, null));
     }
 
@@ -63,6 +65,7 @@ final class EditorScreen extends GuiScreen {
     private void openDialog(StructureDialog.Mode mode, StructureData data) {
         if (model.pending || dialog != null || inventory != null || numberField != null) return;
         painting = false;
+        model.pen.cancelDrag();
         camera.endLook();
         desk.release();
         lastTip = "";
@@ -83,6 +86,7 @@ final class EditorScreen extends GuiScreen {
     private void openNumber(ToolParameter.IntRange parameter) {
         if (model.pending || model.placement != null) return;
         painting = false;
+        model.pen.cancelDrag();
         camera.endLook();
         desk.release();
         numberOwner = model.settings();
@@ -138,6 +142,7 @@ final class EditorScreen extends GuiScreen {
     private void openInventory(EditorModel.Pick purpose) {
         if (model.pending || model.placement != null) return;
         painting = false;
+        model.pen.cancelDrag();
         camera.endLook();
         desk.release();
         lastTip = "";
@@ -163,7 +168,7 @@ final class EditorScreen extends GuiScreen {
             return;
         }
         ticks++;
-        camera.tick(model.preferences.speed(), inventory == null && numberField == null && dialog == null);
+        camera.tick(model.preferences.speed(), inventory == null && numberField == null && dialog == null && !model.pen.editing());
         if (numberField != null) {
             if (numberIsCurrent()) numberField.updateCursorCounter();
             else closeNumber();
@@ -239,15 +244,15 @@ final class EditorScreen extends GuiScreen {
     }
 
     private boolean enabled(Footer button) {
-        if (button == Footer.UNDO) return !model.pending && model.placement == null && model.undo > 0;
-        if (button == Footer.REDO) return !model.pending && model.placement == null && model.redo > 0;
+        if (button == Footer.UNDO) return !model.pending && model.placement == null && model.historySize(false) > 0;
+        if (button == Footer.REDO) return !model.pending && model.placement == null && model.historySize(true) > 0;
         return true;
     }
 
     private String footerTip(Footer button) {
         switch (button) {
-            case UNDO: return EditorDesk.tr("ksu.desc.undo", EditorKeys.UNDO.getDisplayName(), model.undo);
-            case REDO: return EditorDesk.tr("ksu.desc.redo", EditorKeys.REDO.getDisplayName(), model.redo);
+            case UNDO: return EditorDesk.tr(model.localHistory() ? "ksu.pen.undo" : "ksu.desc.undo", EditorKeys.UNDO.getDisplayName(), model.historySize(false));
+            case REDO: return EditorDesk.tr(model.localHistory() ? "ksu.pen.redo" : "ksu.desc.redo", EditorKeys.REDO.getDisplayName(), model.historySize(true));
             case PANELS: return EditorDesk.tr("ksu.desc.panels", EditorKeys.PANELS.getDisplayName());
             default: return EditorDesk.tr("ksu.desc.exit", EditorKeys.OPEN.getDisplayName());
         }
@@ -320,7 +325,10 @@ final class EditorScreen extends GuiScreen {
 
     @Override protected void mouseReleased(int x, int y, int button) {
         if (button == 0) desk.release();
-        if (button - 100 == EditorKeys.APPLY.getKeyCode()) painting = false;
+        if (button - 100 == EditorKeys.APPLY.getKeyCode()) {
+            painting = false;
+            if (model.pen.editing()) penInput.release(Mouse.getEventX(), Mouse.getEventY());
+        }
         if (button - 100 == EditorKeys.LOOK.getKeyCode()) camera.endLook();
     }
 
@@ -344,17 +352,22 @@ final class EditorScreen extends GuiScreen {
                 mc.displayGuiScreen(null);
             else inventory.key(ch, code);
         } else if (code == Keyboard.KEY_ESCAPE) {
-            if (!model.cancelGesture()) mc.displayGuiScreen(null);
+            if (!model.escape()) mc.displayGuiScreen(null);
         } else if (!Keyboard.isRepeatEvent()) dispatch(code == 0 ? ch + 256 : code, ch, false);
     }
 
     private void dispatch(int code, char typed, boolean mouseEvent) {
         if (EditorKeys.OPEN.isActiveAndMatches(code)) { mc.displayGuiScreen(null); return; }
         if (EditorKeys.PANELS.isActiveAndMatches(code)) { desk.visible = !desk.visible; return; }
-        if (model.placement != null && (EditorKeys.CONFIRM.isActiveAndMatches(code)
-                || code == Keyboard.KEY_NUMPADENTER && EditorKeys.CONFIRM.isSetToDefaultValue())) {
-            model.structure(StructureAction.CONFIRM, null);
-            return;
+        if (EditorKeys.CONFIRM.isActiveAndMatches(code)
+                || code == Keyboard.KEY_NUMPADENTER && EditorKeys.CONFIRM.isSetToDefaultValue()) {
+            if (model.placement != null) { model.structure(StructureAction.CONFIRM, null); return; }
+            if (model.penActive()) { model.applyPen(); return; }
+        }
+        if (model.penActive() && !model.pending) {
+            if (EditorKeys.PEN_CLOSE.isActiveAndMatches(code)) { model.pen.toggleClosed(); return; }
+            if (EditorKeys.PEN_AUTO.isActiveAndMatches(code)) { model.pen.setHandles(true); return; }
+            if (EditorKeys.DELETE.isActiveAndMatches(code)) { model.pen.remove(); return; }
         }
         if (EditorKeys.COPY.isActiveAndMatches(code)) { model.structure(StructureAction.COPY, null); return; }
         if (EditorKeys.CUT.isActiveAndMatches(code)) { model.structure(StructureAction.CUT, null); return; }
@@ -376,9 +389,14 @@ final class EditorScreen extends GuiScreen {
         int y = mouseEvent ? Mouse.getEventY() : Mouse.getY();
         if (camera.looking) { x = mc.displayWidth / 2; y = mc.displayHeight / 2; }
         else if (!inView(x * width / mc.displayWidth, height - 1 - y * height / mc.displayHeight)) return;
-        if (EditorKeys.LOOK.isActiveAndMatches(code)) { camera.beginLook(); return; }
+        if (EditorKeys.LOOK.isActiveAndMatches(code)) { if (!model.pen.editing()) camera.beginLook(); return; }
         RayTraceResult hit = worldOverlay.pick(x, y);
         if (EditorKeys.APPLY.isActiveAndMatches(code)) {
+            if (model.penActive() && model.pick == EditorModel.Pick.NONE) {
+                penInput.press(x, y, (double) mc.displayWidth / width, hit);
+                if (camera.looking) penInput.release(x, y);
+                return;
+            }
             painting = model.click(hit);
             nextDab = ticks + 4;
         } else if (model.placement != null) return;

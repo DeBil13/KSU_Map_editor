@@ -1,5 +1,7 @@
 package dev.ksu.editor.tool;
 
+import dev.ksu.editor.tool.ToolParameter.Choice;
+import dev.ksu.editor.tool.ToolParameter.IntRange;
 import java.util.BitSet;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -12,6 +14,12 @@ import net.minecraft.util.math.Vec3d;
 
 /** A horizontal round nib swept along the curve, with a separate upward extrusion. */
 public final class PenStroke {
+    public static final IntRange PEN_WIDTH = new IntRange("pen_width", 1, Limits.MAX_DIAMETER, 1);
+    public static final IntRange PEN_HEIGHT = new IntRange("pen_height", 1, 256, 1);
+    public static final String LINKED = "linked", FREE = "free";
+    public static final Choice PEN_HANDLES = new Choice("pen_handles", LINKED, LINKED, FREE);
+    static final ToolParameter<?>[] OPTIONS = {PEN_HEIGHT, PEN_HANDLES, ToolParameters.ADJACENT};
+
     public enum Problem { LIMIT, RANGE }
 
     public static final class Rejected extends IllegalArgumentException {
@@ -43,7 +51,7 @@ public final class PenStroke {
     }
 
     public static Set<BlockPos> blocks(Collection<BlockPos> centers, int width, int height, Box clip) {
-        if (!ToolParameters.PEN_WIDTH.accepts(width) || !ToolParameters.PEN_HEIGHT.accepts(height)
+        if (!PEN_WIDTH.accepts(width) || !PEN_HEIGHT.accepts(height)
                 || centers.size() > Limits.BLOCKS) throw new Rejected(Problem.LIMIT);
         int low = -(width - 1) / 2, high = width / 2, count = 0;
         double middle = (low + high) * .5;

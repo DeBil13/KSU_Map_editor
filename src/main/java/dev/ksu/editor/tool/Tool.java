@@ -13,7 +13,7 @@ public enum Tool {
     LOWER("lower", false, true, RADIUS, STEP),
     LEVEL("level", false, true, RADIUS, HEIGHT_SOURCE, HEIGHT),
     LINE("line", true, false, DIAMETER, ADJACENT),
-    PEN("pen", false, false, PEN_WIDTH, PEN_HEIGHT, PEN_HANDLES, ADJACENT);
+    PEN("pen", false, false, PenStroke.PEN_WIDTH, PenStroke.OPTIONS);
 
     public final String id;
     public final boolean twoPoints, brush;

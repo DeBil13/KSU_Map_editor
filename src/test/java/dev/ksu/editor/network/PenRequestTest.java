@@ -9,7 +9,7 @@ import java.util.LinkedHashSet;
 import net.minecraft.network.PacketBuffer;
 import net.minecraft.util.math.BlockPos;
 import org.junit.Test;
-import static dev.ksu.editor.tool.ToolParameters.*;
+import static dev.ksu.editor.tool.PenStroke.*;
 import static org.junit.Assert.*;
 
 public class PenRequestTest {

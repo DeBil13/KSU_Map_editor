@@ -11,6 +11,7 @@ import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.util.math.*;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.input.Mouse;
+import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.util.glu.GLU;
 
@@ -22,6 +23,7 @@ final class WorldOverlay {
     private final FloatBuffer vector = BufferUtils.createFloatBuffer(3);
     private Vec3d origin;
     private final StructureGhost ghost = new StructureGhost();
+    private final PenOverlay penOverlay = new PenOverlay();
     RayTraceResult hover;
     BlockPos inspected;
 
@@ -34,7 +36,15 @@ final class WorldOverlay {
         return Minecraft.getMinecraft().world.rayTraceBlocks(near, end, false, true, false);
     }
 
-    private Vec3d unproject(int x, int y, float depth) {
+    Vec3d project(Vec3d world) {
+        if (origin == null) return null;
+        Vec3d p = world.subtract(origin);
+        if (!GLU.gluProject((float) p.x, (float) p.y, (float) p.z, modelview, projection, viewport, vector)) return null;
+        return new Vec3d(vector.get(0), vector.get(1), vector.get(2));
+    }
+
+    Vec3d unproject(int x, int y, float depth) {
+        if (origin == null) return null;
         if (!GLU.gluUnProject(x, y, depth, modelview, projection, viewport, vector)) return null;
         return origin.add(vector.get(0), vector.get(1), vector.get(2));
     }
@@ -53,6 +63,11 @@ final class WorldOverlay {
         hover = pointing ? pick(x, y) : null;
         if (pointing) inspected = hover == null ? null : hover.getBlockPos();
         EditorModel m = screen.model;
+        if (m.pen.editing()) {
+            if (!Display.isActive()) m.pen.cancelDrag();
+            else if (EditorKeys.held(EditorKeys.APPLY)) screen.penInput.drag(x, y);
+            else screen.penInput.release(x, y);
+        }
         BlockPos target = m.target(hover);
 
         GlStateManager.pushMatrix();
@@ -86,12 +101,16 @@ final class WorldOverlay {
             if (m.tool == Tool.LINE) nib(m.anchor, m.settings().get(DIAMETER));
             else outline(new Box(m.anchor, m.anchor), 1f, 0.65f, 0.28f);
         }
+        GlStateManager.popMatrix();
+        if (m.penActive()) {
+            m.stroke.update(m.pen, m.settings(), m.selection);
+            penOverlay.draw(m, origin, (float) mc.displayWidth / screen.width);
+        } else penOverlay.clear();
         GlStateManager.glLineWidth(1);
         GlStateManager.depthMask(true);
         GlStateManager.enableTexture2D();
         GlStateManager.disableBlend();
         GlStateManager.color(1, 1, 1, 1);
-        GlStateManager.popMatrix();
     }
 
     private static void nib(BlockPos p, int diameter) {

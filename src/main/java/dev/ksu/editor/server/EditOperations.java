@@ -47,7 +47,7 @@ final class EditOperations {
         if (r.penCenters.isEmpty() || r.penCenters.size() > Limits.BLOCKS) throw new EditFailure(Result.INVALID);
         for (BlockPos center : r.penCenters) ChangeSet.checkLocation(player, center);
         try {
-            place(player, clip, r, out, PenStroke.blocks(r.penCenters, r.settings.get(PEN_WIDTH), r.settings.get(PEN_HEIGHT), clip));
+            place(player, clip, r, out, PenStroke.blocks(r.penCenters, r.settings.get(PenStroke.PEN_WIDTH), r.settings.get(PenStroke.PEN_HEIGHT), clip));
         } catch (PenStroke.Rejected shape) {
             throw new EditFailure(shape.reason == PenStroke.Problem.RANGE ? Result.RANGE : Result.LIMIT);
         }
