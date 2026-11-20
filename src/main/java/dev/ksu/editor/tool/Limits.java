@@ -7,7 +7,7 @@ import java.util.*;
 public final class Limits {
     public static final String REACH = "editor.editRadius", PICK = "editor.pickDistance", BLOCKS = "edit.maxBlocks",
             HISTORY = "edit.historySteps", COOLDOWN = "edit.cooldownTicks", LINE = "line.maxLength",
-            SEARCH = "terrain.surfaceSearch", LEVEL_STEP = "level.maxChange", CENTERS = "pen.maxCenters", LINE_NODES = "line.maxNodes",
+            SEARCH = "terrain.surfaceSearch", LEVEL_STEP = "level.maxChange", CENTERS = "pen.maxCenters", LINE_NODES = "line.maxNodes", PROFILE = "path.maxProfileVertices",
             VOLUME = "selection.maxVolume", FILE_BYTES = "schematic.maxBytes";
     public static final Limits UNLIMITED = new Limits(Collections.emptyMap());
     private final Map<String, Long> values;
@@ -26,7 +26,7 @@ public final class Limits {
 
     public static List<String> keys() {
         List<String> keys = new ArrayList<>(Arrays.asList(REACH, PICK, BLOCKS, HISTORY, COOLDOWN, LINE, SEARCH,
-                LEVEL_STEP, CENTERS, LINE_NODES, VOLUME, FILE_BYTES));
+                LEVEL_STEP, CENTERS, LINE_NODES, PROFILE, VOLUME, FILE_BYTES));
         for (Tool tool : Tool.values()) for (ToolParameter<?> field : tool.parameters)
             if (field instanceof ToolParameter.IntRange) keys.add(key(tool, (ToolParameter.IntRange) field));
         return keys;

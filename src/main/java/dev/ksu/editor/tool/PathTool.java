@@ -96,18 +96,31 @@ public abstract class PathTool {
                 || depth > limits.maximum(owner, this.depth) || !this.depth.accepts(depth)
                 || (maximumCenters > 0 && centers.size() > maximumCenters)) throw new Rejected(Problem.LIMIT);
         if (height == 0 && depth == 0) throw new Rejected(Problem.EMPTY);
-        int low = -(width - 1) / 2, high = width / 2;
-        long count = 0;
-        double middle = (low + high) * .5;
-        Map<BlockPos, BitSet> columns = new LinkedHashMap<>();
-        for (BlockPos p : centers) {
+        Sweep sweep = new Sweep(clip, limits, visit);
+        for (BlockPos p : centers) sweep.add(p, width, height, depth);
+    }
+
+    static final class Sweep {
+        final Box clip;
+        final Limits limits;
+        final Consumer<BlockPos> visit;
+        long count;
+        final Map<BlockPos, BitSet> columns = new LinkedHashMap<>();
+        Sweep(Box clip, Limits limits, Consumer<BlockPos> visit) {
+            this.clip = clip;
+            this.limits = limits;
+            this.visit = visit;
+        }
+        void add(BlockPos p, int width, int height, int depth) {
+            int low = -(width - 1) / 2, high = width / 2;
+            double middle = (low + high) * .5;
             long bot = (long) p.getY() - depth;
             long top = (long) p.getY() + height - 1;
             if (clip != null) {
                 bot = Math.max(bot, clip.min.getY());
                 top = Math.min(top, clip.max.getY());
             }
-            if (bot > top) continue;
+            if (bot > top) return;
             int x0 = clip == null ? low : Math.max(low, clip.min.getX() - p.getX());
             int x1 = clip == null ? high : Math.min(high, clip.max.getX() - p.getX());
             for (int x = x0; x <= x1; x++) {

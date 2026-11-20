@@ -52,6 +52,12 @@ final class EditOperations {
     private static void path(EntityPlayerMP player, Box clip, EditRequest r, ChangeSet out) {
         Limits limits = ServerRules.current();
         try {
+            if (r.profile != null) {
+                IBlockState fill = material(player, r);
+                r.profile.visit(r.settings, limits, clip, p -> ChangeSet.checkLocation(player, p),
+                        p -> place(player, clip, r, out, p, fill));
+                return;
+            }
             Set<BlockPos> centers = r.penCenters;
             if (r.settings.tool == Tool.LINE) {
                 int nodes = r.linePath.size() - (r.lineClosed ? 1 : 0);

@@ -11,22 +11,35 @@ public final class BezierPath {
         public final Vec3d point;
         public final Vec3d in, out;
 
+        public final Integer width, height, depth;
+
         public Knot(Vec3d point) { this(point, null, null); }
         public Knot(Vec3d point, Vec3d in, Vec3d out) {
+            this(point, in, out, null, null, null);
+        }
+        private Knot(Vec3d point, Vec3d in, Vec3d out, Integer width, Integer height, Integer depth) {
+            this.width = width;
+            this.height = height;
+            this.depth = depth;
             if ((in == null) != (out == null)) throw new IllegalArgumentException("incomplete handles");
             this.point = point;
             this.in = in;
             this.out = out;
         }
 
-        public Knot moved(Vec3d position) { return new Knot(position, in, out); }
+        public Knot moved(Vec3d position) { return new Knot(position, in, out, width, height, depth); }
+
+        public Knot section(Integer w, Integer h, Integer d) { return new Knot(point, in, out, w, h, d); }
+        public boolean local() { return width != null || height != null || depth != null; }
+        public Knot handles(Vec3d i, Vec3d o) { return new Knot(point, i, o, width, height, depth); }
 
         @Override public boolean equals(Object other) {
             if (!(other instanceof Knot)) return false;
             Knot k = (Knot) other;
-            return point.equals(k.point) && Objects.equals(in, k.in) && Objects.equals(out, k.out);
+            return point.equals(k.point) && Objects.equals(in, k.in) && Objects.equals(out, k.out)
+                    && Objects.equals(width,k.width) && Objects.equals(height,k.height) && Objects.equals(depth,k.depth);
         }
-        @Override public int hashCode() { return Objects.hash(point, in, out); }
+        @Override public int hashCode() { return Objects.hash(point, in, out, width, height, depth); }
     }
 
     public static Vec3d handle(List<Knot> knots, boolean closed, int index, boolean outgoing) {
@@ -48,6 +61,10 @@ public final class BezierPath {
     }
 
     public static List<Vec3d> flatten(List<Knot> knots, boolean closed) {
+        return flatten(knots, closed, null);
+    }
+
+    static List<Vec3d> flatten(List<Knot> knots, boolean closed, List<Integer> ends) {
         List<Vec3d> line = new ArrayList<>();
         if (knots.isEmpty()) return line;
         line.add(knots.get(0).point);
@@ -56,6 +73,7 @@ public final class BezierPath {
             int j = (i + 1) % knots.size();
             subdivide(knots.get(i).point, handle(knots, closed, i, true),
                     handle(knots, closed, j, false), knots.get(j).point, 0, line);
+            if (ends != null) ends.add(line.size() - 1);
         }
         return line;
     }

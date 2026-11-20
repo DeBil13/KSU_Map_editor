@@ -5,6 +5,7 @@ import dev.ksu.editor.tool.PenStroke;
 import dev.ksu.editor.tool.Limits;
 import dev.ksu.editor.tool.LineStroke;
 import dev.ksu.editor.tool.PathTool;
+import dev.ksu.editor.tool.StrokeProfile;
 import dev.ksu.editor.server.ServerRules;
 import dev.ksu.editor.structure.*;
 import dev.ksu.editor.tool.Tool;
@@ -30,6 +31,7 @@ public final class EditRequest implements IMessage {
     public Action action;
     public long session;
     public ToolSettings settings;
+    public StrokeProfile profile;
     public List<Vec3d> linePath = Collections.emptyList();
     public boolean lineClosed;
     public List<Vec3d> penPath = Collections.emptyList();
@@ -50,6 +52,7 @@ public final class EditRequest implements IMessage {
 
     public EditTransfer.Kind transferKind() {
         if (action == Action.STRUCTURE && operation == StructureAction.IMPORT) return EditTransfer.Kind.IMPORT;
+        if (action == Action.APPLY && settings != null && profile != null) return EditTransfer.Kind.PROFILE;
         if (action == Action.APPLY && settings != null && settings.tool == Tool.PEN) return EditTransfer.Kind.PEN;
         if (action == Action.APPLY && settings != null && settings.tool == Tool.LINE && LineStroke.INSTANCE.editsNodes(settings))
             return EditTransfer.Kind.LINE;
@@ -89,8 +92,11 @@ public final class EditRequest implements IMessage {
             buf.writeByte(settings.tool.ordinal()).writeLong(a.toLong()).writeLong(b.toLong())
                 .writeInt(material).writeByte(mask.ordinal()).writeInt(maskBlock);
             PacketBuffer packet = new PacketBuffer(buf);
-            if (settings.tool == Tool.PEN) writePen(packet);
-            if (settings.tool == Tool.LINE) writeLine(packet);
+            if (profile != null) {
+                packet.writeVarInt(-1);
+                profile.write(packet);
+            } else if (settings.tool == Tool.PEN) writePen(packet);
+            else if (settings.tool == Tool.LINE) writeLine(packet);
             packet.writeVarInt(settings.tool.parameters.size());
             for (ToolParameter<?> parameter : settings.tool.parameters) {
                 packet.writeString(parameter.id);
@@ -138,10 +144,21 @@ public final class EditRequest implements IMessage {
                 mask = Mask.values()[code];
                 maskBlock = buf.readInt();
                 PacketBuffer packet = new PacketBuffer(buf);
-                if (tool == Tool.PEN) readPen(packet, limits);
-                if (tool == Tool.LINE) readLine(packet, limits);
+                profile = null;
+                if (tool.path != null) {
+                    int offset = packet.readerIndex();
+                    if (packet.readVarInt() == -1) {
+                        profile = StrokeProfile.read(packet, tool, limits);
+                        if (!a.equals(new BlockPos(profile.line.get(0))) ||
+                                !b.equals(new BlockPos(profile.line.get(profile.line.size()-1)))) throw new IllegalArgumentException("profile endpoints");
+                    } else {
+                        packet.readerIndex(offset);
+                        if (tool == Tool.PEN) readPen(packet, limits);
+                        else readLine(packet, limits);
+                    }
+                }
                 settings = readSettings(tool, packet);
-                if (tool == Tool.LINE && settings != null && LineStroke.INSTANCE.editsNodes(settings) == linePath.isEmpty())
+                if (tool == Tool.LINE && settings != null && LineStroke.INSTANCE.editsNodes(settings) == (profile == null && linePath.isEmpty()))
                     settings = null;
             } catch (RuntimeException invalid) {
                 settings = null;
