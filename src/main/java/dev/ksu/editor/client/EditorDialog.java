@@ -24,13 +24,14 @@ import org.lwjgl.input.Keyboard;
 /** Local modal. Mouse and keyboard stay here until the user accepts or cancels. */
 final class EditorDialog extends Gui {
     enum Mode { BOUNDS, POSITION, KNOT, SECTION, OPEN, SAVE }
-    private static final int WIDTH = 218, ROW = 13, VISIBLE = 6;
+    private static final int ROW = 13, VISIBLE = 6;
     private final Minecraft mc = Minecraft.getMinecraft();
     private final FontRenderer font = mc.fontRenderer;
     private final EditorModel model;
     private final Runnable close;
     private final SchematicLibrary library;
     private final StructureData export;
+    private final int width;
     private final Mode mode;
     private final GuiTextField[] fields;
     private List<String> files = Collections.emptyList();
@@ -40,13 +41,14 @@ final class EditorDialog extends Gui {
 
     EditorDialog(Mode mode, EditorModel model, BlockPos fallback, StructureData export, Runnable close) {
         this.mode = mode;
+        width = coordinates() ? 284 : 218;
         this.model = model;
         this.export = export;
         this.close = close;
         library = new SchematicLibrary(mc.gameDir.toPath(), model.limits);
         fields = new GuiTextField[mode == Mode.BOUNDS ? 6 : coordinates() ? 3 : 1];
         for (int i = 0; i < fields.length; i++) {
-            GuiTextField field = new GuiTextField(i, font, 0, 0, coordinates() ? 55 : WIDTH - 16, 13);
+            GuiTextField field = new GuiTextField(i, font, 0, 0, coordinates() ? 55 : width - 16, 13);
             field.setMaxStringLength(mode == Mode.KNOT ? 32 : coordinates() ? 9 : 128);
             if (mode == Mode.SECTION) {
                 field.setMaxStringLength(10);
@@ -84,10 +86,10 @@ final class EditorDialog extends Gui {
     private int height() { return mode == Mode.OPEN ? 184 : mode == Mode.BOUNDS ? 112 : coordinates() ? 94 : 82; }
 
     void layout(int w, int h) {
-        x = (w - WIDTH) / 2;
+        x = (w - width) / 2;
         y = (h - height()) / 2;
         for (int i = 0; i < fields.length; i++) {
-            fields[i].x = x + (coordinates() ? 26 + (i % 3) * 63 : 8);
+            fields[i].x = x + (coordinates() ? 34 + (i % 3) * 85 : 8);
             fields[i].y = y + 36 + i / 3 * 18;
         }
     }
@@ -120,6 +122,37 @@ final class EditorDialog extends Gui {
         error = "";
     }
 
+    private void stepField(int index, int delta) {
+        GuiTextField field = fields[index];
+        boolean vertical = index % 3 == 1;
+        try {
+            if (mode == Mode.SECTION) {
+                IntRange parameter = dimension(index);
+                int value = NumberButtons.adjust(field.getText(), model.settings().get(parameter), delta,
+                        parameter.min, model.settings().maximum(parameter));
+                field.setText(Integer.toString(value));
+            } else if (mode == Mode.KNOT) {
+                double value = field.getText().isEmpty() ? 0 : decimal(field);
+                if (!Double.isFinite(value)) throw new NumberFormatException();
+                double min = vertical ? 0 : -30000000, max = vertical ? 256 : 30000000;
+                field.setText(Double.toString(Math.max(min, Math.min(Math.nextDown(max), value + delta))));
+            } else {
+                int value = NumberButtons.adjust(field.getText(), 0, delta, vertical ? 0 : -30000000,
+                        vertical ? 255 : 30000000);
+                field.setText(Integer.toString(value));
+            }
+            error = "";
+        } catch (NumberFormatException ex) {
+            error = tr(mode == Mode.SECTION ? "ksu.section.invalid" : mode == Mode.KNOT ? "ksu.pen.coordsError" : "ksu.fs.coords");
+        }
+        focus(index);
+    }
+
+    private IntRange dimension(int index) {
+        PathTool path = model.tool.path;
+        return index == 0 ? path.width : index == 1 ? path.height : path.depth;
+    }
+
     void scroll(int delta) {
         if (mode == Mode.OPEN) first = MathHelper.clamp(first + delta, 0, Math.max(0, files.size() - VISIBLE));
     }
@@ -127,11 +160,13 @@ final class EditorDialog extends Gui {
     void click(int mx, int my, int button) {
         if (button != 0) return;
         int dx = mx - x, dy = my - y;
-        if (dx < 0 || dx >= WIDTH || dy < 0 || dy >= height()) return;
-        if (dy < 14 && dx >= WIDTH - 15) { close.run(); return; }
-        if (dy >= height() - 20 && dy < height() - 4 && dx >= WIDTH - 86 && dx < WIDTH - 8) { accept(); return; }
+        if (dx < 0 || dx >= width || dy < 0 || dy >= height()) return;
+        if (dy < 14 && dx >= width - 15) { close.run(); return; }
+        if (dy >= height() - 20 && dy < height() - 4 && dx >= width - 86 && dx < width - 8) { accept(); return; }
         for (int i = 0; i < fields.length; i++) {
             GuiTextField field = fields[i];
+            int sign = coordinates() ? NumberButtons.direction(field, mx, my) : 0;
+            if (sign != 0) { stepField(i, sign * NumberButtons.step()); return; }
             if (mx >= field.x && mx < field.x + field.width && my >= field.y && my < field.y + field.height) {
                 if (focused != i) focus(i);
                 else field.mouseClicked(mx, my, button);
@@ -199,11 +234,11 @@ final class EditorDialog extends Gui {
 
     String draw(int mx, int my, int w, int h) {
         drawRect(0, 0, w, h, 0x62000000);
-        drawRect(x - 1, y - 1, x + WIDTH + 1, y + height() + 1, EditorArt.RULE);
-        drawRect(x, y, x + WIDTH, y + height(), 0xff191c22);
-        drawRect(x, y, x + WIDTH, y + 14, EditorArt.TAB);
+        drawRect(x - 1, y - 1, x + width + 1, y + height() + 1, EditorArt.RULE);
+        drawRect(x, y, x + width, y + height(), 0xff191c22);
+        drawRect(x, y, x + width, y + 14, EditorArt.TAB);
         font.drawString(tr("ksu.dialog." + mode.name().toLowerCase(Locale.ROOT)), x + 6, y + 3, EditorArt.TEXT);
-        EditorArt.icon("actions/exit", x + WIDTH - 14, y + 1, 12, true);
+        EditorArt.icon("actions/exit", x + width - 14, y + 1, 12, true);
         if (coordinates()) {
             for (int i = 0; i < 3; i++) font.drawString(mode == Mode.SECTION ? tr("ksu.section." + i) : "XYZ".substring(i, i + 1), fields[i].x, y + 22, EditorArt.MUTED);
             if (mode == Mode.BOUNDS) {
@@ -211,36 +246,37 @@ final class EditorDialog extends Gui {
                 font.drawString("B", x + 7, y + 56, EditorArt.TEXT);
             }
         } else font.drawString("schematics/", x + 8, y + 22, EditorArt.MUTED);
-        for (GuiTextField field : fields) field.drawTextBox();
+        for (GuiTextField field : fields) {
+            field.drawTextBox();
+            if (coordinates()) NumberButtons.draw(field, font, mx, my);
+        }
         if (mode == Mode.SECTION) {
-            PathTool shape = model.tool.path;
-            IntRange[] dimensions = {shape.width, shape.height, shape.depth};
             for (int i = 0; i < fields.length; i++) {
                 GuiTextField field = fields[i];
                 if (field.getText().isEmpty() && !field.isFocused())
-                    font.drawString(model.settings().format(dimensions[i]), field.x + 4, field.y + 3, EditorArt.MUTED);
+                    font.drawString(model.settings().format(dimension(i)), field.x + 4, field.y + 3, EditorArt.MUTED);
             }
             if (error.isEmpty()) font.drawString(tr("ksu.section.inherit"), x + 7, y + 57, EditorArt.MUTED);
         }
         if (mode == Mode.OPEN) {
-            drawRect(x + 8, y + 52, x + WIDTH - 8, y + 67, blocksOnly ? EditorArt.ACTIVE : EditorArt.SLOT);
+            drawRect(x + 8, y + 52, x + width - 8, y + 67, blocksOnly ? EditorArt.ACTIVE : EditorArt.SLOT);
             EditorArt.icon(blocksOnly ? "actions/confirm" : "actions/closed", x + 10, y + 53, 12, true);
             font.drawString(tr("ksu.files.blocksOnly"), x + 26, y + 55, EditorArt.TEXT);
             if (files.isEmpty()) font.drawString(tr("ksu.files.empty"), x + 8, y + 74, EditorArt.MUTED);
             for (int i = 0; i < VISIBLE && first + i < files.size(); i++) {
                 String name = files.get(first + i);
                 int top = y + 71 + i * ROW;
-                drawRect(x + 8, top, x + WIDTH - 8, top + ROW - 1,
+                drawRect(x + 8, top, x + width - 8, top + ROW - 1,
                         name.equals(fields[0].getText()) ? EditorArt.ACTIVE : EditorArt.SLOT);
-                font.drawString(font.trimStringToWidth(name, WIDTH - 23), x + 11, top + 2, EditorArt.TEXT);
+                font.drawString(font.trimStringToWidth(name, width - 23), x + 11, top + 2, EditorArt.TEXT);
             }
         }
         int bottom = y + height();
-        font.drawString(font.trimStringToWidth(error, WIDTH - 12), x + 7, bottom - 32, 0xffff9292);
-        drawRect(x + WIDTH - 86, bottom - 20, x + WIDTH - 8, bottom - 4, EditorArt.TAB);
-        EditorArt.icon("actions/confirm", x + WIDTH - 84, bottom - 18, 12, true);
-        font.drawString(tr("ksu.dialog.ok"), x + WIDTH - 68, bottom - 16, EditorArt.TEXT);
-        if (mode == Mode.OPEN && my >= y + 52 && my < y + 67 && mx >= x + 8 && mx < x + WIDTH - 8)
+        font.drawString(font.trimStringToWidth(error, width - 12), x + 7, bottom - 32, 0xffff9292);
+        drawRect(x + width - 86, bottom - 20, x + width - 8, bottom - 4, EditorArt.TAB);
+        EditorArt.icon("actions/confirm", x + width - 84, bottom - 18, 12, true);
+        font.drawString(tr("ksu.dialog.ok"), x + width - 68, bottom - 16, EditorArt.TEXT);
+        if (mode == Mode.OPEN && my >= y + 52 && my < y + 67 && mx >= x + 8 && mx < x + width - 8)
             return tr("ksu.files.blocksOnlyTip");
         return error;
     }

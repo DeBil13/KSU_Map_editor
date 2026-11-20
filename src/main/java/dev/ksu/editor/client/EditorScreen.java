@@ -243,6 +243,7 @@ final class EditorScreen extends GuiScreen {
             drawCenteredString(fontRenderer, title, cx, cy - 19, EditorArt.TEXT);
             numberField.setTextColor(validNumber() ? 0xffffff : 0xff8888);
             numberField.drawTextBox();
+            NumberButtons.draw(numberField, fontRenderer, x, y);
             drawCenteredString(fontRenderer, EditorDesk.tr("ksu.ui.numberKeys"), cx, cy + 13, EditorArt.MUTED);
             return;
         }
@@ -323,7 +324,19 @@ final class EditorScreen extends GuiScreen {
 
     @Override protected void mouseClicked(int x, int y, int button) {
         if (dialog != null) { dialog.click(x, y, button); return; }
-        if (numberField != null) { numberField.mouseClicked(x, y, button); return; }
+        if (numberField != null) {
+            int sign = NumberButtons.direction(numberField, x, y);
+            if (button == 0 && sign != 0) {
+                Integer base = numberOwner.get(numberParameter);
+                if (base == null) base = numberParameter.suggested(camera.eye.getPosition());
+                try {
+                    int value = NumberButtons.adjust(numberField.getText(), base == null ? numberParameter.min : base,
+                            sign * NumberButtons.step(), numberParameter.min, numberOwner.maximum(numberParameter));
+                    numberField.setText(Integer.toString(value));
+                } catch (NumberFormatException invalid) { numberField.setSelectionPos(0); }
+            } else numberField.mouseClicked(x, y, button);
+            return;
+        }
         if (inventory != null) { inventory.click(x, y, button); return; }
         if (!camera.looking && !inView(x, y)) {
             if (button == 0) {
