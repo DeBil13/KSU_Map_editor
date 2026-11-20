@@ -4,42 +4,47 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class TerrainBrushRepeatTest {
-    @Test public void aNewPressWaitsOverASecondThenAcceleratesToFourTicks() {
+    @Test public void firstTwoGapsAreSeventyMillisThenTheBrushAccelerates() {
         TerrainBrushRepeat repeat = new TerrainBrushRepeat(0);
         repeat.start(100);
         repeat.accepted(); // Acknowledgement for the initial click.
-        long tick = 100;
-        for (int gap : new int[]{24, 16, 12, 8, 6, 4, 4}) {
-            tick += gap;
-            assertFalse(repeat.due(tick - 1));
-            assertTrue(repeat.due(tick));
-            repeat.sent(tick);
-            assertFalse(repeat.due(tick + 100));
+        long millis = 100;
+        for (int gap : new int[]{70, 70, 60, 50, 50}) {
+            millis += gap;
+            assertFalse(repeat.due(millis - 1));
+            assertTrue(repeat.due(millis));
+            repeat.sent(millis);
+            assertFalse(repeat.due(millis + 100));
             repeat.accepted();
         }
         repeat.stop();
         repeat.accepted();
-        repeat.busy(tick);
-        assertFalse(repeat.due(tick + 100));
-        repeat.start(tick);
-        assertFalse(repeat.due(tick + 23));
-        assertTrue(repeat.due(tick + 24));
+        repeat.busy(millis);
+        assertFalse(repeat.due(millis + 100));
+        repeat.start(millis);
+        assertFalse(repeat.due(millis + 69));
+        assertTrue(repeat.due(millis + 70));
     }
 
     @Test public void retriesKeepTheirStageAndTheServerCanRequireLongerIntervals() {
-        TerrainBrushRepeat repeat = new TerrainBrushRepeat(18);
+        TerrainBrushRepeat repeat = new TerrainBrushRepeat(1);
         repeat.start(0);
-        repeat.sent(24);
-        repeat.busy(26);
-        assertFalse(repeat.due(49));
-        assertTrue(repeat.due(50));
-        repeat.sent(50);
+        repeat.sent(70);
+        repeat.busy(72);
+        assertFalse(repeat.due(141));
+        assertTrue(repeat.due(142));
+        repeat.sent(142);
         repeat.accepted();
-        assertFalse(repeat.due(67));
-        assertTrue(repeat.due(68));
-        repeat.sent(140); // Cursor reached terrain again after a long gap.
-        repeat.accepted();
-        assertFalse(repeat.due(157));
-        assertTrue(repeat.due(158));
+        assertFalse(repeat.due(211));
+        assertTrue(repeat.due(212));
+
+        TerrainBrushRepeat limited = new TerrainBrushRepeat(2);
+        limited.start(1000);
+        assertFalse(limited.due(1099));
+        assertTrue(limited.due(1100));
+        limited.sent(1600); // No catch-up burst after a late frame.
+        limited.accepted();
+        assertFalse(limited.due(1699));
+        assertTrue(limited.due(1700));
     }
 }

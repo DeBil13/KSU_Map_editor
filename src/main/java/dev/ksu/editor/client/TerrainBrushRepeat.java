@@ -2,43 +2,45 @@ package dev.ksu.editor.client;
 
 /** One held gesture. Its first dab is sent on press, before this timer starts. */
 final class TerrainBrushRepeat {
-    private static final int[] INTERVALS = {24, 16, 12, 8, 6, 4};
-    private final long serverCooldown;
+    private static final int[] INTERVALS_MS = {70, 70, 60, 50};
+    private final long serverCooldownMillis;
     private int stage;
-    private long nextTick = -1, repeatSentAt = -1;
+    private long nextMillis = -1, repeatSentAtMillis = -1;
 
-    TerrainBrushRepeat(long serverCooldown) { this.serverCooldown = serverCooldown; }
+    TerrainBrushRepeat(long serverCooldownTicks) {
+        serverCooldownMillis = serverCooldownTicks > Long.MAX_VALUE / 50 ? Long.MAX_VALUE : serverCooldownTicks * 50;
+    }
 
-    void start(long tick) {
+    void start(long nowMillis) {
         stage = 0;
-        repeatSentAt = -1;
-        schedule(tick);
+        repeatSentAtMillis = -1;
+        schedule(nowMillis);
     }
 
     void stop() {
-        nextTick = -1;
-        repeatSentAt = -1;
+        nextMillis = -1;
+        repeatSentAtMillis = -1;
     }
 
-    boolean due(long tick) { return nextTick >= 0 && repeatSentAt < 0 && tick >= nextTick; }
+    boolean due(long nowMillis) { return nextMillis >= 0 && repeatSentAtMillis < 0 && nowMillis >= nextMillis; }
 
-    void sent(long tick) { repeatSentAt = tick; }
+    void sent(long nowMillis) { repeatSentAtMillis = nowMillis; }
 
     void accepted() {
-        if (repeatSentAt < 0) return;
-        stage = Math.min(stage + 1, INTERVALS.length - 1);
-        schedule(repeatSentAt);
-        repeatSentAt = -1;
+        if (repeatSentAtMillis < 0) return;
+        stage = Math.min(stage + 1, INTERVALS_MS.length - 1);
+        schedule(repeatSentAtMillis);
+        repeatSentAtMillis = -1;
     }
 
-    void busy(long tick) {
-        if (nextTick < 0) return;
-        repeatSentAt = -1;
-        schedule(tick);
+    void busy(long nowMillis) {
+        if (nextMillis < 0) return;
+        repeatSentAtMillis = -1;
+        schedule(nowMillis);
     }
 
-    private void schedule(long tick) {
-        long delay = Math.max(INTERVALS[stage], serverCooldown);
-        nextTick = tick + Math.min(delay, Long.MAX_VALUE - tick);
+    private void schedule(long nowMillis) {
+        long delay = Math.max(INTERVALS_MS[stage], serverCooldownMillis);
+        nextMillis = nowMillis + Math.min(delay, Long.MAX_VALUE - nowMillis);
     }
 }

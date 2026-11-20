@@ -199,12 +199,15 @@ final class EditorScreen extends GuiScreen {
         }
         if (inventory != null) inventory.tick();
         if (dialog != null) dialog.tick();
+        desk.refresh(width, height);
+    }
+
+    private void updateHeldBrush(long nowMillis) {
         if (!Display.isActive() || !EditorKeys.held(EditorKeys.APPLY)) brushRepeat.stop();
-        if (brushRepeat.due(ticks) && !model.pending && worldOverlay.hover != null) {
-            if (model.click(worldOverlay.hover)) brushRepeat.sent(ticks);
+        if (brushRepeat.due(nowMillis) && !model.pending && worldOverlay.hover != null) {
+            if (model.click(worldOverlay.hover)) brushRepeat.sent(nowMillis);
             else brushRepeat.stop();
         }
-        desk.refresh(width, height);
     }
 
     void reply(EditorReply reply) {
@@ -214,13 +217,14 @@ final class EditorScreen extends GuiScreen {
             if (!p.kind.usesSource() && worldOverlay.inspected != null) p.origin = worldOverlay.inspected.up();
             desk.showOperations();
         } else if (reply.result == EditorReply.Result.EXPORT_READY) openDialog(EditorDialog.Mode.SAVE, reply.data);
-        if (reply.result == EditorReply.Result.BUSY) brushRepeat.busy(ticks);
+        if (reply.result == EditorReply.Result.BUSY) brushRepeat.busy(Minecraft.getSystemTime());
         else if (reply.result == EditorReply.Result.CHANGED || reply.result == EditorReply.Result.NO_CHANGE) brushRepeat.accepted();
         else brushRepeat.stop();
         desk.refresh(width, height);
     }
 
     @Override public void drawScreen(int x, int y, float partialTicks) {
+        updateHeldBrush(Minecraft.getSystemTime());
         int mx = camera.looking || dialog != null || numberField != null || inventory != null ? -1 : x, my = mx == -1 ? -1 : y;
         if (model.pathActive() && model.draft().extruding())
             ExtrusionGizmo.draw(model, worldOverlay, fontRenderer, width, height, mx, my);
@@ -443,7 +447,7 @@ final class EditorScreen extends GuiScreen {
         if (apply) {
             boolean brushGesture = model.tool.brush && model.placement == null && model.pick == EditorModel.Pick.NONE
                     && model.settings().ready();
-            if (model.click(hit) || brushGesture && (hit == null || model.pending)) brushRepeat.start(ticks);
+            if (model.click(hit) || brushGesture && (hit == null || model.pending)) brushRepeat.start(Minecraft.getSystemTime());
             else brushRepeat.stop();
         } else if (model.placement != null) return;
         else if (EditorKeys.MATERIAL.isActiveAndMatches(code)) model.sample(EditorModel.Pick.MATERIAL, hit);
