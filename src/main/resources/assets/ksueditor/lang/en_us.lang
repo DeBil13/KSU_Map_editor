@@ -246,3 +246,10 @@ ksu.param.line_snap.half=Snap · ½ block
 ksu.param.line_snap.quarter=Snap · ¼ block
 ksu.param.line_snap.free=Snap off
 ksu.param.line_snap.tip=Grid step for moving knots. A full step aligns knots to block centres. Click to change the step.
+ksu.dialog.section=Knot section
+ksu.section.0=Width
+ksu.section.1=Height
+ksu.section.2=Depth
+ksu.section.inherit=Empty = global value
+ksu.section.invalid=Enter a whole number within the server limit.
+ksu.section.tip=Set dimensions for the selected knot. Clear a field to inherit its global value.

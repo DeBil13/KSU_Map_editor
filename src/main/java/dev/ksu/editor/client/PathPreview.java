@@ -24,6 +24,7 @@ final class PathPreview {
     Set<BlockPos> centers = Collections.emptySet(), blocks = Collections.emptySet();
     PathTool.Problem error;
     boolean simplified;
+    StrokeProfile profile;
 
     void update(PathDraft draft, ToolSettings settings, Box selection) {
         update(draft, settings, selection, null);
@@ -35,6 +36,42 @@ final class PathPreview {
         long detail = BlockPreview.budget();
         boolean geometryChanged = source != draft || revision != draft.revision || detailBudget != detail || !Objects.equals(cursor, endpoint);
         if (!geometryChanged && width == w && height == h && depth == d && clip == selection) return;
+        if (draft.knots.stream().anyMatch(BezierPath.Knot::local)) {
+            source = draft;
+            revision = draft.revision;
+            detailBudget = detail;
+            tool = settings.tool;
+            cursor = endpoint;
+            width = w;
+            height = h;
+            depth = d;
+            clip = selection;
+            List<BezierPath.Knot> knots = draft.knots;
+            if (endpoint != null) {
+                knots = new ArrayList<>(knots);
+                knots.add(new BezierPath.Knot(new Vec3d(endpoint).add(.5,.5,.5)));
+            }
+            profile = StrokeProfile.from(knots, draft.closed, settings);
+            line = profile.line;
+            blocks = Collections.emptySet();
+            centers = Collections.emptySet();
+            error = null;
+            simplified = false;
+            Set<BlockPos> visible = new LinkedHashSet<>();
+            int[] sampled = {0};
+            try {
+                profile.visit(settings, settings.limits, clip, p -> {
+                    if (++sampled[0] > detail) throw new BlockPreview.Full();
+                }, p -> {
+                    if (visible.size() >= detail) throw new BlockPreview.Full();
+                    visible.add(p);
+                });
+                blocks = visible;
+            } catch (BlockPreview.Full full) { simplified = true; }
+            catch (PathTool.Rejected rejected) { error = rejected.reason; }
+            return;
+        }
+        profile = null;
         if (geometryChanged) {
             source = draft;
             tool = settings.tool;

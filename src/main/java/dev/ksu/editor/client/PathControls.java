@@ -18,6 +18,8 @@ final class PathControls extends ClientToolControls {
                 tr("ksu.pen.positionTip", p.x, p.y, p.z, EditorKeys.PATH_POSITION.getDisplayName(),
                         EditorKeys.PATH_EXTEND.getDisplayName()), false,
                 selected ? () -> dialog.accept(EditorDialog.Mode.KNOT) : null);
+        panel.row(tr("ksu.dialog.section"), "actions/height", ItemStack.EMPTY, tr("ksu.section.tip"), false,
+                selected ? () -> dialog.accept(EditorDialog.Mode.SECTION) : null);
         panel.tile("actions/pen_loop", ItemStack.EMPTY,
                 tr(d.closed ? "ksu.pen.open" : "ksu.pen.close", EditorKeys.PATH_CLOSE.getDisplayName()), d.closed,
                 ready && d.knots.size() >= 3 ? d::toggleClosed : null);

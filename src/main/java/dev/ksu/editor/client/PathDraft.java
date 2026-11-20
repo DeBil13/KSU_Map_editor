@@ -29,6 +29,13 @@ final class PathDraft {
         finish();
     }
 
+    void sectionSelected(Integer width, Integer height, Integer depth) {
+        if (selected < 0 || editing()) return;
+        beginExisting(selected);
+        replace(points.get(selected).section(width, height, depth));
+        finish();
+    }
+
     boolean editing() { return editing >= 0; }
     boolean hasHistory() { return !points.isEmpty() || !undo.isEmpty() || !redo.isEmpty(); }
     int historySize(boolean forward) { return (forward ? redo : undo).size(); }
@@ -57,7 +64,7 @@ final class PathDraft {
         if (!editing()) return;
         Vec3d p = points.get(editing).point, offset = endpoint.subtract(p);
         Vec3d opposite = linked ? offset.scale(-1) : BezierPath.handle(points, closed, editing, !outgoing).subtract(p);
-        replace(new Knot(p, outgoing ? opposite : offset, outgoing ? offset : opposite));
+        replace(points.get(editing).handles(outgoing ? opposite : offset, outgoing ? offset : opposite));
     }
 
     private void replace(Knot knot) {
@@ -88,7 +95,7 @@ final class PathDraft {
         if (editing() || selected < 0) return;
         beginExisting(selected);
         Vec3d p = points.get(selected).point;
-        replace(automatic ? new Knot(p) : new Knot(p, Vec3d.ZERO, Vec3d.ZERO));
+        replace(points.get(editing).handles(automatic ? null : Vec3d.ZERO, automatic ? null : Vec3d.ZERO));
         finish();
     }
 

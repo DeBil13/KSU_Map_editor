@@ -246,3 +246,10 @@ ksu.param.line_snap.half=Шаг · ½ блока
 ksu.param.line_snap.quarter=Шаг · ¼ блока
 ksu.param.line_snap.free=Без привязки
 ksu.param.line_snap.tip=Шаг перемещения узлов. Целый шаг совмещает узлы с центрами блоков. Нажмите, чтобы сменить шаг.
+ksu.dialog.section=Сечение узла
+ksu.section.0=Ширина
+ksu.section.1=Высота
+ksu.section.2=Глубина
+ksu.section.inherit=Пусто = общее значение
+ksu.section.invalid=Задайте целое число в пределах лимита.
+ksu.section.tip=Локальные размеры выбранной точки. Очистите поле, чтобы взять общее значение.

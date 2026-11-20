@@ -3,7 +3,9 @@ package dev.ksu.editor.client;
 import dev.ksu.editor.structure.SchematicIO;
 import dev.ksu.editor.structure.StructureAction;
 import dev.ksu.editor.structure.StructureData;
+import dev.ksu.editor.tool.BezierPath.Knot;
 import dev.ksu.editor.tool.Box;
+import dev.ksu.editor.tool.ToolParameter.IntRange;
 import dev.ksu.editor.tool.PathTool;
 import java.io.IOException;
 import java.util.Collections;
@@ -21,7 +23,7 @@ import org.lwjgl.input.Keyboard;
 
 /** Local modal. Mouse and keyboard stay here until the user accepts or cancels. */
 final class EditorDialog extends Gui {
-    enum Mode { BOUNDS, POSITION, KNOT, OPEN, SAVE }
+    enum Mode { BOUNDS, POSITION, KNOT, SECTION, OPEN, SAVE }
     private static final int WIDTH = 218, ROW = 13, VISIBLE = 6;
     private final Minecraft mc = Minecraft.getMinecraft();
     private final FontRenderer font = mc.fontRenderer;
@@ -46,11 +48,18 @@ final class EditorDialog extends Gui {
         for (int i = 0; i < fields.length; i++) {
             GuiTextField field = new GuiTextField(i, font, 0, 0, coordinates() ? 55 : WIDTH - 16, 13);
             field.setMaxStringLength(mode == Mode.KNOT ? 32 : coordinates() ? 9 : 128);
-            if (mode == Mode.KNOT) field.setValidator(value -> value.matches("[0-9eE+.,-]*"));
+            if (mode == Mode.SECTION) {
+                field.setMaxStringLength(10);
+                field.setValidator(value -> value.matches("[0-9]*"));
+            } else if (mode == Mode.KNOT) field.setValidator(value -> value.matches("[0-9eE+.,-]*"));
             else if (coordinates()) field.setValidator(value -> value.matches("-?[0-9]*"));
             fields[i] = field;
         }
-        if (mode == Mode.KNOT) {
+        if (mode == Mode.SECTION) {
+            Knot knot = model.draft().knots.get(model.draft().selected);
+            Integer[] sizes = {knot.width, knot.height, knot.depth};
+            for (int i = 0; i < sizes.length; i++) fields[i].setText(sizes[i] == null ? "" : sizes[i].toString());
+        } else if (mode == Mode.KNOT) {
             Vec3d p = model.draft().selectedPoint();
             fields[0].setText(Double.toString(p.x));
             fields[1].setText(Double.toString(p.y));
@@ -71,7 +80,7 @@ final class EditorDialog extends Gui {
     }
 
     private static String tr(String key) { return EditorDesk.tr(key); }
-    private boolean coordinates() { return mode == Mode.POSITION || mode == Mode.BOUNDS || mode == Mode.KNOT; }
+    private boolean coordinates() { return mode == Mode.SECTION || mode == Mode.POSITION || mode == Mode.BOUNDS || mode == Mode.KNOT; }
     private int height() { return mode == Mode.OPEN ? 184 : mode == Mode.BOUNDS ? 112 : coordinates() ? 94 : 82; }
 
     void layout(int w, int h) {
@@ -97,7 +106,7 @@ final class EditorDialog extends Gui {
         if (code == Keyboard.KEY_RETURN || code == Keyboard.KEY_NUMPADENTER) { accept(); return; }
         if (code == Keyboard.KEY_TAB) { focus(Math.floorMod(focused + (GuiScreen.isShiftKeyDown() ? -1 : 1), fields.length)); return; }
         GuiTextField field = fields[focused];
-        if (coordinates() && (code == Keyboard.KEY_UP || code == Keyboard.KEY_DOWN)) {
+        if (coordinates() && mode != Mode.SECTION && (code == Keyboard.KEY_UP || code == Keyboard.KEY_DOWN)) {
             int step = (code == Keyboard.KEY_UP ? 1 : -1) * (GuiScreen.isShiftKeyDown() ? 16 : 1);
             try {
                 if (mode == Mode.KNOT) {
@@ -160,18 +169,30 @@ final class EditorDialog extends Gui {
         return point;
     }
 
+    private Integer size(int i, IntRange parameter) {
+        String text = fields[i].getText();
+        if (text.isEmpty()) return null;
+        int value = Integer.parseInt(text);
+        if (!model.settings().accepts(parameter, value)) throw new NumberFormatException();
+        return value;
+    }
+
     private void accept() {
         if (model.pending) return;
         try {
             switch (mode) {
                 case BOUNDS: model.bounds(point(0), point(3)); break;
+                case SECTION:
+                    PathTool shape = model.tool.path;
+                    model.draft().sectionSelected(size(0, shape.width), size(1, shape.height), size(2, shape.depth));
+                    break;
                 case KNOT: model.draft().positionSelected(knotPosition()); break;
                 case POSITION: model.placement.origin = point(0); break;
                 case OPEN: model.structure(StructureAction.IMPORT, library.load(fields[0].getText(), blocksOnly)); break;
                 case SAVE: model.note("ksu.files.saved", library.save(fields[0].getText(), export)); break;
             }
             close.run();
-        } catch (NumberFormatException ex) { error = tr(mode == Mode.KNOT ? "ksu.pen.coordsError" : "ksu.fs.coords"); }
+        } catch (NumberFormatException ex) { error = tr(mode == Mode.SECTION ? "ksu.section.invalid" : mode == Mode.KNOT ? "ksu.pen.coordsError" : "ksu.fs.coords"); }
         catch (SchematicIO.Problem ex) { error = tr("ksu.fs." + ex.key); }
         catch (IOException ex) { error = tr("ksu.fs.io"); }
     }
@@ -184,13 +205,23 @@ final class EditorDialog extends Gui {
         font.drawString(tr("ksu.dialog." + mode.name().toLowerCase(Locale.ROOT)), x + 6, y + 3, EditorArt.TEXT);
         EditorArt.icon("actions/exit", x + WIDTH - 14, y + 1, 12, true);
         if (coordinates()) {
-            for (int i = 0; i < 3; i++) font.drawString("XYZ".substring(i, i + 1), fields[i].x, y + 22, EditorArt.MUTED);
+            for (int i = 0; i < 3; i++) font.drawString(mode == Mode.SECTION ? tr("ksu.section." + i) : "XYZ".substring(i, i + 1), fields[i].x, y + 22, EditorArt.MUTED);
             if (mode == Mode.BOUNDS) {
                 font.drawString("A", x + 7, y + 38, EditorArt.TEXT);
                 font.drawString("B", x + 7, y + 56, EditorArt.TEXT);
             }
         } else font.drawString("schematics/", x + 8, y + 22, EditorArt.MUTED);
         for (GuiTextField field : fields) field.drawTextBox();
+        if (mode == Mode.SECTION) {
+            PathTool shape = model.tool.path;
+            IntRange[] dimensions = {shape.width, shape.height, shape.depth};
+            for (int i = 0; i < fields.length; i++) {
+                GuiTextField field = fields[i];
+                if (field.getText().isEmpty() && !field.isFocused())
+                    font.drawString(model.settings().format(dimensions[i]), field.x + 4, field.y + 3, EditorArt.MUTED);
+            }
+            if (error.isEmpty()) font.drawString(tr("ksu.section.inherit"), x + 7, y + 57, EditorArt.MUTED);
+        }
         if (mode == Mode.OPEN) {
             drawRect(x + 8, y + 52, x + WIDTH - 8, y + 67, blocksOnly ? EditorArt.ACTIVE : EditorArt.SLOT);
             EditorArt.icon(blocksOnly ? "actions/confirm" : "actions/closed", x + 10, y + 53, 12, true);

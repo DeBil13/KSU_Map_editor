@@ -68,7 +68,7 @@ final class EditorScreen extends GuiScreen {
 
     private void openDialog(EditorDialog.Mode mode, StructureData data) {
         if (model.pending || dialog != null || inventory != null || numberField != null) return;
-        if (mode == EditorDialog.Mode.KNOT && (!model.pathActive() || model.draft().selected < 0 || model.editingPath())) return;
+        if ((mode == EditorDialog.Mode.KNOT || mode == EditorDialog.Mode.SECTION) && (!model.pathActive() || model.draft().selected < 0 || model.editingPath())) return;
         painting = false;
         model.cancelPathDrag();
         camera.endLook();

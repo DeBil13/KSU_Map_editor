@@ -205,7 +205,11 @@ final class EditorModel {
         EditRequest r = new EditRequest(EditRequest.Action.APPLY, token);
         r.settings = settings().snapshot();
         try {
-            if (tool == Tool.LINE) r.setLineGeometry(stroke.line, draft().closed);
+            if (stroke.profile != null) {
+                r.profile = stroke.profile;
+                r.a = new BlockPos(stroke.line.get(0));
+                r.b = new BlockPos(stroke.line.get(stroke.line.size()-1));
+            } else if (tool == Tool.LINE) r.setLineGeometry(stroke.line, draft().closed);
             else r.setPenGeometry(stroke.line, stroke.centers, limits);
         } catch (PenStroke.Rejected rejected) {
             stroke.error = rejected.reason;

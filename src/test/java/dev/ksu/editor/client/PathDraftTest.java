@@ -85,6 +85,24 @@ public class PathDraftTest {
         assertEquals(target, draft.selectedPoint());
     }
 
+    @Test public void sectionEditsAndResetsAreUndoableAndSurviveMovement() {
+        PathDraft draft = new PathDraft();
+        add(draft, A);
+        draft.sectionSelected(null, 3, 0);
+        draft.positionSelected(B);
+        draft.setHandles(false);
+        Knot local = draft.knots.get(0);
+        assertNull(local.width);
+        assertEquals(Integer.valueOf(3), local.height);
+        assertEquals(Integer.valueOf(0), local.depth);
+        draft.sectionSelected(null, null, null);
+        assertFalse(draft.knots.get(0).local());
+        draft.history(false);
+        assertEquals(local, draft.knots.get(0));
+        draft.history(true);
+        assertFalse(draft.knots.get(0).local());
+    }
+
     @Test public void axisDragsIgnoreTheOtherTwoCoordinatesAndSnapAcrossZero() {
         Vec3d knot = new Vec3d(-3.125, 64.625, -8.75);
         for (PathAxes.Axis a : PathAxes.Axis.values()) {
