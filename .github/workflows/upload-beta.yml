@@ -1,0 +1,20 @@
+name: Attach the knot section release
+on:
+  push:
+    tags: ['asset-upload-v0.2.0-beta.7']
+permissions:
+  contents: write
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and attach mod and configuration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check .release/checksums
+          gh release upload v0.2.0-beta.7 .release/ksu-map-editor-1.12.2-0.2.0-beta.7.jar .release/ksu-editor-limits.properties
