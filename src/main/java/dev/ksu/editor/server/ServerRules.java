@@ -1,20 +1,64 @@
 package dev.ksu.editor.server;
 
-import java.io.File;
+import dev.ksu.editor.tool.Limits;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Properties;
 import net.minecraftforge.common.config.Configuration;
 
-/** The server chooses the edit radius. The client receives its value when opening a session. */
+/** Loaded on logical server start, also when a single-player world is reopened. */
 public final class ServerRules {
-    private static int reach = 96;
+    public static final String FILE = "ksu-editor-limits.properties";
+    private static volatile Limits current = Limits.UNLIMITED;
+    public static Limits current() { return current; }
+    public static long reach() { return current.get(Limits.REACH); }
 
-    public static void load(File file) {
-        Configuration cfg = new Configuration(file);
-        cfg.load();
-        reach = cfg.getInt("editRadius", "editor", 96, 0, 4096,
-                "Distance in blocks from the player's body. 0 allows editing anywhere in loaded chunks.");
-        if (cfg.hasChanged()) cfg.save();
+    public static void load(File legacy) {
+        Path path = legacy.toPath().resolveSibling(FILE);
+        try {
+            if (!Files.exists(path)) install(path, legacy);
+            Properties properties = new Properties();
+            try (Reader in = Files.newBufferedReader(path, StandardCharsets.UTF_8)) { properties.load(in); }
+            Map<String, Long> values = new HashMap<>();
+            for (String key : Limits.keys()) {
+                String text = properties.getProperty(key, "0").trim();
+                try {
+                    long n = Long.parseLong(text);
+                    if (n < 0) throw new NumberFormatException();
+                    values.put(key, n);
+                } catch (NumberFormatException e) {
+                    throw new IllegalArgumentException(path + ": " + key + " must be a nonnegative integer, got " + text, e);
+                }
+            }
+            current = new Limits(values);
+        } catch (IOException e) { throw new UncheckedIOException("Cannot load " + path, e); }
     }
 
-    public static int reach() { return reach; }
+    private static void install(Path path, File legacy) throws IOException {
+        Files.createDirectories(path.toAbsolutePath().getParent());
+        Path tmp = Files.createTempFile(path.toAbsolutePath().getParent(), "ksu-limits-", ".tmp");
+        try {
+            try (InputStream in = ServerRules.class.getResourceAsStream("/" + FILE)) {
+                if (in == null) throw new FileNotFoundException(FILE);
+                Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
+            }
+            if (legacy.isFile()) {
+                Configuration old = new Configuration(legacy);
+                old.load();
+                if (old.hasKey("editor", "editRadius")) {
+                    String previous = old.get("editor", "editRadius", 0).getString();
+                    String template = new String(Files.readAllBytes(tmp), StandardCharsets.UTF_8);
+                    Files.write(tmp, template.replace(Limits.REACH + "=0", Limits.REACH + "=" + previous)
+                            .getBytes(StandardCharsets.UTF_8));
+                }
+            }
+            try { Files.move(tmp, path); }
+            catch (FileAlreadyExistsException concurrentStart) { /* Use the installed server policy. */ }
+        } finally { Files.deleteIfExists(tmp); }
+    }
+
     private ServerRules() {}
 }

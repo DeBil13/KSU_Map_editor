@@ -5,9 +5,9 @@ import net.minecraft.util.math.BlockPos;
 
 /** Reusable declarations. Tool specifies which ones belong to each instrument. */
 public final class ToolParameters {
-    public static final IntRange RADIUS = new IntRange("radius", 1, Limits.MAX_RADIUS, 3);
-    public static final IntRange STEP = new IntRange("step", 1, Limits.MAX_STEP, 1);
-    public static final IntRange DIAMETER = new IntRange("diameter", 1, Limits.MAX_DIAMETER, 1);
+    public static final IntRange RADIUS = new IntRange("radius", 1, 3);
+    public static final IntRange STEP = new IntRange("step", 1, 1);
+    public static final IntRange DIAMETER = new IntRange("diameter", 1, 1);
     public static final Toggle ADJACENT = new Toggle("adjacent", true);
 
     public static final String FIXED = "fixed", CURSOR = "cursor";

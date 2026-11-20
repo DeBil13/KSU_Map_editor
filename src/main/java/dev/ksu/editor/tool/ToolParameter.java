@@ -28,6 +28,8 @@ public abstract class ToolParameter<T> {
     public static class IntRange extends ToolParameter<Integer> {
         public final int min, max;
 
+        public IntRange(String id, int min, Integer initial) { this(id, min, Integer.MAX_VALUE, initial); }
+
         public IntRange(String id, int min, int max, Integer initial) {
             super(id, initial);
             this.min = min;
