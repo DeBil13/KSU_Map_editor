@@ -254,3 +254,10 @@ ksu.section.inherit=Empty = global value
 ksu.section.invalid=Enter a whole number within the server limit.
 ksu.section.tip=Set dimensions for the selected knot. Clear a field to inherit its global value.
 ksu.key.path.reorder=Reorder path knots
+ksu.param.shape=Shape
+ksu.param.shape.default=Tool default
+ksu.param.shape.sphere=Sphere
+ksu.param.shape.cube=Cube
+ksu.param.shape.cylinder=Cylinder
+ksu.param.shape.square=Square
+ksu.param.shape.tip=Click to cycle shapes. Square occupies one horizontal layer. Each tool remembers its own shape.

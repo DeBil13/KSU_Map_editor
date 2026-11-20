@@ -118,7 +118,6 @@ final class WorldOverlay {
     }
 
     static void outline(Box box, Vec3d camera, float r, float g, float b) {
-        AxisAlignedBB bb = new AxisAlignedBB(box.min, box.max.add(1, 1, 1)).offset(-camera.x, -camera.y, -camera.z).grow(.007);
-        RenderGlobal.drawSelectionBoundingBox(bb, r, g, b, .95f);
+        ShapeOutline.draw(box.volume, camera, r, g, b);
     }
 }

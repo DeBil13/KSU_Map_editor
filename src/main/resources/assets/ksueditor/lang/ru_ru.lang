@@ -254,3 +254,10 @@ ksu.section.inherit=Пусто = общее значение
 ksu.section.invalid=Задайте целое число в пределах лимита.
 ksu.section.tip=Локальные размеры выбранной точки. Очистите поле, чтобы взять общее значение.
 ksu.key.path.reorder=Изменить порядок узлов
+ksu.param.shape=Форма
+ksu.param.shape.default=Форма инструмента
+ksu.param.shape.sphere=Шар
+ksu.param.shape.cube=Куб
+ksu.param.shape.cylinder=Цилиндр
+ksu.param.shape.square=Квадрат
+ksu.param.shape.tip=Нажмите для смены формы. Квадрат занимает один слой в плоскости XZ. У каждого инструмента своя настройка.

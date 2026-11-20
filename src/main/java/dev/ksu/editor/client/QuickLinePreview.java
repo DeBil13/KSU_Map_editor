@@ -1,5 +1,6 @@
 package dev.ksu.editor.client;
 
+import dev.ksu.editor.tool.shape.BrushShape;
 import dev.ksu.editor.tool.*;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -11,9 +12,10 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import org.lwjgl.opengl.GL11;
 
-/** The original two-click tool previews the very same spherical sweep used by the server. */
+/** The original two-click tool previews the shape sweep used by the server. */
 final class QuickLinePreview {
     private BlockPos first, last;
+    private BrushShape shape;
     private int diameter;
     private long budget;
     private Box clip;
@@ -26,7 +28,9 @@ final class QuickLinePreview {
         BlockPos b = target == null ? a : target;
         int size = model.settings().get(ToolParameters.DIAMETER);
         long detail = BlockPreview.budget();
-        if (!a.equals(first) || !b.equals(last) || diameter != size || clip != model.selection || budget != detail) {
+        BrushShape selected = BrushShape.of(model.settings());
+        if (shape != selected || !a.equals(first) || !b.equals(last) || diameter != size || clip != model.selection || budget != detail) {
+            shape = selected;
             first = a;
             last = b;
             diameter = size;
@@ -37,7 +41,7 @@ final class QuickLinePreview {
             if (!invalid && Math.max(Math.abs(a.getX() - b.getX()), Math.abs(a.getZ() - b.getZ())) <= detail) {
                 Set<BlockPos> result = new LinkedHashSet<>();
                 try {
-                    Footprints.visitLine(a, b, size, clip, p -> {
+                    Footprints.visitLine(a, b, size, shape, clip, p -> {
                         if (p.getY() < 0 || p.getY() > 255) throw new PathTool.Rejected(PathTool.Problem.RANGE);
                         if (result.size() >= detail) throw new BlockPreview.Full();
                         result.add(p);

@@ -1,5 +1,6 @@
 package dev.ksu.editor.client;
 
+import dev.ksu.editor.tool.shape.BrushShape;
 import dev.ksu.editor.tool.*;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -14,6 +15,7 @@ final class PathPreview {
     private PathDraft source;
     private BlockPos cursor;
     private Tool tool;
+    private BrushShape brushShape;
     private long revision = -1;
     private int width, height, depth;
     private Box clip;
@@ -35,7 +37,9 @@ final class PathPreview {
         int w = settings.get(shape.width), h = settings.get(shape.height), d = settings.get(shape.depth);
         long detail = BlockPreview.budget();
         boolean geometryChanged = source != draft || revision != draft.revision || detailBudget != detail || !Objects.equals(cursor, endpoint);
-        if (!geometryChanged && width == w && height == h && depth == d && clip == selection) return;
+        BrushShape currentShape = BrushShape.of(settings);
+        if (!geometryChanged && currentShape == brushShape && width == w && height == h && depth == d && clip == selection) return;
+        brushShape = currentShape;
         if (draft.knots.stream().anyMatch(BezierPath.Knot::local)) {
             source = draft;
             revision = draft.revision;
