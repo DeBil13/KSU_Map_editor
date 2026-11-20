@@ -10,7 +10,7 @@ import java.util.List;
 import net.minecraft.util.math.Vec3d;
 
 /** Session-local control points. A completed drag stores a single knot delta, regardless of frame count. */
-final class PenDraft {
+final class PathDraft {
     private final List<Knot> points = new ArrayList<>();
     final List<Knot> knots = Collections.unmodifiableList(points);
     private final Deque<Edit> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();

@@ -2,6 +2,7 @@ package dev.ksu.editor.client;
 
 import dev.ksu.editor.tool.BezierPath;
 import dev.ksu.editor.tool.PenStroke;
+import dev.ksu.editor.tool.PathTool;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.settings.GameSettings;
@@ -11,13 +12,13 @@ import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
 
 /** Captures a knot, tangent or world axis until the edit gesture ends. */
-final class PenInput {
+final class PathInput {
     private enum Part { POINT, IN, OUT }
     private final EditorModel model;
     private final WorldOverlay view;
     private Part part;
     private KeyBinding capture = EditorKeys.APPLY;
-    private PenAxes.Axis axis;
+    private PathAxes.Axis axis;
     private double grabOffset, grid;
 
     private Vec3d base, planeNormal, firstIntersection;
@@ -25,15 +26,15 @@ final class PenInput {
     private double threshold;
     private boolean dragged, closeOnClick;
 
-    PenInput(EditorModel model, WorldOverlay view) { this.model = model; this.view = view; }
+    PathInput(EditorModel model, WorldOverlay view) { this.model = model; this.view = view; }
 
-    PenAxes.Axis activeAxis() { return model.pen.editing() ? axis : null; }
+    PathAxes.Axis activeAxis() { return model.editingPath() ? axis : null; }
 
     boolean held() { return GameSettings.isKeyDown(capture); }
     boolean releasedBy(int code) { return code == capture.getKeyCode(); }
 
     void press(int x, int y, double guiScale, RayTraceResult hit, boolean extend) {
-        PenDraft d = model.pen;
+        PathDraft d = model.draft();
         if (model.pending || d.editing()) return;
         Minecraft mc = Minecraft.getMinecraft();
         Vec3d near = view.unproject(mc.displayWidth / 2, mc.displayHeight / 2, 0);
@@ -42,9 +43,9 @@ final class PenInput {
         planeNormal = far.subtract(near).normalize();
         Target picked = target(x, y, 6 * guiScale);
         if (extend && picked != null) return;
-        capture = extend ? EditorKeys.PEN_EXTEND : EditorKeys.APPLY;
+        capture = extend ? EditorKeys.PATH_EXTEND : EditorKeys.APPLY;
         axis = null;
-        grid = PenStroke.snapStep(model.settings());
+        grid = PathTool.snapStep(model.settings());
         startX = x;
         startY = y;
         threshold = 2.5 * guiScale;
@@ -82,11 +83,11 @@ final class PenInput {
                 pos = new BlockPos(air);
             }
             base = new Vec3d(pos).add(.5, .5, .5);
-            part = Part.OUT;
+            part = model.tool.path.tangents ? Part.OUT : Part.POINT;
         } else {
             base = picked.point;
             part = picked.part;
-            if (part == Part.POINT && GuiScreen.isAltKeyDown()) part = GuiScreen.isShiftKeyDown() ? Part.IN : Part.OUT;
+            if (model.tool.path.tangents && part == Part.POINT && GuiScreen.isAltKeyDown()) part = GuiScreen.isShiftKeyDown() ? Part.IN : Part.OUT;
         }
         firstIntersection = intersect(x, y, base);
         if (firstIntersection == null) return;
@@ -100,7 +101,7 @@ final class PenInput {
     }
 
     private Vec3d onAxis(double offset) {
-        return axis.with(base, PenAxes.snap(axis.component(base) + offset - grabOffset, grid));
+        return axis.with(base, PathAxes.snap(axis.component(base) + offset - grabOffset, grid));
     }
 
     private Vec3d intersect(int x, int y, Vec3d through) {
@@ -114,13 +115,13 @@ final class PenInput {
     }
 
     void drag(int x, int y) {
-        if (!model.pen.editing()) return;
+        if (!model.editingPath()) return;
         if (!dragged && Math.hypot(x - startX, y - startY) < threshold) return;
         if (axis != null) {
             double offset = axisOffset(x, y);
             if (Double.isFinite(offset)) {
                 dragged = true;
-                model.pen.move(onAxis(offset));
+                model.draft().move(onAxis(offset));
             }
             return;
         }
@@ -129,24 +130,24 @@ final class PenInput {
         if (now == null) return;
         dragged = true;
         Vec3d destination = base.add(now.subtract(firstIntersection));
-        if (part == Part.POINT) model.pen.move(PenAxes.snap(destination, grid));
-        else model.pen.handle(part == Part.OUT, destination,
+        if (part == Part.POINT) model.draft().move(PathAxes.snap(destination, grid));
+        else model.draft().handle(part == Part.OUT, destination,
                 PenStroke.LINKED.equals(model.settings().get(PenStroke.PEN_HANDLES)));
     }
 
     void release(int x, int y) {
-        if (!model.pen.editing()) return;
+        if (!model.editingPath()) return;
         drag(x, y);
-        model.pen.finish();
-        if (closeOnClick && !dragged) model.pen.toggleClosed();
+        model.draft().finish();
+        if (closeOnClick && !dragged) model.draft().toggleClosed();
     }
 
     private Target target(int x, int y, double radius) {
-        PenDraft d = model.pen;
+        PathDraft d = model.draft();
         Target best = null;
         for (int i = 0; i < d.knots.size(); i++)
             best = nearest(best, i, Part.POINT, d.knots.get(i).point, x, y, radius);
-        if (d.selected >= 0) {
+        if (model.tool.path.tangents && d.selected >= 0) {
             best = nearest(best, d.selected, Part.IN, BezierPath.handle(d.knots, d.closed, d.selected, false), x, y, radius);
             best = nearest(best, d.selected, Part.OUT, BezierPath.handle(d.knots, d.closed, d.selected, true), x, y, radius);
         }

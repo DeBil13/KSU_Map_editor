@@ -12,7 +12,7 @@ import net.minecraft.util.math.Vec3d;
 import org.lwjgl.opengl.GL11;
 
 /** The rendered segments and pointer targets share one world-space gizmo and camera projection. */
-final class PenAxes {
+final class PathAxes {
     enum Axis {
         X(1, 0, 0, 0xff6464), Y(0, 1, 0, 0x70e588), Z(0, 0, 1, 0x72aaff);
         final Vec3d unit;
@@ -109,10 +109,10 @@ final class PenAxes {
             if (!g.visible) continue;
             int color = g.axis == active ? 0xffea96 : g.axis.color;
             int muted = (color & 0xfefefe) >> 1;
-            PenOverlay.vertex(buf, at(g.axis, -.7 * length), origin, muted);
-            PenOverlay.vertex(buf, center, origin, muted);
-            PenOverlay.vertex(buf, center, origin, color);
-            PenOverlay.vertex(buf, at(g.axis, length), origin, color);
+            PathOverlay.vertex(buf, at(g.axis, -.7 * length), origin, muted);
+            PathOverlay.vertex(buf, center, origin, muted);
+            PathOverlay.vertex(buf, center, origin, color);
+            PathOverlay.vertex(buf, at(g.axis, length), origin, color);
         }
         tess.draw();
         if (grid == 0 || length <= 0) return;
@@ -127,7 +127,7 @@ final class PenAxes {
             long first = (long) Math.ceil((c - .7 * length - .5) / stride);
             long last = (long) Math.floor((c + length - .5) / stride);
             for (long i = first; i <= last; i++)
-                PenOverlay.vertex(buf, g.axis.with(center, .5 + i * stride), origin, g.axis.color);
+                PathOverlay.vertex(buf, g.axis.with(center, .5 + i * stride), origin, g.axis.color);
         }
         tess.draw();
     }

@@ -34,6 +34,10 @@ public final class LineStroke extends PathTool {
         return path;
     }
 
+    @Override public void checkNodeCount(long count, Limits limits) {
+        if (limits.exceeds(Limits.LINE_NODES, count)) throw new Rejected(Problem.LIMIT);
+    }
+
     @Override protected void validatePath(List<Vec3d> path, Limits limits) {
         long maximum = limits.get(Limits.LINE);
         if (maximum == 0) return;

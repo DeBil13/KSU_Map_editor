@@ -4,7 +4,7 @@ import dev.ksu.editor.structure.SchematicIO;
 import dev.ksu.editor.structure.StructureAction;
 import dev.ksu.editor.structure.StructureData;
 import dev.ksu.editor.tool.Box;
-import dev.ksu.editor.tool.PenStroke;
+import dev.ksu.editor.tool.PathTool;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
@@ -51,7 +51,7 @@ final class EditorDialog extends Gui {
             fields[i] = field;
         }
         if (mode == Mode.KNOT) {
-            Vec3d p = model.pen.selectedPoint();
+            Vec3d p = model.draft().selectedPoint();
             fields[0].setText(Double.toString(p.x));
             fields[1].setText(Double.toString(p.y));
             fields[2].setText(Double.toString(p.z));
@@ -101,7 +101,7 @@ final class EditorDialog extends Gui {
             int step = (code == Keyboard.KEY_UP ? 1 : -1) * (GuiScreen.isShiftKeyDown() ? 16 : 1);
             try {
                 if (mode == Mode.KNOT) {
-                    double grid = PenStroke.snapStep(model.settings());
+                    double grid = PathTool.snapStep(model.settings());
                     field.setText(Double.toString(decimal(field) + step * (grid == 0 ? 1 : grid)));
                 } else field.setText(Integer.toString(Math.addExact(Integer.parseInt(field.getText()), step)));
             }
@@ -156,7 +156,7 @@ final class EditorDialog extends Gui {
     private Vec3d knotPosition() {
         double px = decimal(fields[0]), py = decimal(fields[1]), pz = decimal(fields[2]);
         Vec3d point = new Vec3d(px, py, pz);
-        if (!PenStroke.inWorld(point)) throw new NumberFormatException();
+        if (!PathTool.inWorld(point)) throw new NumberFormatException();
         return point;
     }
 
@@ -165,7 +165,7 @@ final class EditorDialog extends Gui {
         try {
             switch (mode) {
                 case BOUNDS: model.bounds(point(0), point(3)); break;
-                case KNOT: model.pen.positionSelected(knotPosition()); break;
+                case KNOT: model.draft().positionSelected(knotPosition()); break;
                 case POSITION: model.placement.origin = point(0); break;
                 case OPEN: model.structure(StructureAction.IMPORT, library.load(fields[0].getText(), blocksOnly)); break;
                 case SAVE: model.note("ksu.files.saved", library.save(fields[0].getText(), export)); break;

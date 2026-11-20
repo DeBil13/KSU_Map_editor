@@ -171,7 +171,8 @@ public final class EditRequest implements IMessage {
         int count = packet.readVarInt();
         if (count == 0) return;
         boolean closed = packet.readBoolean();
-        if (count < (closed ? 3 : 2) || limits.exceeds(Limits.LINE_NODES, count) || count > packet.readableBytes() / 24)
+        LineStroke.INSTANCE.checkNodeCount(count, limits);
+        if (count < (closed ? 3 : 2) || count > packet.readableBytes() / (3 * Double.BYTES))
             throw new IllegalArgumentException("line node count");
         List<Vec3d> path = new ArrayList<>(count);
         for (int i = 0; i < count; i++) path.add(readPoint(packet));

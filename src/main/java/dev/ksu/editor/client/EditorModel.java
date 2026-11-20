@@ -3,6 +3,7 @@ package dev.ksu.editor.client;
 import dev.ksu.editor.network.*;
 import dev.ksu.editor.tool.*;
 import dev.ksu.editor.structure.*;
+import java.util.EnumMap;
 import java.util.Locale;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
@@ -29,9 +30,9 @@ final class EditorModel {
     IBlockState material = Blocks.STONE.getDefaultState();
     Box selection;
     Placement placement;
-    final PenDraft pen = new PenDraft();
-    final PenPreview stroke = new PenPreview();
-    private boolean penSubmitted;
+    private final EnumMap<Tool, PathDraft> drafts = new EnumMap<>(Tool.class);
+    final PathPreview stroke = new PathPreview();
+    private PathDraft submittedDraft;
     boolean hasClipboard;
     BlockPos anchor;
     int undo, redo;
@@ -44,14 +45,15 @@ final class EditorModel {
         dimension = opened.dimension;
         limits = opened.limits;
         preferences = new EditorPreferences(limits);
+        for (Tool t : Tool.values()) if (t.path != null) drafts.put(t, new PathDraft());
         if (!preferences.recent().isEmpty()) material = preferences.recent().get(0);
         accept(opened);
     }
 
     void accept(EditorReply reply) {
         if (submittedMaterial != null && reply.result == EditorReply.Result.CHANGED) preferences.remember(submittedMaterial);
-        if (penSubmitted && reply.result == EditorReply.Result.CHANGED) pen.clear();
-        penSubmitted = false;
+        if (submittedDraft != null && reply.result == EditorReply.Result.CHANGED) submittedDraft.clear();
+        submittedDraft = null;
         submittedMaterial = null;
         pending = false;
         selection = reply.selection;
@@ -72,12 +74,14 @@ final class EditorModel {
     ToolSettings settings() { return preferences.settings(tool); }
 
     <T> void setParameter(ToolParameter<T> parameter, T value) {
-        if (settings().set(parameter, value) && parameter == ADJACENT) anchor = null;
+        if (!settings().set(parameter, value)) return;
+        if (parameter == ADJACENT || parameter == LineStroke.MODE) anchor = null;
+        if (parameter == LineStroke.MODE) cancelPathDrag();
     }
 
     void choose(Tool next) {
         if (placement != null || pending) return;
-        pen.cancelDrag();
+        cancelPathDrag();
         tool = next;
         cancelGesture();
         noticeUntil = 0;
@@ -134,7 +138,7 @@ final class EditorModel {
 
     BlockPos target(RayTraceResult hit) {
         if (hit == null) return null;
-        return (tool == Tool.LINE || tool == Tool.PEN) && settings().get(ADJACENT) && pick == Pick.NONE
+        return (tool.path != null) && settings().get(ADJACENT) && pick == Pick.NONE
                 ? hit.getBlockPos().offset(hit.sideHit) : hit.getBlockPos();
     }
 
@@ -147,7 +151,7 @@ final class EditorModel {
             return false;
         }
         if (pick != Pick.NONE) { sample(pick, hit); return false; }
-        if (tool == Tool.PEN) return false; // PenInput owns pointer capture and the editable draft.
+        if (pathActive()) return false; // PathInput owns pointer capture and the editable draft.
         ToolParameter<?> missing = settings().missing();
         if (missing != null) {
             if (missing == HEIGHT) sample(Pick.HEIGHT, hit);
@@ -172,33 +176,37 @@ final class EditorModel {
         return tool.brush;
     }
 
-    boolean penActive() { return tool == Tool.PEN && placement == null; }
+    boolean pathActive() { return placement == null && tool.path != null && tool.path.editsNodes(settings()); }
+    PathDraft draft() { return drafts.get(tool); }
+    boolean editingPath() { return draft() != null && draft().editing(); }
+    void cancelPathDrag() { if (editingPath()) draft().cancelDrag(); }
 
-    boolean localHistory() { return penActive() && pen.hasHistory(); }
+    boolean localHistory() { return pathActive() && draft().hasHistory(); }
 
-    int historySize(boolean forward) { return localHistory() ? pen.historySize(forward) : forward ? redo : undo; }
+    int historySize(boolean forward) { return localHistory() ? draft().historySize(forward) : forward ? redo : undo; }
 
     boolean escape() {
-        if (penActive() && pen.hasHistory() && pick == Pick.NONE) {
+        if (pathActive() && draft().hasHistory() && pick == Pick.NONE) {
             if (!pending) {
-                if (pen.editing()) pen.cancelDrag();
-                else pen.clear();
+                if (draft().editing()) cancelPathDrag();
+                else draft().clear();
             }
             return true;
         }
         return cancelGesture();
     }
 
-    void applyPen() {
-        if (!penActive() || pending) return;
-        pen.finish();
-        if (pen.knots.size() < 2) { note("ksu.pen.need"); return; }
-        stroke.update(pen, settings(), selection);
+    void applyPath() {
+        if (!pathActive() || pending) return;
+        draft().finish();
+        if (draft().knots.size() < 2) { note("ksu.pen.need"); return; }
+        stroke.update(draft(), settings(), selection);
         if (stroke.error != null) { note(stroke.errorKey()); return; }
         EditRequest r = new EditRequest(EditRequest.Action.APPLY, token);
         r.settings = settings().snapshot();
         try {
-            r.setPenGeometry(stroke.line, stroke.centers, limits);
+            if (tool == Tool.LINE) r.setLineGeometry(stroke.line, draft().closed);
+            else r.setPenGeometry(stroke.line, stroke.centers, limits);
         } catch (PenStroke.Rejected rejected) {
             stroke.error = rejected.reason;
             note(stroke.errorKey());
@@ -208,14 +216,14 @@ final class EditorModel {
         r.mask = mask;
         r.maskBlock = Block.getIdFromBlock(maskBlock);
         submittedMaterial = material;
-        penSubmitted = true;
+        submittedDraft = draft();
         submit(r);
     }
 
     void action(EditRequest.Action action) {
         if (pending || placement != null) return;
         if (localHistory() && (action == EditRequest.Action.UNDO || action == EditRequest.Action.REDO)) {
-            pen.history(action == EditRequest.Action.REDO);
+            draft().history(action == EditRequest.Action.REDO);
             noticeUntil = 0;
             return;
         }
@@ -235,7 +243,7 @@ final class EditorModel {
             r.a = placement.origin;
             r.orientation = placement.orientation;
         } else {
-            pen.cancelDrag();
+            cancelPathDrag();
             cancelGesture();
         }
         submit(r);
@@ -276,11 +284,11 @@ final class EditorModel {
         if (Minecraft.getSystemTime() < noticeUntil) return notice;
         if (placement != null) return I18n.format(placement.canMove() ? "ksu.preview.place" : "ksu.preview.delete",
                 EditorKeys.CONFIRM.getDisplayName());
-        if (penActive()) {
-            stroke.update(pen, settings(), selection);
+        if (pathActive()) {
+            stroke.update(draft(), settings(), selection);
             if (stroke.error != null) return I18n.format(stroke.errorKey());
             if (stroke.simplified) return I18n.format("ksu.pen.simplified", EditorKeys.CONFIRM.getDisplayName());
-            return I18n.format(pen.knots.isEmpty() ? "ksu.pen.start" : "ksu.pen.hint",
+            return I18n.format(draft().knots.isEmpty() ? "ksu.pen.start" : tool.path.tangents ? "ksu.pen.hint" : "ksu.line.hint",
                     EditorKeys.APPLY.getDisplayName(), EditorKeys.CONFIRM.getDisplayName());
         }
         ToolParameter<?> missing = settings().missing();

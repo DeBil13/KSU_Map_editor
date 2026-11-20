@@ -6,16 +6,16 @@ import net.minecraft.util.math.Vec3d;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
-public class PenDraftTest {
+public class PathDraftTest {
     private static final Vec3d A = new Vec3d(1, 64, 1), B = new Vec3d(8, 64, 2), C = new Vec3d(12, 69, 8);
 
-    private void add(PenDraft draft, Vec3d p) {
+    private void add(PathDraft draft, Vec3d p) {
         draft.beginNew(p);
         draft.finish();
     }
 
     @Test public void dragIsOneUndoStepAndReopeningRestoresItsOriginalSeam() {
-        PenDraft d = new PenDraft();
+        PathDraft d = new PathDraft();
         add(d, A);
         add(d, B);
         add(d, C);
@@ -43,7 +43,7 @@ public class PenDraftTest {
     }
 
     @Test public void linkedAndIndependentHandlesAndAutomaticResetAreUndoable() {
-        PenDraft d = new PenDraft();
+        PathDraft d = new PathDraft();
         add(d, A);
         add(d, B);
         add(d, C);
@@ -67,7 +67,7 @@ public class PenDraftTest {
     }
 
     @Test public void exactPositionPreservesHandleOffsetsAndUsesOneUndoStep() {
-        PenDraft draft = new PenDraft();
+        PathDraft draft = new PathDraft();
         add(draft, A);
         draft.beginExisting(0);
         draft.handle(true, A.add(1, 0, 0), true);
@@ -87,25 +87,25 @@ public class PenDraftTest {
 
     @Test public void axisDragsIgnoreTheOtherTwoCoordinatesAndSnapAcrossZero() {
         Vec3d knot = new Vec3d(-3.125, 64.625, -8.75);
-        for (PenAxes.Axis a : PenAxes.Axis.values()) {
-            Vec3d aligned = a.with(knot, PenAxes.snap(-1.09, .25));
-            Vec3d towards = a == PenAxes.Axis.X ? new Vec3d(0, 0, 4) : new Vec3d(4, 0, 0);
+        for (PathAxes.Axis a : PathAxes.Axis.values()) {
+            Vec3d aligned = a.with(knot, PathAxes.snap(-1.09, .25));
+            Vec3d towards = a == PathAxes.Axis.X ? new Vec3d(0, 0, 4) : new Vec3d(4, 0, 0);
             Vec3d near = aligned.add(towards);
             assertEquals(a.component(aligned) - a.component(knot), a.offset(knot, near, aligned), 1e-9);
             assertEquals(-1.0, a.component(aligned), 0);
-            for (PenAxes.Axis other : PenAxes.Axis.values())
+            for (PathAxes.Axis other : PathAxes.Axis.values())
                 if (other != a) assertEquals(other.component(knot), other.component(aligned), 0);
             assertTrue(Double.isNaN(a.offset(knot, near, near.add(a.unit))));
             assertTrue(Double.isNaN(a.offset(knot, near, near.add(towards))));
         }
-        assertEquals(-.5, PenAxes.snap(-.01, 1), 0);
-        assertEquals(.5, PenAxes.snap(0, 1), 0);
-        assertEquals(-2.5, PenAxes.snap(-2.3, .5), 0);
-        assertEquals(knot, PenAxes.snap(knot, 0));
+        assertEquals(-.5, PathAxes.snap(-.01, 1), 0);
+        assertEquals(.5, PathAxes.snap(0, 1), 0);
+        assertEquals(-2.5, PathAxes.snap(-2.3, .5), 0);
+        assertEquals(knot, PathAxes.snap(knot, 0));
     }
 
     @Test public void cancellingOrClickingAnExistingPointDoesNotRecordAnEdit() {
-        PenDraft d = new PenDraft();
+        PathDraft d = new PathDraft();
         add(d, A);
         d.beginNew(B);
         d.handle(true, C, true);

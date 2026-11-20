@@ -9,6 +9,7 @@ import net.minecraft.client.renderer.*;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 import org.lwjgl.opengl.GL11;
 
 /** Batch exposed voxel faces once per orientation. Moving the anchor only changes the model matrix. */
@@ -19,13 +20,13 @@ final class StructureGhost {
 
     void clear() { cached = null; mesh = null; }
 
-    void draw(Placement placement) {
+    void draw(Placement placement, Vec3d camera) {
         StructureData data = placement.shape;
         boolean deletion = placement.kind == StructureAction.DELETE;
         Tessellator tess = Tessellator.getInstance();
         BufferBuilder buf = tess.getBuffer();
         GlStateManager.pushMatrix();
-        GlStateManager.translate(placement.origin.getX(), placement.origin.getY(), placement.origin.getZ());
+        GlStateManager.translate(placement.origin.getX() - camera.x, placement.origin.getY() - camera.y, placement.origin.getZ() - camera.z);
         GlStateManager.enablePolygonOffset();
         GlStateManager.doPolygonOffset(-1, -2);
         buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);

@@ -8,6 +8,7 @@ import io.netty.buffer.Unpooled;
 import java.util.*;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
+import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -42,6 +43,56 @@ public class LineStrokeTest {
                 () -> line.sample(line.vertices(knots, true), max, null)).reason);
         Limits penOnly = new Limits(Collections.singletonMap(Limits.CENTERS, 1L));
         assertEquals(8, line.sample(line.vertices(knots, false), penOnly, null).size());
+    }
+
+    @Test public void fragmentedLineUsesTheLineNodeBudgetIndependentlyOfPenAndSelection() {
+        List<Vec3d> vertices = new ArrayList<>();
+        for (int i = 0; i < 1100; i++) vertices.add(a.add(i * .25, 0, 0));
+        EditRequest r = new EditRequest(EditRequest.Action.APPLY, 11);
+        r.settings = new ToolSettings(Tool.LINE);
+        r.setLineGeometry(vertices, false);
+        Map<String, Long> config = new HashMap<>();
+        config.put(Limits.CENTERS, 1L);
+        config.put(Limits.VOLUME, 1L);
+        config.put(Limits.LINE_NODES, (long) vertices.size());
+        Limits limits = new Limits(config);
+        List<IMessage> frames = new ArrayList<>();
+        EditTransfer.send(r, r.session, r.transferKind(), frames::add);
+        assertTrue(frames.size() > 1);
+        EditTransfer.Inbox inbox = new EditTransfer.Inbox();
+        for (int i = 0; i < frames.size(); i++) {
+            EditTransfer frame = (EditTransfer) frames.get(i);
+            ByteBuf full = inbox.append(frame, limits);
+            if (i < frames.size() - 1) { assertNull(full); continue; }
+            try {
+                EditRequest decoded = new EditRequest();
+                decoded.read(full, limits);
+                assertEquals(EditTransfer.Kind.LINE, decoded.transferKind());
+                assertEquals(vertices, decoded.linePath);
+                assertFalse(full.isReadable());
+            } finally { full.release(); }
+        }
+        Limits small = new Limits(Collections.singletonMap(Limits.LINE_NODES, 2L));
+        assertThrows(IllegalArgumentException.class, () -> inbox.append((EditTransfer) frames.get(0), small));
+    }
+
+    @Test public void unrecoverableCoordinatesAndMismatchedOriginsRejectTheRequest() {
+        EditRequest request = new EditRequest(EditRequest.Action.APPLY, 19);
+        request.settings = new ToolSettings(Tool.LINE);
+        request.setLineGeometry(Arrays.asList(a, new Vec3d(0, Double.NaN, 0)), false);
+        ByteBuf wire = Unpooled.buffer();
+        try {
+            request.toBytes(wire);
+            EditRequest decoded = new EditRequest();
+            decoded.read(wire, Limits.UNLIMITED);
+            assertNull(decoded.settings);
+            wire.clear();
+            request.setLineGeometry(Arrays.asList(a, b), false);
+            request.a = request.a.east();
+            request.toBytes(wire);
+            decoded.read(wire, Limits.UNLIMITED);
+            assertNull(decoded.settings);
+        } finally { wire.release(); }
     }
 
     @Test public void wirePreservesFractionalKnotsAndCountsTheClosingKnotOnce() {

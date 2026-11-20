@@ -1,5 +1,6 @@
 package dev.ksu.editor.tool;
 
+import dev.ksu.editor.tool.BezierPath.Knot;
 import dev.ksu.editor.tool.ToolParameter.Choice;
 import dev.ksu.editor.tool.ToolParameter.IntRange;
 import java.util.BitSet;
@@ -7,7 +8,6 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import dev.ksu.editor.tool.BezierPath.Knot;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -31,6 +31,7 @@ public abstract class PathTool {
 
     public abstract List<Vec3d> vertices(List<Knot> knots, boolean closed);
     public boolean editsNodes(ToolSettings settings) { return true; }
+    public void checkNodeCount(long count, Limits limits) {}
     protected long centerLimit(Limits limits) { return 0; }
     protected void validatePath(List<Vec3d> path, Limits limits) {}
 
@@ -51,7 +52,7 @@ public abstract class PathTool {
 
     public static final class Rejected extends IllegalArgumentException {
         public final Problem reason;
-        Rejected(Problem reason) { super(reason.name()); this.reason = reason; }
+        public Rejected(Problem reason) { super(reason.name()); this.reason = reason; }
     }
 
     public static boolean inWorld(Vec3d p) {
@@ -89,10 +90,11 @@ public abstract class PathTool {
 
     final void visitLayers(Collection<BlockPos> centers, int width, int height, int depth, Box clip, Tool owner, Limits limits,
                                    Consumer<BlockPos> visit) {
+        long maximumCenters = centerLimit(limits);
         if (!this.width.accepts(width) || width > limits.maximum(owner, this.width)
                 || height > limits.maximum(owner, this.height) || !this.height.accepts(height)
                 || depth > limits.maximum(owner, this.depth) || !this.depth.accepts(depth)
-                || (centerLimit(limits) > 0 && centers.size() > centerLimit(limits))) throw new Rejected(Problem.LIMIT);
+                || (maximumCenters > 0 && centers.size() > maximumCenters)) throw new Rejected(Problem.LIMIT);
         if (height == 0 && depth == 0) throw new Rejected(Problem.EMPTY);
         int low = -(width - 1) / 2, high = width / 2;
         long count = 0;

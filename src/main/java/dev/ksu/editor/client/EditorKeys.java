@@ -30,9 +30,9 @@ final class EditorKeys {
     static final KeyBinding CUT = register("cut", IN_EDITOR, KeyModifier.CONTROL, Keyboard.KEY_X);
     static final KeyBinding PASTE = register("paste", IN_EDITOR, KeyModifier.CONTROL, Keyboard.KEY_V);
     static final KeyBinding DELETE = bind("delete", Keyboard.KEY_DELETE);
-    static final KeyBinding PEN_CLOSE = bind("pen.close", Keyboard.KEY_O);
-    static final KeyBinding PEN_EXTEND = register("pen.extend", IN_EDITOR, KeyModifier.SHIFT, -100);
-    static final KeyBinding PEN_POSITION = bind("pen.position", Keyboard.KEY_N);
+    static final KeyBinding PATH_CLOSE = bind("pen.close", Keyboard.KEY_O);
+    static final KeyBinding PATH_EXTEND = register("pen.extend", IN_EDITOR, KeyModifier.SHIFT, -100);
+    static final KeyBinding PATH_POSITION = bind("pen.position", Keyboard.KEY_N);
     static final KeyBinding PEN_AUTO = bind("pen.auto", Keyboard.KEY_R);
     static final KeyBinding CONFIRM = bind("confirm", Keyboard.KEY_RETURN);
     static final KeyBinding UNDO = register("undo", IN_EDITOR, KeyModifier.CONTROL, Keyboard.KEY_Z);

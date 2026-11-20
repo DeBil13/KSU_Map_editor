@@ -56,7 +56,7 @@ final class EditOperations {
             if (r.settings.tool == Tool.LINE) {
                 int nodes = r.linePath.size() - (r.lineClosed ? 1 : 0);
                 if (nodes < (r.lineClosed ? 3 : 2)) throw new EditFailure(Result.INVALID);
-                if (limits.exceeds(Limits.LINE_NODES, nodes)) throw new EditFailure(Result.LIMIT);
+                LineStroke.INSTANCE.checkNodeCount(nodes, limits);
                 centers = r.settings.tool.path.sample(r.linePath, limits, (p, count) -> ChangeSet.checkLocation(player, p));
             } else if (r.penPath.isEmpty()) {
                 if (centers.isEmpty() || limits.exceeds(Limits.CENTERS, centers.size())) throw new EditFailure(Result.INVALID);
