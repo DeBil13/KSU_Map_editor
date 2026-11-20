@@ -24,6 +24,18 @@ import static org.junit.Assert.*;
 public class StructureTest {
     @BeforeClass public static void bootstrap() { Bootstrap.register(); }
 
+    @Test public void shapedExportDistinguishesSkippedCornersFromSelectedAir() throws Exception {
+        BitSet skipped = new BitSet();
+        skipped.set(0);
+        StructureData source = new StructureData(2, 1, 2, new char[]{0, 0, 16, 16}, skipped);
+        ByteArrayOutputStream file = new ByteArrayOutputStream();
+        SchematicIO.write(source, file);
+        StructureData loaded = SchematicIO.read(new ByteArrayInputStream(file.toByteArray()));
+        assertTrue(source.sameBlocks(loaded));
+        assertFalse(loaded.skipped(1));
+        assertEquals(1, loaded.transformed(Orientation.IDENTITY.rotate(0, 1)).skippedCount());
+    }
+
     @Test public void allSignedAxisTransformsAreBijectionsOfAnAsymmetricBox() {
         ArrayDeque<Orientation> queue = new ArrayDeque<>();
         Set<Integer> seen = new HashSet<>();

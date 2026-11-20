@@ -29,6 +29,8 @@ public final class Orientation {
     private static boolean axis(int value) { return value >= -3 && value <= 3 && value != 0; }
     public boolean isIdentity() { return x == 1 && y == 2 && z == 3; }
 
+    public int mappedAxis(int axis) { return Math.abs(map(axis + 1)) - 1; }
+
     private int map(int signedAxis) {
         int a = Math.abs(signedAxis);
         return Integer.signum(signedAxis) * (a == 1 ? x : a == 2 ? y : z);

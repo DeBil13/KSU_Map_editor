@@ -63,7 +63,11 @@ public final class SchematicIO {
                 ResourceLocation key = new ResourceLocation(name);
                 remap[original] = Block.REGISTRY.containsKey(key) ? Block.getIdFromBlock(Block.REGISTRY.getObject(key)) : -2;
             }
-            BitSet skipped = new BitSet();
+            if (tag.hasKey("KSUSkipped") && !tag.hasKey("KSUSkipped", 7)) throw new Problem("format");
+            byte[] skipMask = tag.getByteArray("KSUSkipped");
+            if (skipMask.length > (n + 7L) / 8) throw new Problem("format");
+            BitSet skipped = BitSet.valueOf(skipMask);
+            if (skipped.length() > n) throw new Problem("format");
             NBTTagList tiles = tag.getTagList("TileEntities", 10);
             for (int i = 0; i < tiles.tagCount(); i++) {
                 NBTTagCompound tile = tiles.getCompoundTagAt(i);
@@ -100,7 +104,7 @@ public final class SchematicIO {
 
     public static void write(StructureData blocks, OutputStream file) throws IOException {
         if (blocks.width > Short.MAX_VALUE || blocks.length > Short.MAX_VALUE) throw new Problem("format");
-        if (blocks.skippedCount() != 0) throw new Problem("entities");
+        BitSet skipped = new BitSet();
         NBTTagCompound tag = new NBTTagCompound(), mapping = new NBTTagCompound();
         tag.setShort("Width", (short) blocks.width);
         tag.setShort("Height", (short) blocks.height);
@@ -109,6 +113,7 @@ public final class SchematicIO {
         byte[] ids = new byte[blocks.size()], data = new byte[ids.length], add = new byte[(int) ((ids.length + 1L) / 2)];
         boolean highIds = false;
         for (int i = 0; i < ids.length; i++) {
+            if (blocks.skipped(i)) { skipped.set(i); continue; }
             char code = blocks.code(i);
             int id = code >>> 4;
             ids[i] = (byte) id;
@@ -120,6 +125,7 @@ public final class SchematicIO {
             Block block = StructureData.decode(code).getBlock();
             mapping.setShort(Block.REGISTRY.getNameForObject(block).toString(), (short) id);
         }
+        if (!skipped.isEmpty()) tag.setByteArray("KSUSkipped", skipped.toByteArray());
         tag.setTag("SchematicaMapping", mapping);
         tag.setByteArray("Blocks", ids);
         tag.setByteArray("Data", data);

@@ -1,5 +1,6 @@
 package dev.ksu.editor.server;
 
+import dev.ksu.editor.tool.shape.BrushShape;
 import dev.ksu.editor.network.*;
 import io.netty.buffer.ByteBuf;
 import dev.ksu.editor.network.EditorReply.Result;
@@ -115,7 +116,7 @@ public final class EditorService {
             Tool tool = r.settings.tool;
             if (tool.twoPoints) ChangeSet.checkLocation(player, r.b);
             if (tool == Tool.SELECT) {
-                Box selection = new Box(r.a, r.b);
+                Box selection = BrushShape.of(r.settings).selection(r.a, r.b);
                 if (selection.exceedsVolume(ServerRules.current().get(Limits.VOLUME))) throw new EditFailure(Result.LIMIT);
                 s.selection = selection;
                 send(player, s, Result.SELECTED, s.id, 0);
@@ -136,6 +137,7 @@ public final class EditorService {
         switch (r.operation) {
             case COPY:
                 structures.clipboard = StructureSession.capture(player, s.selection);
+                structures.clipboardRegion = s.selection;
                 send(player, s, Result.COPIED, s.id, structures.clipboard.size());
                 return;
             case EXPORT:
@@ -149,8 +151,11 @@ public final class EditorService {
                 catch (IllegalArgumentException unsupported) { throw new EditFailure(Result.ORIENTATION); }
                 ChangeSet changes = draft.plan(player, r.a, oriented);
                 if (changes.size() > 0) s.apply(player, changes);
-                if (draft.kind == StructureAction.CUT || draft.kind == StructureAction.IMPORT) structures.clipboard = draft.original;
-                s.selection = draft.kind == StructureAction.DELETE ? null : oriented.bounds(r.a);
+                if (draft.kind == StructureAction.CUT || draft.kind == StructureAction.IMPORT) {
+                    structures.clipboard = draft.original;
+                    structures.clipboardRegion = draft.region;
+                }
+                s.selection = draft.kind == StructureAction.DELETE ? null : draft.bounds(oriented, r.a, r.orientation);
                 structures.draft = null;
                 send(player, s, changes.size() == 0 ? Result.NO_CHANGE : Result.CHANGED, s.id, changes.size());
                 return;

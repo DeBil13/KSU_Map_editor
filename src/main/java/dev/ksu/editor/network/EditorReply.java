@@ -1,5 +1,6 @@
 package dev.ksu.editor.network;
 
+import dev.ksu.editor.tool.shape.BrushShape;
 import dev.ksu.editor.tool.Box;
 import dev.ksu.editor.tool.Limits;
 import dev.ksu.editor.structure.*;
@@ -43,7 +44,8 @@ public final class EditorReply implements IMessage {
             data.write(buf);
         } else if (result == Result.EXPORT_READY) data.write(buf);
         if (result == Result.OPENED) limits.write(buf);
-        if (selection != null) buf.writeLong(selection.min.toLong()).writeLong(selection.max.toLong());
+        if (selection != null) buf.writeLong(selection.min.toLong()).writeLong(selection.max.toLong())
+                .writeByte(selection.volume.shape.ordinal()).writeByte(selection.volume.axis);
     }
 
     @Override public void fromBytes(ByteBuf buf) { read(buf, Limits.UNLIMITED); }
@@ -64,6 +66,7 @@ public final class EditorReply implements IMessage {
             data = StructureData.read(buf, policy);
         } else if (result == Result.EXPORT_READY) data = StructureData.read(buf, policy);
         if (result == Result.OPENED) limits = Limits.read(buf);
-        if (hasSelection) selection = new Box(BlockPos.fromLong(buf.readLong()), BlockPos.fromLong(buf.readLong()));
+        if (hasSelection) selection = new Box(BlockPos.fromLong(buf.readLong()), BlockPos.fromLong(buf.readLong()),
+                BrushShape.values()[buf.readUnsignedByte()], buf.readUnsignedByte());
     }
 }

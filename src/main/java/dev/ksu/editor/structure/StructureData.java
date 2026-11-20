@@ -21,7 +21,7 @@ public final class StructureData {
         this(width, height, length, blocks, new BitSet());
     }
 
-    StructureData(int width, int height, int length, char[] blocks, BitSet skipped) {
+    public StructureData(int width, int height, int length, char[] blocks, BitSet skipped) {
         if (volume(width, height, length) != blocks.length || skipped.length() > blocks.length)
             throw new IllegalArgumentException("volume");
         this.width = width;

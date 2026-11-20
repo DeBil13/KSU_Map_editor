@@ -1,5 +1,6 @@
 package dev.ksu.editor.server;
 
+import java.util.BitSet;
 import dev.ksu.editor.network.EditorReply.Result;
 import dev.ksu.editor.structure.*;
 import dev.ksu.editor.tool.Box;
@@ -15,6 +16,7 @@ import net.minecraft.world.WorldServer;
 /** Clipboard and uncommitted preview belong to one authorized server session. */
 final class StructureSession {
     StructureData clipboard;
+    Box clipboardRegion;
     Draft draft;
     private int sequence;
 
@@ -27,19 +29,24 @@ final class StructureSession {
         int volume;
         try { volume = StructureData.volume(w, h, l); }
         catch (IllegalArgumentException e) { throw new EditFailure(Result.LIMIT); }
+        BitSet skipped = new BitSet();
         char[] blocks = new char[volume];
         WorldServer world = player.getServerWorld();
-        int i = 0;
         for (int y = 0; y < h; y++) for (int z = 0; z < l; z++) for (int x = 0; x < w; x++) {
             BlockPos pos = box.min.add(x, y, z);
+            int i = (y * l + z) * w + x;
+            if (!box.contains(pos)) {
+                skipped.set(i);
+                continue;
+            }
             ChangeSet.checkLocation(player, pos);
             IBlockState state = world.getBlockState(pos);
             if (state.getBlock().hasTileEntity(state) || world.getTileEntity(pos) != null)
                 throw new EditFailure(Result.BLOCK_DATA);
-            try { blocks[i++] = StructureData.encode(state); }
+            try { blocks[i] = StructureData.encode(state); }
             catch (IllegalArgumentException unsupported) { throw new EditFailure(Result.BLOCK_DATA); }
         }
-        return new StructureData(w, h, l, blocks);
+        return new StructureData(w, h, l, blocks, skipped);
     }
 
     void prepare(EntityPlayerMP player, Box selection, StructureAction kind, StructureData imported) {
@@ -59,7 +66,8 @@ final class StructureSession {
             }
             data = imported;
         } else throw new EditFailure(Result.INVALID);
-        draft = new Draft(++sequence, kind, kind.usesSource() ? selection : null, data);
+        draft = new Draft(++sequence, kind, kind.usesSource() ? selection : null, data,
+                kind == StructureAction.PASTE ? clipboardRegion : kind.usesSource() ? selection : null);
     }
 
     Draft require(int id) {
@@ -72,9 +80,17 @@ final class StructureSession {
         final StructureAction kind;
         final Box source;
         final StructureData original;
+        final Box region;
 
-        Draft(int id, StructureAction kind, Box source, StructureData original) {
+        Draft(int id, StructureAction kind, Box source, StructureData original, Box region) {
+            this.region = region;
             this.id = id; this.kind = kind; this.source = source; this.original = original;
+        }
+
+        Box bounds(StructureData data, BlockPos pos, Orientation orientation) {
+            Box bounds = data.bounds(pos);
+            return region == null ? bounds : new Box(bounds.min, bounds.max, region.volume.shape,
+                    orientation.mappedAxis(region.volume.axis));
         }
 
         ChangeSet plan(EntityPlayerMP player, BlockPos anchor, StructureData oriented) {
@@ -82,13 +98,13 @@ final class StructureSession {
             if (source != null) {
                 if (!original.sameBlocks(capture(player, source))) throw new EditFailure(Result.CONFLICT);
                 for (int i = 0; i < original.size(); i++)
-                    desired.put(source.min.add(original.offset(i)), Blocks.AIR.getDefaultState());
+                    if (!original.skipped(i)) desired.put(source.min.add(original.offset(i)), Blocks.AIR.getDefaultState());
             }
             if (kind != StructureAction.DELETE) {
                 for (int i = 0; i < oriented.size(); i++) {
                     BlockPos dest = anchor.add(oriented.offset(i));
-                    ChangeSet.checkLocation(player, dest);
                     if (oriented.skipped(i)) continue;
+                    ChangeSet.checkLocation(player, dest);
                     IBlockState state = StructureData.decode(oriented.code(i));
                     if (state.getBlock().hasTileEntity(state) || state.getBlockHardness(player.world, dest) < 0)
                         throw new EditFailure(Result.PROTECTED);
