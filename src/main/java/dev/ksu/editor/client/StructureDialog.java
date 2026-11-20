@@ -39,7 +39,7 @@ final class StructureDialog extends Gui {
         this.model = model;
         this.export = export;
         this.close = close;
-        library = new SchematicLibrary(mc.gameDir.toPath());
+        library = new SchematicLibrary(mc.gameDir.toPath(), model.limits);
         fields = new GuiTextField[mode == Mode.BOUNDS ? 6 : mode == Mode.POSITION ? 3 : 1];
         for (int i = 0; i < fields.length; i++) {
             GuiTextField field = new GuiTextField(i, font, 0, 0, coordinates() ? 55 : WIDTH - 16, 13);

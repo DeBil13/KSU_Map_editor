@@ -13,11 +13,12 @@ final class EditorCamera {
     final EntityOtherPlayerMP eye;
     private final Minecraft mc;
     private final Entity previous;
-    private final int perspective, reach;
+    private final int perspective;
+    private final long reach;
     private int cursorX, cursorY;
     boolean looking;
 
-    EditorCamera(Minecraft mc, int reach) {
+    EditorCamera(Minecraft mc, long reach) {
         this.reach = reach;
         this.mc = mc;
         previous = mc.getRenderViewEntity();

@@ -2,6 +2,7 @@ package dev.ksu.editor.client;
 
 import dev.ksu.editor.network.*;
 import dev.ksu.editor.tool.Tool;
+import dev.ksu.editor.tool.Limits;
 import dev.ksu.editor.tool.ToolParameter;
 import dev.ksu.editor.tool.ToolSettings;
 import dev.ksu.editor.structure.*;
@@ -24,9 +25,10 @@ final class EditorScreen extends GuiScreen {
     }
     private static final int BUTTON = 15;
     final EditorModel model;
+    final EditTransfer.Inbox downloads = new EditTransfer.Inbox();
     final EditorDesk desk;
     final PenInput penInput;
-    final WorldOverlay worldOverlay = new WorldOverlay();
+    final WorldOverlay worldOverlay;
     final INetHandler connection;
     EditorCamera camera;
     private BlockInventory inventory;
@@ -37,19 +39,20 @@ final class EditorScreen extends GuiScreen {
     private BlockPos lastEye;
     private int lastViewDistance;
     private boolean painting, previousRepeat;
-    private int ticks, nextDab;
+    private long ticks, nextDab;
     private long tipSince;
     private String lastTip = "";
 
     EditorScreen(EditorReply opened) {
         connection = Minecraft.getMinecraft().getConnection();
         model = new EditorModel(opened);
+        worldOverlay = new WorldOverlay(model.limits);
         penInput = new PenInput(model, worldOverlay);
         desk = new EditorDesk(model, worldOverlay, this::openInventory, this::openNumber, mode -> openDialog(mode, null));
     }
 
     @Override public void initGui() {
-        if (camera == null) camera = new EditorCamera(mc, model.reach);
+        if (camera == null) camera = new EditorCamera(mc, model.limits.get(Limits.REACH));
         desk.refresh(width, height);
         if (inventory != null) inventory.layout(width, height);
         if (numberField != null) positionNumberField();
@@ -97,6 +100,7 @@ final class EditorScreen extends GuiScreen {
         numberField.setValidator(text -> text.matches(pattern));
         Integer value = numberOwner.get(parameter);
         if (value == null) value = parameter.suggested(camera.eye.getPosition());
+        if (value != null) value = Math.min(value, numberOwner.maximum(parameter));
         numberField.setText(value == null ? "" : value.toString());
         numberField.setSelectionPos(0);
         numberField.setFocused(true);
@@ -112,7 +116,7 @@ final class EditorScreen extends GuiScreen {
 
     private boolean validNumber() {
         String text = numberField.getText();
-        try { return numberParameter.accepts(text.isEmpty() ? null : Integer.valueOf(text)); }
+        try { return numberOwner.accepts(numberParameter, text.isEmpty() ? null : Integer.valueOf(text)); }
         catch (NumberFormatException invalid) { return false; }
     }
 
@@ -191,9 +195,14 @@ final class EditorScreen extends GuiScreen {
         if (!Display.isActive() || !EditorKeys.held(EditorKeys.APPLY)) painting = false;
         if (painting && ticks >= nextDab && !model.pending && worldOverlay.hover != null) {
             model.click(worldOverlay.hover);
-            nextDab = ticks + 4;
+            scheduleNextDab();
         }
         desk.refresh(width, height);
+    }
+
+    private void scheduleNextDab() {
+        long delay = Math.max(1, model.limits.get(Limits.COOLDOWN));
+        nextDab = ticks + Math.min(delay, Long.MAX_VALUE - ticks);
     }
 
     void reply(EditorReply reply) {
@@ -222,7 +231,9 @@ final class EditorScreen extends GuiScreen {
         if (numberField != null) {
             int cx = width / 2, cy = height / 2;
             drawRect(cx - 78, cy - 25, cx + 78, cy + 26, EditorArt.PANEL);
-            String title = EditorDesk.tr(numberParameter.key()) + " (" + numberParameter.min + "–" + numberParameter.max + ")";
+            int maximum = numberOwner.maximum(numberParameter);
+            String range = maximum == Integer.MAX_VALUE ? "≥ " + numberParameter.min : numberParameter.min + "–" + maximum;
+            String title = EditorDesk.tr(numberParameter.key()) + " (" + range + ")";
             drawCenteredString(fontRenderer, title, cx, cy - 19, EditorArt.TEXT);
             numberField.setTextColor(validNumber() ? 0xffffff : 0xff8888);
             numberField.drawTextBox();
@@ -398,7 +409,7 @@ final class EditorScreen extends GuiScreen {
                 return;
             }
             painting = model.click(hit);
-            nextDab = ticks + 4;
+            scheduleNextDab();
         } else if (model.placement != null) return;
         else if (EditorKeys.MATERIAL.isActiveAndMatches(code)) model.sample(EditorModel.Pick.MATERIAL, hit);
         else if (EditorKeys.MASK.isActiveAndMatches(code)) model.sample(EditorModel.Pick.MASK, hit);
@@ -406,6 +417,7 @@ final class EditorScreen extends GuiScreen {
     }
 
     @Override public void onGuiClosed() {
+        downloads.clear();
         painting = false;
         if (numberField != null) closeNumber();
         if (inventory != null || dialog != null) {

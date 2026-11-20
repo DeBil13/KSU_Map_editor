@@ -9,6 +9,7 @@ import net.minecraft.client.renderer.*;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.util.math.*;
+import net.minecraft.world.World;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.Display;
@@ -24,6 +25,8 @@ final class WorldOverlay {
     private Vec3d origin;
     private final StructureGhost ghost = new StructureGhost();
     private final PenOverlay penOverlay = new PenOverlay();
+    private final Limits limits;
+    WorldOverlay(Limits limits) { this.limits = limits; }
     RayTraceResult hover;
     BlockPos inspected;
 
@@ -32,8 +35,23 @@ final class WorldOverlay {
         Vec3d near = unproject(pixelX, pixelY, 0);
         Vec3d far = unproject(pixelX, pixelY, 0.9f);
         if (near == null || far == null) return null;
-        Vec3d end = near.add(far.subtract(near).normalize().scale(Limits.PICK_DISTANCE));
-        return Minecraft.getMinecraft().world.rayTraceBlocks(near, end, false, true, false);
+        World world = Minecraft.getMinecraft().world;
+        Vec3d direction = far.subtract(near).normalize();
+        if (direction.equals(Vec3d.ZERO)) return null;
+        double distance = limits.get(Limits.PICK);
+        double remaining = distance == 0 ? Double.POSITIVE_INFINITY : distance;
+        // Vanilla limits the iterations in a single rayTraceBlocks call. Walk loaded chunks in short spans.
+        while (remaining > 0 && world.isBlockLoaded(new BlockPos(near.x, 0, near.z), false)) {
+            double step = Math.min(remaining, 16);
+            Vec3d end = near.add(direction.scale(step));
+            RayTraceResult hit = world.rayTraceBlocks(near, end, false, true, false);
+            if (hit != null) return hit;
+            if ((end.y < 0 && direction.y <= 0) || (end.y >= world.getHeight() && direction.y >= 0)
+                    || !world.getWorldBorder().contains(new BlockPos(end))) break;
+            near = end;
+            remaining -= step;
+        }
+        return null;
     }
 
     Vec3d project(Vec3d world) {

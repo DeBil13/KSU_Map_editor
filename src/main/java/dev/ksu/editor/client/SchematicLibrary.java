@@ -1,6 +1,7 @@
 package dev.ksu.editor.client;
 
 import dev.ksu.editor.structure.SchematicIO;
+import dev.ksu.editor.tool.Limits;
 import dev.ksu.editor.structure.StructureData;
 import java.io.*;
 import java.nio.file.*;
@@ -12,7 +13,12 @@ final class SchematicLibrary {
     private static final String EXTENSION = ".schematic";
     private final Path directory;
 
-    SchematicLibrary(Path gameDirectory) { directory = gameDirectory.resolve("schematics"); }
+    private final Limits limits;
+    SchematicLibrary(Path gameDirectory) { this(gameDirectory, Limits.UNLIMITED); }
+    SchematicLibrary(Path gameDirectory, Limits limits) {
+        directory = gameDirectory.resolve("schematics");
+        this.limits = limits;
+    }
 
     private Path file(String input) throws IOException {
         String name = input.trim();
@@ -39,8 +45,8 @@ final class SchematicLibrary {
     StructureData load(String name, boolean blocksOnly) throws IOException {
         Path path = file(name);
         if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw new SchematicIO.Problem("missing");
-        if (Files.size(path) > SchematicIO.MAX_BYTES) throw new SchematicIO.Problem("size");
-        try (InputStream in = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) { return SchematicIO.read(in, blocksOnly); }
+        if (limits.exceeds(Limits.FILE_BYTES, Files.size(path))) throw new SchematicIO.Problem("size");
+        try (InputStream in = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) { return SchematicIO.read(in, blocksOnly, limits); }
     }
 
     String save(String name, StructureData data) throws IOException {

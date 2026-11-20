@@ -18,8 +18,9 @@ final class EditorModel {
     enum Pick { NONE, MATERIAL, MASK, HEIGHT }
 
     final long token;
-    final int dimension, reach;
-    final EditorPreferences preferences = new EditorPreferences();
+    final int dimension;
+    final Limits limits;
+    final EditorPreferences preferences;
     private IBlockState submittedMaterial;
     Tool tool = Tool.SELECT;
     Pick pick = Pick.NONE;
@@ -41,7 +42,8 @@ final class EditorModel {
     EditorModel(EditorReply opened) {
         token = opened.session;
         dimension = opened.dimension;
-        reach = opened.reach;
+        limits = opened.limits;
+        preferences = new EditorPreferences(limits);
         if (!preferences.recent().isEmpty()) material = preferences.recent().get(0);
         accept(opened);
     }
@@ -104,7 +106,7 @@ final class EditorModel {
             case HEIGHT:
                 ToolSettings leveling = preferences.settings(Tool.LEVEL);
                 leveling.set(HEIGHT_SOURCE, FIXED);
-                leveling.set(HEIGHT, hit.getBlockPos().getY());
+                leveling.set(HEIGHT, Math.min(leveling.maximum(HEIGHT), hit.getBlockPos().getY()));
                 note("ksu.picked.height", leveling.get(HEIGHT));
                 break;
             default: break;
@@ -272,6 +274,7 @@ final class EditorModel {
         if (penActive()) {
             stroke.update(pen, settings(), selection);
             if (stroke.error != null) return I18n.format(stroke.errorKey());
+            if (stroke.simplified) return I18n.format("ksu.pen.simplified", EditorKeys.CONFIRM.getDisplayName());
             return I18n.format(pen.knots.isEmpty() ? "ksu.pen.start" : "ksu.pen.hint",
                     EditorKeys.APPLY.getDisplayName(), EditorKeys.CONFIRM.getDisplayName());
         }

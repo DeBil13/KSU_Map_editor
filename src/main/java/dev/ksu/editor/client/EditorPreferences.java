@@ -1,5 +1,6 @@
 package dev.ksu.editor.client;
 
+import dev.ksu.editor.tool.Limits;
 import dev.ksu.editor.tool.Tool;
 import dev.ksu.editor.tool.ToolParameter;
 import dev.ksu.editor.tool.ToolSettings;
@@ -24,19 +25,21 @@ final class EditorPreferences {
     private final EnumMap<Tool, ToolSettings> tools = new EnumMap<>(Tool.class);
     private int speed;
 
-    EditorPreferences() {
-        this(new File(Loader.instance().getConfigDir(), "ksu-editor-client.cfg"));
+    EditorPreferences(Limits limits) {
+        this(new File(Loader.instance().getConfigDir(), "ksu-editor-client.cfg"), limits);
     }
 
-    EditorPreferences(File file) {
+    EditorPreferences(File file) { this(file, Limits.UNLIMITED); }
+
+    EditorPreferences(File file, Limits limits) {
         config = new Configuration(file);
         config.load();
         for (Tool tool : Tool.values()) {
-            ToolSettings settings = new ToolSettings(tool);
+            ToolSettings settings = new ToolSettings(tool, limits);
             tools.put(tool, settings);
             for (ToolParameter<?> p : tool.parameters) {
-                String text = config.get("tools." + tool.id, p.id, settings.format(p)).getString();
-                try { settings.parse(p, text); }
+                String text = config.get("tools." + tool.id, p.id, settings.preferred(p)).getString();
+                try { settings.restore(p, text); }
                 catch (IllegalArgumentException malformed) { /* Keep this field's default. */ }
             }
         }
@@ -74,7 +77,7 @@ final class EditorPreferences {
     void save() {
         for (ToolSettings settings : tools.values()) {
             for (ToolParameter<?> p : settings.tool.parameters) {
-                String value = settings.format(p);
+                String value = settings.preferred(p);
                 config.get("tools." + settings.tool.id, p.id, value).set(value);
             }
         }
