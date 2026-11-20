@@ -39,14 +39,16 @@ final class EditorScreen extends GuiScreen {
     private ToolParameter.IntRange numberParameter;
     private BlockPos lastEye;
     private int lastViewDistance;
-    private boolean painting, previousRepeat;
-    private long ticks, nextDab;
+    private final TerrainBrushRepeat brushRepeat;
+    private boolean previousRepeat;
+    private long ticks;
     private long tipSince;
     private String lastTip = "";
 
     EditorScreen(EditorReply opened) {
         connection = Minecraft.getMinecraft().getConnection();
         model = new EditorModel(opened);
+        brushRepeat = new TerrainBrushRepeat(model.limits.get(Limits.COOLDOWN));
         worldOverlay = new WorldOverlay(model.limits);
         pathInput = new PathInput(model, worldOverlay);
         desk = new EditorDesk(model, worldOverlay, this::openInventory, this::openNumber, mode -> openDialog(mode, null));
@@ -69,7 +71,7 @@ final class EditorScreen extends GuiScreen {
     private void openDialog(EditorDialog.Mode mode, StructureData data) {
         if (model.pending || dialog != null || inventory != null || numberField != null) return;
         if (mode == EditorDialog.Mode.KNOT && (!model.pathActive() || model.draft().selected < 0 || model.editingPath())) return;
-        painting = false;
+        brushRepeat.stop();
         model.cancelPathDrag();
         camera.endLook();
         desk.release();
@@ -90,7 +92,7 @@ final class EditorScreen extends GuiScreen {
 
     private void openNumber(ToolParameter.IntRange parameter) {
         if (model.pending || model.placement != null) return;
-        painting = false;
+        brushRepeat.stop();
         model.cancelPathDrag();
         camera.endLook();
         desk.release();
@@ -147,7 +149,7 @@ final class EditorScreen extends GuiScreen {
 
     private void openInventory(EditorModel.Pick purpose) {
         if (model.pending || model.placement != null) return;
-        painting = false;
+        brushRepeat.stop();
         model.cancelPathDrag();
         camera.endLook();
         desk.release();
@@ -197,17 +199,12 @@ final class EditorScreen extends GuiScreen {
         }
         if (inventory != null) inventory.tick();
         if (dialog != null) dialog.tick();
-        if (!Display.isActive() || !EditorKeys.held(EditorKeys.APPLY)) painting = false;
-        if (painting && ticks >= nextDab && !model.pending && worldOverlay.hover != null) {
-            model.click(worldOverlay.hover);
-            scheduleNextDab();
+        if (!Display.isActive() || !EditorKeys.held(EditorKeys.APPLY)) brushRepeat.stop();
+        if (brushRepeat.due(ticks) && !model.pending && worldOverlay.hover != null) {
+            if (model.click(worldOverlay.hover)) brushRepeat.sent(ticks);
+            else brushRepeat.stop();
         }
         desk.refresh(width, height);
-    }
-
-    private void scheduleNextDab() {
-        long delay = Math.max(1, model.limits.get(Limits.COOLDOWN));
-        nextDab = ticks + Math.min(delay, Long.MAX_VALUE - ticks);
     }
 
     void reply(EditorReply reply) {
@@ -217,8 +214,9 @@ final class EditorScreen extends GuiScreen {
             if (!p.kind.usesSource() && worldOverlay.inspected != null) p.origin = worldOverlay.inspected.up();
             desk.showOperations();
         } else if (reply.result == EditorReply.Result.EXPORT_READY) openDialog(EditorDialog.Mode.SAVE, reply.data);
-        if (reply.result == EditorReply.Result.BUSY) scheduleNextDab();
-        else if (reply.result != EditorReply.Result.CHANGED && reply.result != EditorReply.Result.NO_CHANGE) painting = false;
+        if (reply.result == EditorReply.Result.BUSY) brushRepeat.busy(ticks);
+        else if (reply.result == EditorReply.Result.CHANGED || reply.result == EditorReply.Result.NO_CHANGE) brushRepeat.accepted();
+        else brushRepeat.stop();
         desk.refresh(width, height);
     }
 
@@ -347,7 +345,7 @@ final class EditorScreen extends GuiScreen {
                 if (y >= height - FloatingPanel.FOOTER) pressFooter(x);
                 else desk.press(x, y);
             }
-            painting = false;
+            brushRepeat.stop();
             return;
         }
         dispatch(button - 100, (char) 0, true);
@@ -359,7 +357,7 @@ final class EditorScreen extends GuiScreen {
 
     @Override protected void mouseReleased(int x, int y, int button) {
         if (button == 0) desk.release();
-        if (button - 100 == EditorKeys.APPLY.getKeyCode()) painting = false;
+        if (button - 100 == EditorKeys.APPLY.getKeyCode()) brushRepeat.stop();
         if (model.editingPath() && pathInput.releasedBy(button - 100)) pathInput.release(Mouse.getEventX(), Mouse.getEventY(), inView(x, y));
         if (button - 100 == EditorKeys.LOOK.getKeyCode()) camera.endLook();
     }
@@ -417,7 +415,7 @@ final class EditorScreen extends GuiScreen {
         if (EditorKeys.speedKey(EditorKeys.FASTER, code, typed)) { model.preferences.changeSpeed(1); return; }
         for (Tool tool : Tool.values()) {
             if (EditorKeys.TOOLS.get(tool).isActiveAndMatches(code)) {
-                painting = false;
+                brushRepeat.stop();
                 model.choose(tool);
                 return;
             }
@@ -445,8 +443,8 @@ final class EditorScreen extends GuiScreen {
         if (apply) {
             boolean brushGesture = model.tool.brush && model.placement == null && model.pick == EditorModel.Pick.NONE
                     && model.settings().ready();
-            painting = model.click(hit) || brushGesture && (hit == null || model.pending);
-            scheduleNextDab();
+            if (model.click(hit) || brushGesture && (hit == null || model.pending)) brushRepeat.start(ticks);
+            else brushRepeat.stop();
         } else if (model.placement != null) return;
         else if (EditorKeys.MATERIAL.isActiveAndMatches(code)) model.sample(EditorModel.Pick.MATERIAL, hit);
         else if (EditorKeys.MASK.isActiveAndMatches(code)) model.sample(EditorModel.Pick.MASK, hit);
@@ -456,7 +454,7 @@ final class EditorScreen extends GuiScreen {
     @Override public void onGuiClosed() {
         downloads.clear();
         model.cancelPathDrag();
-        painting = false;
+        brushRepeat.stop();
         if (numberField != null) closeNumber();
         if (inventory != null || dialog != null) {
             inventory = null;
