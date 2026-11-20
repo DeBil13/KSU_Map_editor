@@ -103,6 +103,54 @@ public class PathDraftTest {
         assertFalse(draft.knots.get(0).local());
     }
 
+    @Test public void reorderingAcrossTheSeamPreservesKnotsSelectionAndHistory() {
+        PathDraft draft = new PathDraft();
+        add(draft, A);
+        add(draft, B);
+        add(draft, C);
+        draft.beginExisting(0);
+        draft.handle(true, A.add(0, 2, 0), true);
+        draft.finish();
+        draft.sectionSelected(5, null, 2);
+        draft.toggleClosed();
+        Knot first = draft.knots.get(0);
+        draft.beginExisting(1);
+        draft.finish();
+        int history = draft.historySize(false);
+        draft.beginExisting(0);
+        draft.finishReorder(2);
+        assertSame(first, draft.knots.get(2));
+        assertEquals(B, draft.knots.get(0).point);
+        assertEquals(C, draft.knots.get(1).point);
+        assertEquals(2, draft.selected);
+        assertTrue(draft.closed);
+        assertEquals(history + 1, draft.historySize(false));
+        draft.history(false);
+        assertSame(first, draft.knots.get(0));
+        assertEquals(1, draft.selected);
+        draft.history(true);
+        assertSame(first, draft.knots.get(2));
+        draft.beginExisting(2);
+        draft.finishReorder(0);
+        assertSame(first, draft.knots.get(0));
+        assertTrue(draft.closed);
+    }
+
+    @Test public void droppingOutsideOrOnTheSameKnotLeavesTheOpenDraftUntouched() {
+        PathDraft draft = new PathDraft();
+        add(draft, A);
+        add(draft, B);
+        for (int target : new int[]{-1, 0, 2}) {
+            draft.beginExisting(0);
+            draft.finishReorder(target);
+            assertEquals(2, draft.historySize(false));
+            assertEquals(1, draft.selected);
+            assertEquals(A, draft.knots.get(0).point);
+            assertFalse(draft.closed);
+            assertFalse(draft.editing());
+        }
+    }
+
     @Test public void axisDragsIgnoreTheOtherTwoCoordinatesAndSnapAcrossZero() {
         Vec3d knot = new Vec3d(-3.125, 64.625, -8.75);
         for (PathAxes.Axis a : PathAxes.Axis.values()) {

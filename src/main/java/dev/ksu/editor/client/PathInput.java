@@ -5,6 +5,7 @@ import dev.ksu.editor.tool.PenStroke;
 import dev.ksu.editor.tool.PathTool;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.util.math.BlockPos;
@@ -19,7 +20,8 @@ final class PathInput {
     private Part part;
     private KeyBinding capture = EditorKeys.APPLY;
     private PathAxes.Axis axis;
-    private double grabOffset, grid;
+    private double grabOffset, grid, reorderRadius;
+    private int destination = -1;
 
     private Vec3d base, planeNormal, firstIntersection;
     private int startX, startY;
@@ -32,6 +34,34 @@ final class PathInput {
 
     boolean held() { return GameSettings.isKeyDown(capture); }
     boolean releasedBy(int code) { return code == capture.getKeyCode(); }
+
+    private boolean reordering() { return model.editingPath() && capture == EditorKeys.PATH_REORDER; }
+
+    void beginReorder(int x, int y, double guiScale) {
+        PathDraft draft = model.draft();
+        if (model.pending || draft.editing() || draft.knots.size() < 2) return;
+        reorderRadius = 6 * guiScale;
+        Target knot = knotAt(x, y, reorderRadius);
+        if (knot == null) return;
+        capture = EditorKeys.PATH_REORDER;
+        axis = null;
+        destination = knot.index;
+        draft.beginExisting(knot.index);
+    }
+
+    void orderLabels(FontRenderer font, int width, int height) {
+        if (!reordering()) return;
+        Minecraft mc = Minecraft.getMinecraft();
+        PathDraft draft = model.draft();
+        for (int i = 0; i < draft.knots.size(); i++) {
+            Vec3d point = view.project(draft.knots.get(i).point);
+            if (point == null || point.z < 0 || point.z >= 1) continue;
+            int x = (int) (point.x * width / mc.displayWidth) + 4;
+            int y = height - (int) (point.y * height / mc.displayHeight) - 8;
+            int color = i == destination ? 0x8bff91 : i == draft.selected ? 0xffdf63 : 0xffffff;
+            font.drawStringWithShadow(Integer.toString(i + 1), x, y, color);
+        }
+    }
 
     void press(int x, int y, double guiScale, RayTraceResult hit, boolean extend) {
         PathDraft d = model.draft();
@@ -114,8 +144,13 @@ final class PathInput {
         return t >= 0 && Double.isFinite(t) ? near.add(ray.scale(t)) : null;
     }
 
-    void drag(int x, int y) {
+    void drag(int x, int y, boolean inView) {
         if (!model.editingPath()) return;
+        if (reordering()) {
+            Target target = inView ? knotAt(x, y, reorderRadius) : null;
+            destination = target == null ? -1 : target.index;
+            return;
+        }
         if (!dragged && Math.hypot(x - startX, y - startY) < threshold) return;
         if (axis != null) {
             double offset = axisOffset(x, y);
@@ -135,22 +170,32 @@ final class PathInput {
                 PenStroke.LINKED.equals(model.settings().get(PenStroke.PEN_HANDLES)));
     }
 
-    void release(int x, int y) {
+    void release(int x, int y, boolean inView) {
         if (!model.editingPath()) return;
-        drag(x, y);
+        drag(x, y, inView);
+        if (reordering()) {
+            model.draft().finishReorder(destination);
+            return;
+        }
         model.draft().finish();
         if (closeOnClick && !dragged) model.draft().toggleClosed();
     }
 
     private Target target(int x, int y, double radius) {
         PathDraft d = model.draft();
-        Target best = null;
-        for (int i = 0; i < d.knots.size(); i++)
-            best = nearest(best, i, Part.POINT, d.knots.get(i).point, x, y, radius);
+        Target best = knotAt(x, y, radius);
         if (model.tool.path.tangents && d.selected >= 0) {
             best = nearest(best, d.selected, Part.IN, BezierPath.handle(d.knots, d.closed, d.selected, false), x, y, radius);
             best = nearest(best, d.selected, Part.OUT, BezierPath.handle(d.knots, d.closed, d.selected, true), x, y, radius);
         }
+        return best;
+    }
+
+    private Target knotAt(int x, int y, double radius) {
+        PathDraft d = model.draft();
+        Target best = null;
+        for (int i = 0; i < d.knots.size(); i++)
+            best = nearest(best, i, Part.POINT, d.knots.get(i).point, x, y, radius);
         return best;
     }
 

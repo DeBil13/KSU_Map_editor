@@ -224,6 +224,7 @@ final class EditorScreen extends GuiScreen {
     @Override public void drawScreen(int x, int y, float partialTicks) {
         int mx = camera.looking || dialog != null || numberField != null || inventory != null ? -1 : x, my = mx == -1 ? -1 : y;
         if (model.pathActive()) worldOverlay.axes.labels(fontRenderer, width, height, worldOverlay.highlightedAxis);
+        if (model.pathActive()) pathInput.orderLabels(fontRenderer, width, height);
         String tip = desk.draw(mx, my);
         if (camera.looking) {
             int cx = width / 2, cy = height / 2;
@@ -356,7 +357,7 @@ final class EditorScreen extends GuiScreen {
     @Override protected void mouseReleased(int x, int y, int button) {
         if (button == 0) desk.release();
         if (button - 100 == EditorKeys.APPLY.getKeyCode()) painting = false;
-        if (model.editingPath() && pathInput.releasedBy(button - 100)) pathInput.release(Mouse.getEventX(), Mouse.getEventY());
+        if (model.editingPath() && pathInput.releasedBy(button - 100)) pathInput.release(Mouse.getEventX(), Mouse.getEventY(), inView(x, y));
         if (button - 100 == EditorKeys.LOOK.getKeyCode()) camera.endLook();
     }
 
@@ -419,6 +420,10 @@ final class EditorScreen extends GuiScreen {
         if (camera.looking) { x = mc.displayWidth / 2; y = mc.displayHeight / 2; }
         else if (!inView(x * width / mc.displayWidth, height - 1 - y * height / mc.displayHeight)) return;
         if (EditorKeys.LOOK.isActiveAndMatches(code)) { if (!model.editingPath()) camera.beginLook(); return; }
+        if (model.pathActive() && model.pick == EditorModel.Pick.NONE && EditorKeys.PATH_REORDER.isActiveAndMatches(code)) {
+            if (!camera.looking) pathInput.beginReorder(x, y, (double) mc.displayWidth / width);
+            return;
+        }
         RayTraceResult hit = worldOverlay.pick(x, y);
         boolean apply = EditorKeys.APPLY.isActiveAndMatches(code);
         if (model.pathActive() && model.pick == EditorModel.Pick.NONE) {
@@ -426,7 +431,7 @@ final class EditorScreen extends GuiScreen {
             boolean handle = model.tool.path.tangents && EditorKeys.penHandleGesture(code);
             if (apply || extend || handle) {
                 pathInput.press(x, y, (double) mc.displayWidth / width, hit, extend && !apply && !handle);
-                if (camera.looking) pathInput.release(x, y);
+                if (camera.looking) pathInput.release(x, y, true);
                 return;
             }
         }

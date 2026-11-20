@@ -32,6 +32,7 @@ final class EditorKeys {
     static final KeyBinding DELETE = bind("delete", Keyboard.KEY_DELETE);
     static final KeyBinding PATH_CLOSE = bind("pen.close", Keyboard.KEY_O);
     static final KeyBinding PATH_EXTEND = register("pen.extend", IN_EDITOR, KeyModifier.SHIFT, -100);
+    static final KeyBinding PATH_REORDER = register("path.reorder", IN_EDITOR, KeyModifier.CONTROL, -100);
     static final KeyBinding PATH_POSITION = bind("pen.position", Keyboard.KEY_N);
     static final KeyBinding PEN_AUTO = bind("pen.auto", Keyboard.KEY_R);
     static final KeyBinding CONFIRM = bind("confirm", Keyboard.KEY_RETURN);

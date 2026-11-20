@@ -16,7 +16,7 @@ final class PathControls extends ClientToolControls {
                 tr(model.tool.path.tangents ? "ksu.pen.controls" : "ksu.line.controls", EditorKeys.APPLY.getDisplayName(), EditorKeys.DELETE.getDisplayName()), false, null);
         else panel.row(tr("ksu.pen.nodeXYZ", d.selected + 1, d.knots.size()), "actions/axis", ItemStack.EMPTY,
                 tr("ksu.pen.positionTip", p.x, p.y, p.z, EditorKeys.PATH_POSITION.getDisplayName(),
-                        EditorKeys.PATH_EXTEND.getDisplayName()), false,
+                        EditorKeys.PATH_EXTEND.getDisplayName(), EditorKeys.PATH_REORDER.getDisplayName()), false,
                 selected ? () -> dialog.accept(EditorDialog.Mode.KNOT) : null);
         panel.row(tr("ksu.dialog.section"), "actions/height", ItemStack.EMPTY, tr("ksu.section.tip"), false,
                 selected ? () -> dialog.accept(EditorDialog.Mode.SECTION) : null);

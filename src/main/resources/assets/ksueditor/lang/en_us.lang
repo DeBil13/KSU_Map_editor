@@ -210,7 +210,7 @@ ksu.key.pen.position=Enter knot coordinates
 ksu.dialog.knot=Knot coordinates
 ksu.pen.coordsError=Check X/Z (±30M) and Y (0 to below 256).
 ksu.pen.nodeXYZ=XYZ · %1$s/%2$s
-ksu.pen.positionTip=X %1$s   Y %2$s   Z %3$s. Click for exact entry [%4$s]. Drag an axis to move. Point at an axis and press [%5$s] to add a knot on it.
+ksu.pen.positionTip=X %1$s   Y %2$s   Z %3$s. Click for exact entry [%4$s]. Drag an axis to move. Point at an axis and press [%5$s] to add a knot on it. Drag a knot onto another with [%6$s] to change its order.
 ksu.pen.nodes=Knots · %s
 ksu.pen.controls=%1$s adds a knot. Drag a knot or a handle tip. Alt-drag pulls an outgoing handle from a knot, Alt+Shift pulls an incoming one. %2$s removes the selected knot.
 ksu.pen.close=Connect the last knot to the first. Requires three knots. [%s]
@@ -253,3 +253,4 @@ ksu.section.2=Depth
 ksu.section.inherit=Empty = global value
 ksu.section.invalid=Enter a whole number within the server limit.
 ksu.section.tip=Set dimensions for the selected knot. Clear a field to inherit its global value.
+ksu.key.path.reorder=Reorder path knots

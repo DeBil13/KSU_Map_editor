@@ -81,6 +81,19 @@ final class PathDraft {
         before = null;
     }
 
+    void finishReorder(int destination) {
+        if (!editing()) return;
+        if (destination < 0 || destination >= points.size() || destination == editing) {
+            cancelDrag();
+            return;
+        }
+        Edit move = new Edit(editing, destination, before, before, closed, closed, selectionBefore, destination);
+        editing = -1;
+        before = null;
+        apply(move, true);
+        record(move);
+    }
+
     void cancelDrag() {
         if (!editing()) return;
         if (before == null) points.remove(editing);
@@ -130,7 +143,11 @@ final class PathDraft {
     }
 
     private void apply(Edit edit, boolean forward) {
-        if (edit.index >= 0) {
+        if (edit.index != edit.destination) {
+            int from = forward ? edit.index : edit.destination;
+            int to = forward ? edit.destination : edit.index;
+            points.add(to, points.remove(from));
+        } else if (edit.index >= 0) {
             Knot from = forward ? edit.before : edit.after, to = forward ? edit.after : edit.before;
             if (from == null) points.add(edit.index, to);
             else if (to == null) points.remove(edit.index);
@@ -152,12 +169,18 @@ final class PathDraft {
     }
 
     private static final class Edit {
-        final int index, previousSelection, nextSelection;
+        final int index, destination, previousSelection, nextSelection;
         final Knot before, after;
         final boolean wasClosed, isClosed;
 
         Edit(int index, Knot before, Knot after, boolean wasClosed, boolean isClosed, int previousSelection, int nextSelection) {
+            this(index, index, before, after, wasClosed, isClosed, previousSelection, nextSelection);
+        }
+
+        Edit(int index, int destination, Knot before, Knot after, boolean wasClosed, boolean isClosed,
+             int previousSelection, int nextSelection) {
             this.index = index;
+            this.destination = destination;
             this.before = before;
             this.after = after;
             this.wasClosed = wasClosed;
