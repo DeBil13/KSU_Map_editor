@@ -217,7 +217,8 @@ final class EditorScreen extends GuiScreen {
             if (!p.kind.usesSource() && worldOverlay.inspected != null) p.origin = worldOverlay.inspected.up();
             desk.showOperations();
         } else if (reply.result == EditorReply.Result.EXPORT_READY) openDialog(EditorDialog.Mode.SAVE, reply.data);
-        if (reply.result != EditorReply.Result.CHANGED) painting = false;
+        if (reply.result == EditorReply.Result.BUSY) scheduleNextDab();
+        else if (reply.result != EditorReply.Result.CHANGED && reply.result != EditorReply.Result.NO_CHANGE) painting = false;
         desk.refresh(width, height);
     }
 
@@ -442,7 +443,9 @@ final class EditorScreen extends GuiScreen {
             }
         }
         if (apply) {
-            painting = model.click(hit);
+            boolean brushGesture = model.tool.brush && model.placement == null && model.pick == EditorModel.Pick.NONE
+                    && model.settings().ready();
+            painting = model.click(hit) || brushGesture && (hit == null || model.pending);
             scheduleNextDab();
         } else if (model.placement != null) return;
         else if (EditorKeys.MATERIAL.isActiveAndMatches(code)) model.sample(EditorModel.Pick.MATERIAL, hit);
