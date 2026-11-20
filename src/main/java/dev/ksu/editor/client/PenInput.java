@@ -4,6 +4,8 @@ import dev.ksu.editor.tool.BezierPath;
 import dev.ksu.editor.tool.PenStroke;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.settings.GameSettings;
+import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
@@ -14,10 +16,10 @@ final class PenInput {
     private final EditorModel model;
     private final WorldOverlay view;
     private Part part;
+    private KeyBinding capture = EditorKeys.APPLY;
     private PenAxes.Axis axis;
     private double grabOffset, grid;
 
-    PenAxes.Axis activeAxis() { return model.pen.editing() ? axis : null; }
     private Vec3d base, planeNormal, firstIntersection;
     private int startX, startY;
     private double threshold;
@@ -25,7 +27,12 @@ final class PenInput {
 
     PenInput(EditorModel model, WorldOverlay view) { this.model = model; this.view = view; }
 
-    void press(int x, int y, double guiScale, RayTraceResult hit) {
+    PenAxes.Axis activeAxis() { return model.pen.editing() ? axis : null; }
+
+    boolean held() { return GameSettings.isKeyDown(capture); }
+    boolean releasedBy(int code) { return code == capture.getKeyCode(); }
+
+    void press(int x, int y, double guiScale, RayTraceResult hit, boolean extend) {
         PenDraft d = model.pen;
         if (model.pending || d.editing()) return;
         Minecraft mc = Minecraft.getMinecraft();
@@ -34,6 +41,8 @@ final class PenInput {
         if (near == null || far == null) return;
         planeNormal = far.subtract(near).normalize();
         Target picked = target(x, y, 6 * guiScale);
+        if (extend && picked != null) return;
+        capture = extend ? EditorKeys.PEN_EXTEND : EditorKeys.APPLY;
         axis = null;
         grid = PenStroke.snapStep(model.settings());
         startX = x;
@@ -48,7 +57,7 @@ final class PenInput {
                 base = d.selectedPoint();
                 double offset = axisOffset(x, y);
                 if (!Double.isFinite(offset)) return;
-                if (GuiScreen.isShiftKeyDown()) {
+                if (extend) {
                     if (d.closed) { model.note("ksu.pen.reopen"); return; }
                     grabOffset = 0;
                     d.beginNew(onAxis(offset));
@@ -59,6 +68,7 @@ final class PenInput {
                 return;
             }
         }
+        if (extend) return;
         boolean adding = picked == null;
         if (adding && d.closed) { model.note("ksu.pen.reopen"); return; }
         if (adding) {

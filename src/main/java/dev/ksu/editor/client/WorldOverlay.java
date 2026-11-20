@@ -85,7 +85,7 @@ final class WorldOverlay {
         EditorModel m = screen.model;
         if (m.pen.editing()) {
             if (!Display.isActive()) m.pen.cancelDrag();
-            else if (EditorKeys.held(EditorKeys.APPLY)) screen.penInput.drag(x, y);
+            else if (screen.penInput.held()) screen.penInput.drag(x, y);
             else screen.penInput.release(x, y);
         }
         BlockPos target = m.target(hover);

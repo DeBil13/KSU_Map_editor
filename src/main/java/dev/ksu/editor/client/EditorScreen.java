@@ -14,6 +14,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.network.INetHandler;
 import net.minecraft.util.math.RayTraceResult;
 import org.lwjgl.input.Keyboard;
+import net.minecraftforge.client.settings.KeyModifier;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.Display;
 
@@ -173,7 +174,10 @@ final class EditorScreen extends GuiScreen {
             return;
         }
         ticks++;
-        camera.tick(model.preferences.speed(), inventory == null && numberField == null && dialog == null && !model.pen.editing());
+        boolean placingOnAxis = model.penActive() && model.pick == EditorModel.Pick.NONE && !camera.looking
+                && worldOverlay.highlightedAxis != null && EditorKeys.PEN_EXTEND.getKeyModifier() == KeyModifier.SHIFT && isShiftKeyDown();
+        camera.tick(model.preferences.speed(), inventory == null && numberField == null && dialog == null
+                && !model.pen.editing() && !placingOnAxis);
         if (numberField != null) {
             if (numberIsCurrent()) numberField.updateCursorCounter();
             else closeNumber();
@@ -338,10 +342,8 @@ final class EditorScreen extends GuiScreen {
 
     @Override protected void mouseReleased(int x, int y, int button) {
         if (button == 0) desk.release();
-        if (button - 100 == EditorKeys.APPLY.getKeyCode()) {
-            painting = false;
-            if (model.pen.editing()) penInput.release(Mouse.getEventX(), Mouse.getEventY());
-        }
+        if (button - 100 == EditorKeys.APPLY.getKeyCode()) painting = false;
+        if (model.pen.editing() && penInput.releasedBy(button - 100)) penInput.release(Mouse.getEventX(), Mouse.getEventY());
         if (button - 100 == EditorKeys.LOOK.getKeyCode()) camera.endLook();
     }
 
@@ -405,12 +407,17 @@ final class EditorScreen extends GuiScreen {
         else if (!inView(x * width / mc.displayWidth, height - 1 - y * height / mc.displayHeight)) return;
         if (EditorKeys.LOOK.isActiveAndMatches(code)) { if (!model.pen.editing()) camera.beginLook(); return; }
         RayTraceResult hit = worldOverlay.pick(x, y);
-        if (EditorKeys.APPLY.isActiveAndMatches(code)) {
-            if (model.penActive() && model.pick == EditorModel.Pick.NONE) {
-                penInput.press(x, y, (double) mc.displayWidth / width, hit);
+        boolean apply = EditorKeys.APPLY.isActiveAndMatches(code);
+        if (model.penActive() && model.pick == EditorModel.Pick.NONE) {
+            boolean extend = EditorKeys.PEN_EXTEND.isActiveAndMatches(code);
+            boolean handle = EditorKeys.penHandleGesture(code);
+            if (apply || extend || handle) {
+                penInput.press(x, y, (double) mc.displayWidth / width, hit, extend && !apply && !handle);
                 if (camera.looking) penInput.release(x, y);
                 return;
             }
+        }
+        if (apply) {
             painting = model.click(hit);
             scheduleNextDab();
         } else if (model.placement != null) return;

@@ -1,5 +1,8 @@
 package dev.ksu.editor.client;
 
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.renderer.BufferBuilder;
@@ -49,6 +52,7 @@ final class PenAxes {
         Guide(Axis axis) { this.axis = axis; }
     }
 
+    private final DecimalFormat coordinate = new DecimalFormat("0.###", DecimalFormatSymbols.getInstance(Locale.ROOT));
     private final Guide[] guides = {new Guide(Axis.X), new Guide(Axis.Y), new Guide(Axis.Z)};
     private Vec3d center, pixel;
     private double length, scale;
@@ -135,7 +139,8 @@ final class PenAxes {
             if (!g.visible) continue;
             int x = (int) Math.round(g.plus.x * width / mc.displayWidth);
             int y = height - 1 - (int) Math.round(g.plus.y * height / mc.displayHeight);
-            font.drawStringWithShadow(g.axis.name(), x - 2, y - 4, g.axis == active ? 0xffea96 : g.axis.color);
+            String label = g.axis == active ? g.axis.name() + " " + coordinate.format(g.axis.component(center)) : g.axis.name();
+            font.drawStringWithShadow(label, x - 2, y - 4, g.axis == active ? 0xffea96 : g.axis.color);
         }
     }
 }

@@ -3,6 +3,7 @@ package dev.ksu.editor.client;
 import dev.ksu.editor.tool.Tool;
 import java.util.EnumMap;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraftforge.client.settings.*;
@@ -30,6 +31,7 @@ final class EditorKeys {
     static final KeyBinding PASTE = register("paste", IN_EDITOR, KeyModifier.CONTROL, Keyboard.KEY_V);
     static final KeyBinding DELETE = bind("delete", Keyboard.KEY_DELETE);
     static final KeyBinding PEN_CLOSE = bind("pen.close", Keyboard.KEY_O);
+    static final KeyBinding PEN_EXTEND = register("pen.extend", IN_EDITOR, KeyModifier.SHIFT, -100);
     static final KeyBinding PEN_POSITION = bind("pen.position", Keyboard.KEY_N);
     static final KeyBinding PEN_AUTO = bind("pen.auto", Keyboard.KEY_R);
     static final KeyBinding CONFIRM = bind("confirm", Keyboard.KEY_RETURN);
@@ -49,6 +51,12 @@ final class EditorKeys {
             int key = t.ordinal() < 9 ? Keyboard.KEY_1 + t.ordinal() : Keyboard.KEY_NONE;
             TOOLS.put(t, bind("tool." + t.id, key));
         }
+    }
+
+    // Alt and Alt+Shift pull tangent handles from a knot even with a plain GUI apply binding.
+    static boolean penHandleGesture(int code) {
+        return code != Keyboard.KEY_NONE && code == APPLY.getKeyCode() && APPLY.getKeyModifier() == KeyModifier.NONE
+                && !GuiScreen.isCtrlKeyDown() && GuiScreen.isAltKeyDown();
     }
 
     static boolean held(KeyBinding key) {

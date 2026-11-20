@@ -15,7 +15,8 @@ final class PenControls extends ClientToolControls {
         if (p == null) panel.row(tr("ksu.pen.nodes", d.knots.size()), null, ItemStack.EMPTY,
                 tr("ksu.pen.controls", EditorKeys.APPLY.getDisplayName(), EditorKeys.DELETE.getDisplayName()), false, null);
         else panel.row(tr("ksu.pen.nodeXYZ", d.selected + 1, d.knots.size()), "actions/axis", ItemStack.EMPTY,
-                tr("ksu.pen.positionTip", p.x, p.y, p.z, EditorKeys.PEN_POSITION.getDisplayName()), false,
+                tr("ksu.pen.positionTip", p.x, p.y, p.z, EditorKeys.PEN_POSITION.getDisplayName(),
+                        EditorKeys.PEN_EXTEND.getDisplayName()), false,
                 selected ? () -> dialog.accept(EditorDialog.Mode.KNOT) : null);
         panel.tile("actions/pen_loop", ItemStack.EMPTY,
                 tr(d.closed ? "ksu.pen.open" : "ksu.pen.close", EditorKeys.PEN_CLOSE.getDisplayName()), d.closed,
