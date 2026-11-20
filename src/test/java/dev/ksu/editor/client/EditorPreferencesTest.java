@@ -1,6 +1,10 @@
 package dev.ksu.editor.client;
 
 import dev.ksu.editor.tool.Tool;
+import dev.ksu.editor.tool.Limits;
+import dev.ksu.editor.server.ServerRules;
+import java.util.Collections;
+import java.nio.file.Files;
 import static dev.ksu.editor.tool.ToolParameters.*;
 import java.io.File;
 import java.lang.reflect.Field;
@@ -77,10 +81,41 @@ public class EditorPreferencesTest {
         assertFalse(restored.settings(Tool.LINE).get(ADJACENT));
     }
 
+    @Test public void smallerServerClampsThePanelAndPreservesThePreferredValueOnDisk() throws Exception {
+        File file = temp.newFile("limits.cfg");
+        EditorPreferences first = new EditorPreferences(file);
+        first.settings(Tool.RAISE).set(RADIUS, 74);
+        first.save();
+        Limits rules = new Limits(Collections.singletonMap("tools.raise.radius", 2L));
+        EditorPreferences restricted = new EditorPreferences(file, rules);
+        assertEquals(Integer.valueOf(2), restricted.settings(Tool.RAISE).get(RADIUS));
+        assertEquals(2, restricted.settings(Tool.RAISE).maximum(RADIUS));
+        assertEquals(Integer.valueOf(3), restricted.settings(Tool.LOWER).get(RADIUS));
+        assertThrows(IllegalArgumentException.class, () -> restricted.settings(Tool.RAISE).set(RADIUS, 3));
+        assertFalse(first.settings(Tool.RAISE).allowedBy(rules));
+        restricted.save();
+        assertEquals(Integer.valueOf(74), new EditorPreferences(file).settings(Tool.RAISE).get(RADIUS));
+    }
+
+    @Test public void existingForgeRadiusIsMigratedOnce() throws Exception {
+        File legacy = temp.newFile("ksueditor.cfg");
+        Configuration cfg = new Configuration(legacy);
+        cfg.get("editor", "editRadius", 96).set(70000);
+        cfg.save();
+        ServerRules.load(legacy);
+        assertEquals(70000, ServerRules.reach());
+        cfg.get("editor", "editRadius", 96).set(3);
+        cfg.save();
+        ServerRules.load(legacy);
+        assertEquals(70000, ServerRules.reach());
+        Files.write(new File(temp.getRoot(), ServerRules.FILE).toPath(), new byte[0]);
+        ServerRules.load(legacy);
+    }
+
     @Test public void invalidStoredOptionResetsOnlyItsOwnField() throws Exception {
         File file = temp.newFile("bad-options.cfg");
         Configuration cfg = new Configuration(file);
-        cfg.get("tools.raise", "radius", "3").set("999");
+        cfg.get("tools.raise", "radius", "3").set("-1");
         cfg.get("tools.raise", "step", "1").set("5");
         cfg.get("tools.level", "height_source", FIXED).set("missing");
         cfg.save();

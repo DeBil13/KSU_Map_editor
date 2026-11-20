@@ -39,7 +39,8 @@ public class ToolSettingsTest {
     }
 
     @Test public void staleOrInvalidInputsCannotMutateSettings() {
-        ToolSettings settings = new ToolSettings(Tool.LINE);
+        Limits rules = new Limits(java.util.Collections.singletonMap("tools.line.diameter", 24L));
+        ToolSettings settings = new ToolSettings(Tool.LINE, rules);
         settings.parse(ADJACENT, "false");
         assertFalse(settings.get(ADJACENT));
         assertThrows(IllegalArgumentException.class, () -> settings.parse(ADJACENT, "bad"));

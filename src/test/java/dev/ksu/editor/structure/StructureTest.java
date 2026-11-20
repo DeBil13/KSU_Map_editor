@@ -1,6 +1,8 @@
 package dev.ksu.editor.structure;
 
 import dev.ksu.editor.network.EditRequest;
+import dev.ksu.editor.tool.Limits;
+import java.util.Collections;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.io.*;
@@ -122,6 +124,24 @@ public class StructureTest {
         mapping.setShort("missing:stone", (short) 0x5ab);
         try { read(root); fail("missing block silently imported"); }
         catch (SchematicIO.Problem ex) { assertEquals("unknown", ex.key); }
+    }
+
+    @Test public void largeSchematicsHonorNegotiatedVolumeAndImportByteLimits() throws Exception {
+        int width = 90, length = 100;
+        StructureData shape = new StructureData(width, 1, length, new char[width * length]);
+        ByteArrayOutputStream file = new ByteArrayOutputStream();
+        SchematicIO.write(shape, file);
+        byte[] data = file.toByteArray();
+        assertTrue(shape.sameBlocks(SchematicIO.read(new ByteArrayInputStream(data), false, Limits.UNLIMITED)));
+        Limits small = new Limits(Collections.singletonMap(
+                Limits.VOLUME, 8999L));
+        assertEquals("size", assertThrows(SchematicIO.Problem.class, () -> SchematicIO.read(new ByteArrayInputStream(data),
+                false, small)).key);
+        Limits fewBytes = new Limits(Collections.singletonMap(
+                Limits.FILE_BYTES, 9000L));
+        assertEquals("size", assertThrows(SchematicIO.Problem.class, () -> SchematicIO.read(new ByteArrayInputStream(data),
+                false, fewBytes)).key);
+        assertThrows(IllegalArgumentException.class, () -> StructureData.volume(Integer.MAX_VALUE, 256, Integer.MAX_VALUE));
     }
 
     @Test public void rejectsMalformedDimensionsAndArraysBeforePlacement() throws Exception {

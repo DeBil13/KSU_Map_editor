@@ -27,7 +27,7 @@ public class EditRequestSettingsTest {
         assertNull(decode(Tool.RAISE, "radius", "1"));
         assertNull(decode(Tool.RAISE, "radius", "1", "radius", "2"));
         assertNull(decode(Tool.RAISE, "radius", "8", "diameter", "1"));
-        assertNull(decode(Tool.RAISE, "radius", "9", "step", "1"));
+        assertNull(decode(Tool.RAISE, "radius", "-1", "step", "1"));
         assertNull(decode(Tool.LINE, "diameter", "2", "adjacent", "bad"));
     }
 

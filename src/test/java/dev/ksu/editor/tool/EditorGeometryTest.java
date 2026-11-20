@@ -28,15 +28,19 @@ public class EditorGeometryTest {
     }
 
     @Test public void evenAndOddDiametersHaveTheRequestedCrossSection() {
-        for (int d = 1; d <= Limits.MAX_DIAMETER; d++) {
+        for (int d = 1; d <= 13; d++) {
             Set<BlockPos> line = Footprints.line(BlockPos.ORIGIN, new BlockPos(5, 0, 0), d);
             assertEquals(d, line.stream().map(BlockPos::getY).distinct().count());
             assertEquals(d, line.stream().map(BlockPos::getZ).distinct().count());
         }
     }
 
-    @Test(expected = IllegalArgumentException.class) public void longLineIsRejectedBeforeRasterization() {
-        Footprints.line(BlockPos.ORIGIN, new BlockPos(Limits.MAX_LINE + 1, 0, 0), 1);
+    @Test public void lineLengthFollowsServerPolicyAndUsesWideArithmetic() {
+        BlockPos end = new BlockPos(100000, 0, 0);
+        Limits rules = new Limits(java.util.Collections.singletonMap(Limits.LINE, 100000L));
+        assertTrue(Footprints.lineAllowed(BlockPos.ORIGIN, end, rules));
+        assertFalse(Footprints.lineAllowed(BlockPos.ORIGIN, end.east(), rules));
+        assertTrue(Footprints.lineAllowed(BlockPos.ORIGIN, end.east(), Limits.UNLIMITED));
     }
 
     @Test public void regionIsInclusiveAndIndependentOfClickOrder() {

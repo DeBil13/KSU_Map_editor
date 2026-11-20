@@ -47,15 +47,26 @@ public class PenStrokeTest {
         assertTrue(centers.contains(new BlockPos(0,49,0)));
     }
 
+    @Test public void hugeDimensionsCanBeClippedToARealWorldSelectionWithoutOverflow() {
+        Box clip = new Box(new BlockPos(-2, 254, -2), new BlockPos(2, 255, 2));
+        assertEquals(50, PenStroke.blocks(Collections.singleton(new BlockPos(0, 254, 0)),
+                Integer.MAX_VALUE, Integer.MAX_VALUE, clip).size());
+        Set<BlockPos> line = new HashSet<>();
+        Footprints.visitLine(new BlockPos(0, 254, 0), new BlockPos(1, 254, 0), Integer.MAX_VALUE, clip, line::add);
+        assertEquals(50, line.size());
+    }
+
     @Test public void denseDraftsAreLimitedByFootprintAndExcessiveEditsAreRejected() {
         Knot k = new Knot(v(0,64,0));
         assertEquals(1, PenStroke.centers(BezierPath.flatten(Collections.nCopies(5000, k), false)).size());
+        Limits centers = new Limits(Collections.singletonMap(Limits.CENTERS, 8192L));
+        Limits blocks = new Limits(Collections.singletonMap(Limits.BLOCKS, 5000L));
         PenStroke.Rejected size = assertThrows(PenStroke.Rejected.class,
-                () -> PenStroke.centers(Arrays.asList(v(0,64,0), v(100000,64,0))));
+                () -> PenStroke.centers(Arrays.asList(v(0,64,0), v(100000,64,0)), centers));
         assertEquals(PenStroke.Problem.LIMIT, size.reason);
         assertEquals(PenStroke.Problem.RANGE, assertThrows(PenStroke.Rejected.class,
                 () -> PenStroke.blocks(Collections.singleton(new BlockPos(0,255,0)),1,2,null)).reason);
         assertEquals(PenStroke.Problem.LIMIT, assertThrows(PenStroke.Rejected.class,
-                () -> PenStroke.blocks(Collections.singleton(new BlockPos(0,0,0)),9,256,null)).reason);
+                () -> PenStroke.blocks(Collections.singleton(new BlockPos(0,0,0)),9,256,null,blocks)).reason);
     }
 }
