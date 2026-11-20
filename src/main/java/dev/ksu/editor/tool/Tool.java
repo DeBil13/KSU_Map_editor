@@ -1,5 +1,6 @@
 package dev.ksu.editor.tool;
 
+import dev.ksu.editor.tool.shape.BrushShape;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -39,6 +40,7 @@ public enum Tool {
         List<ToolParameter<?>> fields = new ArrayList<>();
         if (wheel != null) fields.add(wheel);
         Collections.addAll(fields, rest);
+        fields.add(BrushShape.PARAMETER);
         Set<String> ids = new HashSet<>();
         for (ToolParameter<?> field : fields)
             if (!ids.add(field.id)) throw new IllegalArgumentException("Duplicate parameter " + id + "." + field.id);

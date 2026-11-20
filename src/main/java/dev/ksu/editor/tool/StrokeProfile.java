@@ -1,5 +1,6 @@
 package dev.ksu.editor.tool;
 
+import dev.ksu.editor.tool.shape.BrushShape;
 import dev.ksu.editor.tool.BezierPath.Knot;
 import java.util.*;
 import java.util.function.Consumer;
@@ -86,7 +87,7 @@ public final class StrokeProfile {
         if (empty) throw new PathTool.Rejected(PathTool.Problem.EMPTY);
         for (Vec3d p : line) if (!PathTool.inWorld(p)) throw new PathTool.Rejected(PathTool.Problem.RANGE);
         Set<BlockPos> seen = new HashSet<>();
-        PathTool.Sweep sweep = new PathTool.Sweep(clip, limits, block);
+        PathTool.Sweep sweep = new PathTool.Sweep(clip, limits, BrushShape.of(s), block);
         long maximum = tool.centerLimit(limits);
         if (line.size() == 1) {
             int[] section = sizes.get(0);

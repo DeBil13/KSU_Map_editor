@@ -1,18 +1,22 @@
 package dev.ksu.editor.tool;
 
 import net.minecraft.util.math.BlockPos;
+import dev.ksu.editor.tool.shape.*;
 
 public final class Box {
     public final BlockPos min, max;
+    public final ShapeVolume volume;
 
-    public Box(BlockPos a, BlockPos b) {
+    public Box(BlockPos a, BlockPos b) { this(a, b, BrushShape.CUBE, 1); }
+
+    public Box(BlockPos a, BlockPos b, BrushShape shape, int axis) {
         min = new BlockPos(Math.min(a.getX(), b.getX()), Math.min(a.getY(), b.getY()), Math.min(a.getZ(), b.getZ()));
         max = new BlockPos(Math.max(a.getX(), b.getX()), Math.max(a.getY(), b.getY()), Math.max(a.getZ(), b.getZ()));
+        volume = new ShapeVolume(shape, axis, min.getX(), min.getY(), min.getZ(), max.getX(), max.getY(), max.getZ());
     }
 
     public boolean contains(BlockPos p) {
-        return p.getX() >= min.getX() && p.getX() <= max.getX() && p.getY() >= min.getY()
-                && p.getY() <= max.getY() && p.getZ() >= min.getZ() && p.getZ() <= max.getZ();
+        return volume.contains(p);
     }
 
     public boolean exceedsVolume(long limit) {

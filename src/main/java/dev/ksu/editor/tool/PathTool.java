@@ -3,6 +3,7 @@ package dev.ksu.editor.tool;
 import dev.ksu.editor.tool.BezierPath.Knot;
 import dev.ksu.editor.tool.ToolParameter.Choice;
 import dev.ksu.editor.tool.ToolParameter.IntRange;
+import dev.ksu.editor.tool.shape.BrushShape;
 import java.util.BitSet;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -45,7 +46,7 @@ public abstract class PathTool {
     }
 
     public final void visitBlocks(Collection<BlockPos> cells, ToolSettings settings, Box clip, Limits limits, Consumer<BlockPos> visit) {
-        visitLayers(cells, settings.get(width), settings.get(height), settings.get(depth), clip, settings.tool, limits, visit);
+        visitLayers(cells, settings.get(width), settings.get(height), settings.get(depth), clip, settings.tool, limits, BrushShape.of(settings), visit);
     }
 
     public enum Problem { LIMIT, RANGE, EMPTY }
@@ -88,7 +89,7 @@ public abstract class PathTool {
         if (visit != null) visit.accept(p, centers.size());
     }
 
-    final void visitLayers(Collection<BlockPos> centers, int width, int height, int depth, Box clip, Tool owner, Limits limits,
+    final void visitLayers(Collection<BlockPos> centers, int width, int height, int depth, Box clip, Tool owner, Limits limits, BrushShape shape,
                                    Consumer<BlockPos> visit) {
         long maximumCenters = centerLimit(limits);
         if (!this.width.accepts(width) || width > limits.maximum(owner, this.width)
@@ -96,7 +97,7 @@ public abstract class PathTool {
                 || depth > limits.maximum(owner, this.depth) || !this.depth.accepts(depth)
                 || (maximumCenters > 0 && centers.size() > maximumCenters)) throw new Rejected(Problem.LIMIT);
         if (height == 0 && depth == 0) throw new Rejected(Problem.EMPTY);
-        Sweep sweep = new Sweep(clip, limits, visit);
+        Sweep sweep = new Sweep(clip, limits, shape, visit);
         for (BlockPos p : centers) sweep.add(p, width, height, depth);
     }
 
@@ -104,44 +105,27 @@ public abstract class PathTool {
         final Box clip;
         final Limits limits;
         final Consumer<BlockPos> visit;
+        final BrushShape shape;
         long count;
         final Map<BlockPos, BitSet> columns = new LinkedHashMap<>();
-        Sweep(Box clip, Limits limits, Consumer<BlockPos> visit) {
+        Sweep(Box clip, Limits limits, BrushShape shape, Consumer<BlockPos> visit) {
+            this.shape = shape;
             this.clip = clip;
             this.limits = limits;
             this.visit = visit;
         }
         void add(BlockPos p, int width, int height, int depth) {
-            int low = -(width - 1) / 2, high = width / 2;
-            double middle = (low + high) * .5;
-            long bot = (long) p.getY() - depth;
-            long top = (long) p.getY() + height - 1;
-            if (clip != null) {
-                bot = Math.max(bot, clip.min.getY());
-                top = Math.min(top, clip.max.getY());
-            }
-            if (bot > top) return;
-            int x0 = clip == null ? low : Math.max(low, clip.min.getX() - p.getX());
-            int x1 = clip == null ? high : Math.min(high, clip.max.getX() - p.getX());
-            for (int x = x0; x <= x1; x++) {
-                double dx = x - middle, half = Math.sqrt(.25 * width * width - dx * dx);
-                int z0 = (int) Math.ceil(middle - half), z1 = (int) Math.floor(middle + half);
-                if (clip != null) {
-                    z0 = Math.max(z0, clip.min.getZ() - p.getZ());
-                    z1 = Math.min(z1, clip.max.getZ() - p.getZ());
+            if (height == 0 && depth == 0) return;
+            shape.stamp(p, width, height, depth).columns(clip, (x, z, bot, top) -> {
+                if (bot < 0 || top > 255) throw new Rejected(Problem.RANGE);
+                BlockPos column = new BlockPos(x, 0, z);
+                BitSet ys = columns.computeIfAbsent(column, key -> new BitSet());
+                for (int y = ys.nextClearBit((int) bot); y <= top; y = ys.nextClearBit(y + 1)) {
+                    if (limits.exceeds(Limits.BLOCKS, ++count)) throw new Rejected(Problem.LIMIT);
+                    visit.accept(column.up(y));
                 }
-                for (int z = z0; z <= z1; z++) {
-                    if (bot < 0 || top > 255) throw new Rejected(Problem.RANGE);
-                    BlockPos column = new BlockPos(p.getX() + x, 0, p.getZ() + z);
-                    BitSet ys = columns.computeIfAbsent(column, key -> new BitSet());
-                    for (int y = ys.nextClearBit((int) bot); y <= top; y = ys.nextClearBit(y + 1)) {
-                        if (limits.exceeds(Limits.BLOCKS, ++count)) throw new Rejected(Problem.LIMIT);
-                        visit.accept(column.up(y));
-                    }
-                    ys.set((int) bot, (int) top + 1);
-                }
-            }
+                ys.set((int) bot, (int) top + 1);
+            });
         }
     }
-
 }

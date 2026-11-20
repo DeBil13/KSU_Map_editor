@@ -1,5 +1,6 @@
 package dev.ksu.editor.network;
 
+import dev.ksu.editor.tool.shape.BrushShape;
 import dev.ksu.editor.tool.Mask;
 import dev.ksu.editor.tool.PenStroke;
 import dev.ksu.editor.tool.Limits;
@@ -257,15 +258,17 @@ public final class EditRequest implements IMessage {
     }
 
     private static ToolSettings readSettings(Tool tool, PacketBuffer packet) {
-        if (packet.readVarInt() != tool.parameters.size()) return null;
+        int count = packet.readVarInt();
+        if (count != tool.parameters.size() && count != tool.parameters.size() - 1) return null;
         Map<String, ToolParameter<?>> remaining = new HashMap<>();
         for (ToolParameter<?> p : tool.parameters) remaining.put(p.id, p);
         ToolSettings result = new ToolSettings(tool);
-        for (int i = 0; i < tool.parameters.size(); i++) {
+        for (int i = 0; i < count; i++) {
             ToolParameter<?> p = remaining.remove(packet.readString(ToolParameter.MAX_TOKEN_LENGTH));
             if (p == null) return null;
             result.parse(p, packet.readString(ToolParameter.MAX_TOKEN_LENGTH));
         }
-        return !packet.isReadable() && result.ready() ? result : null;
+        remaining.remove(BrushShape.PARAMETER.id);
+        return remaining.isEmpty() && !packet.isReadable() && result.ready() ? result : null;
     }
 }

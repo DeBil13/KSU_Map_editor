@@ -1,5 +1,6 @@
 package dev.ksu.editor.tool;
 
+import dev.ksu.editor.tool.shape.BrushShape;
 import dev.ksu.editor.tool.ToolParameter.Choice;
 import dev.ksu.editor.tool.ToolParameter.IntRange;
 import java.util.Collection;
@@ -64,6 +65,6 @@ public final class PenStroke extends PathTool {
 
     public static void visitBlocks(Collection<BlockPos> centers, int width, int height, int depth, Box clip, Limits limits,
                                    Consumer<BlockPos> visit) {
-        INSTANCE.visitLayers(centers, width, height, depth, clip, Tool.PEN, limits, visit);
+        INSTANCE.visitLayers(centers, width, height, depth, clip, Tool.PEN, limits, BrushShape.CYLINDER, visit);
     }
 }
