@@ -2,6 +2,8 @@ package dev.ksu.editor.client;
 
 import dev.ksu.editor.tool.BezierPath;
 import dev.ksu.editor.tool.BezierPath.Knot;
+import dev.ksu.editor.tool.ToolParameter.IntRange;
+import dev.ksu.editor.tool.ToolSettings;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -13,12 +15,78 @@ import net.minecraft.util.math.Vec3d;
 final class PathDraft {
     private final List<Knot> points = new ArrayList<>();
     final List<Knot> knots = Collections.unmodifiableList(points);
-    private final Deque<Edit> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
+    private final Deque<Change> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
     int selected = -1;
     boolean closed;
     long revision;
     private int editing = -1, selectionBefore;
     private Knot before;
+    private boolean extrusion, local;
+    private ExtrusionHandle handle;
+    private ToolSettings strokeSettings;
+    private int startValue;
+    private String previousGlobal;
+
+    boolean canExtrude() { return selected >= 0 && points.size() >= 2; }
+    boolean extruding() { return extrusion; }
+    boolean localExtrusion() { return local; }
+    ExtrusionHandle draggedHandle() { return handle; }
+
+    void toggleExtrusion() {
+        if (editing() || !canExtrude()) return;
+        extrusion = !extrusion;
+        revision++;
+    }
+
+    void toggleScope() {
+        if (!extrusion || editing()) return;
+        local = !local;
+        revision++;
+    }
+
+    void selectKnot(int index) {
+        if (editing() || selected == index) return;
+        selected = index;
+        revision++;
+    }
+
+    void beginExtrusion(ExtrusionHandle dimension, ToolSettings settings) {
+        if (!extrusion || !canExtrude() || editing()) return;
+        beginExisting(selected);
+        handle = dimension;
+        strokeSettings = settings;
+        startValue = handle.value(settings, local ? before : null);
+        previousGlobal = settings.preferred(handle.parameter(settings.tool.path));
+    }
+
+    void extrudeBy(int delta) {
+        if (handle == null) return;
+        IntRange parameter = handle.parameter(strokeSettings.tool.path);
+        int value = Math.min(strokeSettings.maximum(parameter), parameter.clamp((long) startValue + delta));
+        if (local) {
+            Integer override = value == strokeSettings.get(parameter) ? null : Integer.valueOf(value);
+            replace(value == startValue ? before : handle.set(before, override));
+        } else if (value == startValue) strokeSettings.restore(parameter, previousGlobal);
+        else strokeSettings.set(parameter, value);
+    }
+
+    private void finishGlobal() {
+        ToolSettings settings = strokeSettings;
+        IntRange parameter = handle.parameter(settings.tool.path);
+        String old = previousGlobal, next = settings.preferred(parameter);
+        if (!old.equals(next)) record(forward -> {
+            settings.restore(parameter, forward ? next : old);
+            revision++;
+        });
+    }
+
+    private void endDrag() {
+        editing = -1;
+        before = null;
+        handle = null;
+        strokeSettings = null;
+        previousGlobal = null;
+    }
 
     Vec3d selectedPoint() { return selected < 0 ? null : points.get(selected).point; }
 
@@ -75,10 +143,10 @@ final class PathDraft {
 
     void finish() {
         if (!editing()) return;
+        if (handle != null && !local) finishGlobal();
         Knot after = points.get(editing);
         if (!after.equals(before)) record(new Edit(editing, before, after, closed, closed, selectionBefore, selected));
-        editing = -1;
-        before = null;
+        endDrag();
     }
 
     void finishReorder(int destination) {
@@ -96,11 +164,11 @@ final class PathDraft {
 
     void cancelDrag() {
         if (!editing()) return;
+        if (handle != null && !local) strokeSettings.restore(handle.parameter(strokeSettings.tool.path), previousGlobal);
         if (before == null) points.remove(editing);
         else points.set(editing, before);
         selected = selectionBefore;
-        editing = -1;
-        before = null;
+        endDrag();
         revision++;
     }
 
@@ -130,14 +198,18 @@ final class PathDraft {
 
     void history(boolean forward) {
         if (editing()) { cancelDrag(); return; }
-        Deque<Edit> from = forward ? redo : undo;
+        Deque<Change> from = forward ? redo : undo;
         if (from.isEmpty()) return;
-        Edit edit = from.removeLast();
-        apply(edit, forward);
+        Change edit = from.removeLast();
+        edit.replay(forward);
         (forward ? undo : redo).addLast(edit);
     }
 
-    private void record(Edit edit) {
+    private interface Change { void replay(boolean forward); }
+
+    private void record(Edit edit) { record(forward -> apply(edit, forward)); }
+
+    private void record(Change edit) {
         undo.addLast(edit);
         redo.clear();
     }
@@ -155,14 +227,16 @@ final class PathDraft {
         }
         closed = forward ? edit.isClosed : edit.wasClosed;
         selected = forward ? edit.nextSelection : edit.previousSelection;
+        if (!canExtrude()) extrusion = false;
         revision++;
     }
 
     void clear() {
+        if (editing()) cancelDrag();
         points.clear();
         undo.clear();
         redo.clear();
-        closed = false;
+        closed = extrusion = local = false;
         editing = selected = -1;
         before = null;
         revision++;
