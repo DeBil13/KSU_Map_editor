@@ -24,6 +24,8 @@ final class WorldOverlay {
     private final FloatBuffer vector = BufferUtils.createFloatBuffer(3);
     private Vec3d origin;
     private final StructureGhost ghost = new StructureGhost();
+    final PenAxes axes = new PenAxes();
+    PenAxes.Axis highlightedAxis;
     private final PenOverlay penOverlay = new PenOverlay();
     private final Limits limits;
     WorldOverlay(Limits limits) { this.limits = limits; }
@@ -122,7 +124,10 @@ final class WorldOverlay {
         GlStateManager.popMatrix();
         if (m.penActive()) {
             m.stroke.update(m.pen, m.settings(), m.selection);
-            penOverlay.draw(m, origin, (float) mc.displayWidth / screen.width);
+            float scale = (float) mc.displayWidth / screen.width;
+            axes.update(this, m.pen.selectedPoint(), scale);
+            highlightedAxis = m.pen.editing() ? screen.penInput.activeAxis() : pointing && !look ? axes.pick(x, y) : null;
+            penOverlay.draw(m, origin, scale, axes, highlightedAxis);
         } else penOverlay.clear();
         GlStateManager.glLineWidth(1);
         GlStateManager.depthMask(true);

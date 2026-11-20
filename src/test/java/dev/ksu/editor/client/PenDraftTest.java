@@ -66,6 +66,44 @@ public class PenDraftTest {
         assertEquals(0, d.historySize(true));
     }
 
+    @Test public void exactPositionPreservesHandleOffsetsAndUsesOneUndoStep() {
+        PenDraft draft = new PenDraft();
+        add(draft, A);
+        draft.beginExisting(0);
+        draft.handle(true, A.add(1, 0, 0), true);
+        draft.finish();
+        Knot old = draft.knots.get(0);
+        Vec3d target = new Vec3d(-14.125, 255.875, 0);
+        int history = draft.historySize(false);
+        draft.positionSelected(target);
+        draft.positionSelected(target);
+        assertEquals(history + 1, draft.historySize(false));
+        assertEquals(old.moved(target), draft.knots.get(0));
+        draft.history(false);
+        assertEquals(old, draft.knots.get(0));
+        draft.history(true);
+        assertEquals(target, draft.selectedPoint());
+    }
+
+    @Test public void axisDragsIgnoreTheOtherTwoCoordinatesAndSnapAcrossZero() {
+        Vec3d knot = new Vec3d(-3.125, 64.625, -8.75);
+        for (PenAxes.Axis a : PenAxes.Axis.values()) {
+            Vec3d aligned = a.with(knot, PenAxes.snap(-1.09, .25));
+            Vec3d towards = a == PenAxes.Axis.X ? new Vec3d(0, 0, 4) : new Vec3d(4, 0, 0);
+            Vec3d near = aligned.add(towards);
+            assertEquals(a.component(aligned) - a.component(knot), a.offset(knot, near, aligned), 1e-9);
+            assertEquals(-1.0, a.component(aligned), 0);
+            for (PenAxes.Axis other : PenAxes.Axis.values())
+                if (other != a) assertEquals(other.component(knot), other.component(aligned), 0);
+            assertTrue(Double.isNaN(a.offset(knot, near, near.add(a.unit))));
+            assertTrue(Double.isNaN(a.offset(knot, near, near.add(towards))));
+        }
+        assertEquals(-.5, PenAxes.snap(-.01, 1), 0);
+        assertEquals(.5, PenAxes.snap(0, 1), 0);
+        assertEquals(-2.5, PenAxes.snap(-2.3, .5), 0);
+        assertEquals(knot, PenAxes.snap(knot, 0));
+    }
+
     @Test public void cancellingOrClickingAnExistingPointDoesNotRecordAnEdit() {
         PenDraft d = new PenDraft();
         add(d, A);

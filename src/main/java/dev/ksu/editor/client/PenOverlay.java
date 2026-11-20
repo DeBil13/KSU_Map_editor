@@ -3,6 +3,7 @@ package dev.ksu.editor.client;
 import dev.ksu.editor.tool.BezierPath;
 import dev.ksu.editor.tool.BezierPath.Knot;
 import dev.ksu.editor.tool.Mask;
+import dev.ksu.editor.tool.PenStroke;
 import java.util.HashSet;
 import java.util.Set;
 import net.minecraft.block.Block;
@@ -25,7 +26,7 @@ final class PenOverlay {
 
     void clear() { cached = null; mesh = null; }
 
-    void draw(EditorModel m, Vec3d cameraOrigin, float scale) {
+    void draw(EditorModel m, Vec3d cameraOrigin, float scale, PenAxes axes, PenAxes.Axis active) {
         PenDraft draft = m.pen;
         if (draft.knots.isEmpty()) { clear(); return; }
         BlockPos anchor = new BlockPos(draft.knots.get(0).point);
@@ -42,6 +43,7 @@ final class PenOverlay {
         for (Vec3d point : m.stroke.line) vertex(buf, point, origin, pathColor);
         Tessellator.getInstance().draw();
 
+        axes.draw(origin, PenStroke.snapStep(m.settings()), active);
         GL11.glPointSize(4 * scale);
         buf.begin(GL11.GL_POINTS, DefaultVertexFormats.POSITION_COLOR);
         for (Knot knot : draft.knots) vertex(buf, knot.point, origin, 0xe9ffff);
@@ -68,7 +70,7 @@ final class PenOverlay {
         GlStateManager.popMatrix();
     }
 
-    private static void vertex(BufferBuilder buf, Vec3d v, Vec3d origin, int color) {
+    static void vertex(BufferBuilder buf, Vec3d v, Vec3d origin, int color) {
         buf.pos(v.x - origin.x, v.y - origin.y, v.z - origin.z)
                 .color(color >> 16, (color >> 8) & 255, color & 255, 255).endVertex();
     }

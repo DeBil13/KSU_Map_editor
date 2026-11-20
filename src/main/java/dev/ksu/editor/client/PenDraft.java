@@ -20,6 +20,15 @@ final class PenDraft {
     private int editing = -1, selectionBefore;
     private Knot before;
 
+    Vec3d selectedPoint() { return selected < 0 ? null : points.get(selected).point; }
+
+    void positionSelected(Vec3d point) {
+        if (selected < 0 || editing()) return;
+        beginExisting(selected);
+        move(point);
+        finish();
+    }
+
     boolean editing() { return editing >= 0; }
     boolean hasHistory() { return !points.isEmpty() || !undo.isEmpty() || !redo.isEmpty(); }
     int historySize(boolean forward) { return (forward ? redo : undo).size(); }

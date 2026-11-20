@@ -4,6 +4,7 @@ import dev.ksu.editor.structure.SchematicIO;
 import dev.ksu.editor.structure.StructureAction;
 import dev.ksu.editor.structure.StructureData;
 import dev.ksu.editor.tool.Box;
+import dev.ksu.editor.tool.PenStroke;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
@@ -15,11 +16,12 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
 import org.lwjgl.input.Keyboard;
 
 /** Local modal. Mouse and keyboard stay here until the user accepts or cancels. */
-final class StructureDialog extends Gui {
-    enum Mode { BOUNDS, POSITION, OPEN, SAVE }
+final class EditorDialog extends Gui {
+    enum Mode { BOUNDS, POSITION, KNOT, OPEN, SAVE }
     private static final int WIDTH = 218, ROW = 13, VISIBLE = 6;
     private final Minecraft mc = Minecraft.getMinecraft();
     private final FontRenderer font = mc.fontRenderer;
@@ -34,20 +36,26 @@ final class StructureDialog extends Gui {
     private boolean blocksOnly;
     private String error = "";
 
-    StructureDialog(Mode mode, EditorModel model, BlockPos fallback, StructureData export, Runnable close) {
+    EditorDialog(Mode mode, EditorModel model, BlockPos fallback, StructureData export, Runnable close) {
         this.mode = mode;
         this.model = model;
         this.export = export;
         this.close = close;
         library = new SchematicLibrary(mc.gameDir.toPath(), model.limits);
-        fields = new GuiTextField[mode == Mode.BOUNDS ? 6 : mode == Mode.POSITION ? 3 : 1];
+        fields = new GuiTextField[mode == Mode.BOUNDS ? 6 : coordinates() ? 3 : 1];
         for (int i = 0; i < fields.length; i++) {
             GuiTextField field = new GuiTextField(i, font, 0, 0, coordinates() ? 55 : WIDTH - 16, 13);
-            field.setMaxStringLength(coordinates() ? 9 : 128);
-            if (coordinates()) field.setValidator(value -> value.matches("-?[0-9]*"));
+            field.setMaxStringLength(mode == Mode.KNOT ? 32 : coordinates() ? 9 : 128);
+            if (mode == Mode.KNOT) field.setValidator(value -> value.matches("[0-9eE+.,-]*"));
+            else if (coordinates()) field.setValidator(value -> value.matches("-?[0-9]*"));
             fields[i] = field;
         }
-        if (coordinates()) {
+        if (mode == Mode.KNOT) {
+            Vec3d p = model.pen.selectedPoint();
+            fields[0].setText(Double.toString(p.x));
+            fields[1].setText(Double.toString(p.y));
+            fields[2].setText(Double.toString(p.z));
+        } else if (coordinates()) {
             Box box = model.selection;
             for (int row = 0; row < fields.length / 3; row++) {
                 BlockPos point = mode == Mode.POSITION ? model.placement.origin : box == null ? fallback : row == 0 ? box.min : box.max;
@@ -63,8 +71,8 @@ final class StructureDialog extends Gui {
     }
 
     private static String tr(String key) { return EditorDesk.tr(key); }
-    private boolean coordinates() { return mode == Mode.POSITION || mode == Mode.BOUNDS; }
-    private int height() { return mode == Mode.OPEN ? 184 : mode == Mode.BOUNDS ? 112 : mode == Mode.POSITION ? 94 : 82; }
+    private boolean coordinates() { return mode == Mode.POSITION || mode == Mode.BOUNDS || mode == Mode.KNOT; }
+    private int height() { return mode == Mode.OPEN ? 184 : mode == Mode.BOUNDS ? 112 : coordinates() ? 94 : 82; }
 
     void layout(int w, int h) {
         x = (w - WIDTH) / 2;
@@ -91,7 +99,12 @@ final class StructureDialog extends Gui {
         GuiTextField field = fields[focused];
         if (coordinates() && (code == Keyboard.KEY_UP || code == Keyboard.KEY_DOWN)) {
             int step = (code == Keyboard.KEY_UP ? 1 : -1) * (GuiScreen.isShiftKeyDown() ? 16 : 1);
-            try { field.setText(Integer.toString(Math.addExact(Integer.parseInt(field.getText()), step))); }
+            try {
+                if (mode == Mode.KNOT) {
+                    double grid = PenStroke.snapStep(model.settings());
+                    field.setText(Double.toString(decimal(field) + step * (grid == 0 ? 1 : grid)));
+                } else field.setText(Integer.toString(Math.addExact(Integer.parseInt(field.getText()), step)));
+            }
             catch (ArithmeticException | NumberFormatException ignored) { return; }
             focus(focused);
         } else field.textboxKeyTyped(typed, code);
@@ -136,17 +149,29 @@ final class StructureDialog extends Gui {
         return new BlockPos(px, py, pz);
     }
 
+    private static double decimal(GuiTextField field) {
+        return Double.parseDouble(field.getText().replace(',', '.'));
+    }
+
+    private Vec3d knotPosition() {
+        double px = decimal(fields[0]), py = decimal(fields[1]), pz = decimal(fields[2]);
+        if (!(Math.abs(px) <= 30000000 && py >= 0 && py < 256 && Math.abs(pz) <= 30000000))
+            throw new NumberFormatException();
+        return new Vec3d(px, py, pz);
+    }
+
     private void accept() {
         if (model.pending) return;
         try {
             switch (mode) {
                 case BOUNDS: model.bounds(point(0), point(3)); break;
+                case KNOT: model.pen.positionSelected(knotPosition()); break;
                 case POSITION: model.placement.origin = point(0); break;
                 case OPEN: model.structure(StructureAction.IMPORT, library.load(fields[0].getText(), blocksOnly)); break;
                 case SAVE: model.note("ksu.files.saved", library.save(fields[0].getText(), export)); break;
             }
             close.run();
-        } catch (NumberFormatException ex) { error = tr("ksu.fs.coords"); }
+        } catch (NumberFormatException ex) { error = tr(mode == Mode.KNOT ? "ksu.pen.coordsError" : "ksu.fs.coords"); }
         catch (SchematicIO.Problem ex) { error = tr("ksu.fs." + ex.key); }
         catch (IOException ex) { error = tr("ksu.fs.io"); }
     }

@@ -20,7 +20,17 @@ public final class PenStroke {
     public static final IntRange PEN_DEPTH = new IntRange("pen_depth", 0, 0);
     public static final String LINKED = "linked", FREE = "free";
     public static final Choice PEN_HANDLES = new Choice("pen_handles", LINKED, LINKED, FREE);
-    static final ToolParameter<?>[] OPTIONS = {PEN_HEIGHT, PEN_DEPTH, PEN_HANDLES, ToolParameters.ADJACENT};
+    public static final Choice PEN_SNAP = new Choice("pen_snap", "block", "block", "half", "quarter", FREE);
+    static final ToolParameter<?>[] OPTIONS = {PEN_HEIGHT, PEN_DEPTH, PEN_SNAP, PEN_HANDLES, ToolParameters.ADJACENT};
+
+    public static double snapStep(ToolSettings settings) {
+        switch (settings.get(PEN_SNAP)) {
+            case "block": return 1;
+            case "half": return .5;
+            case "quarter": return .25;
+            default: return 0;
+        }
+    }
 
     public enum Problem { LIMIT, RANGE, EMPTY }
 

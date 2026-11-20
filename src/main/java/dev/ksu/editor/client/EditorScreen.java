@@ -32,7 +32,7 @@ final class EditorScreen extends GuiScreen {
     final INetHandler connection;
     EditorCamera camera;
     private BlockInventory inventory;
-    private StructureDialog dialog;
+    private EditorDialog dialog;
     private GuiTextField numberField;
     private ToolSettings numberOwner;
     private ToolParameter.IntRange numberParameter;
@@ -65,15 +65,16 @@ final class EditorScreen extends GuiScreen {
         return dialog == null && numberField == null && inventory == null && x >= 0 && x < width && y >= 0 && y < height - FloatingPanel.FOOTER && desk.at(x, y) == null;
     }
 
-    private void openDialog(StructureDialog.Mode mode, StructureData data) {
+    private void openDialog(EditorDialog.Mode mode, StructureData data) {
         if (model.pending || dialog != null || inventory != null || numberField != null) return;
+        if (mode == EditorDialog.Mode.KNOT && (!model.penActive() || model.pen.selected < 0 || model.pen.editing())) return;
         painting = false;
         model.pen.cancelDrag();
         camera.endLook();
         desk.release();
         lastTip = "";
         BlockPos fallback = worldOverlay.inspected == null ? mc.player.getPosition() : worldOverlay.inspected;
-        dialog = new StructureDialog(mode, model, fallback, data, this::closeDialog);
+        dialog = new EditorDialog(mode, model, fallback, data, this::closeDialog);
         dialog.layout(width, height);
         previousRepeat = Keyboard.areRepeatEventsEnabled();
         Keyboard.enableRepeatEvents(true);
@@ -211,13 +212,14 @@ final class EditorScreen extends GuiScreen {
             Placement p = model.placement;
             if (!p.kind.usesSource() && worldOverlay.inspected != null) p.origin = worldOverlay.inspected.up();
             desk.showOperations();
-        } else if (reply.result == EditorReply.Result.EXPORT_READY) openDialog(StructureDialog.Mode.SAVE, reply.data);
+        } else if (reply.result == EditorReply.Result.EXPORT_READY) openDialog(EditorDialog.Mode.SAVE, reply.data);
         if (reply.result != EditorReply.Result.CHANGED) painting = false;
         desk.refresh(width, height);
     }
 
     @Override public void drawScreen(int x, int y, float partialTicks) {
         int mx = camera.looking || dialog != null || numberField != null || inventory != null ? -1 : x, my = mx == -1 ? -1 : y;
+        if (model.penActive()) worldOverlay.axes.labels(fontRenderer, width, height, worldOverlay.highlightedAxis);
         String tip = desk.draw(mx, my);
         if (camera.looking) {
             int cx = width / 2, cy = height / 2;
@@ -376,6 +378,7 @@ final class EditorScreen extends GuiScreen {
             if (model.penActive()) { model.applyPen(); return; }
         }
         if (model.penActive() && !model.pending) {
+            if (EditorKeys.PEN_POSITION.isActiveAndMatches(code)) { openDialog(EditorDialog.Mode.KNOT, null); return; }
             if (EditorKeys.PEN_CLOSE.isActiveAndMatches(code)) { model.pen.toggleClosed(); return; }
             if (EditorKeys.PEN_AUTO.isActiveAndMatches(code)) { model.pen.setHandles(true); return; }
             if (EditorKeys.DELETE.isActiveAndMatches(code)) { model.pen.remove(); return; }

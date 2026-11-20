@@ -26,7 +26,7 @@ final class EditorDesk {
     private final Configuration layout;
     private final FloatingPanel tools, options, mask, target, palette, active, operations, manager;
     private final List<FloatingPanel> managed;
-    private final Consumer<StructureDialog.Mode> dialog;
+    private final Consumer<EditorDialog.Mode> dialog;
     private final List<FloatingPanel> windows = new ArrayList<>();
     private final EditorModel model;
     private final Consumer<Pick> inventory;
@@ -40,7 +40,7 @@ final class EditorDesk {
     private boolean resizing;
     private int offsetX, offsetY, viewW, viewH;
 
-    EditorDesk(EditorModel model, WorldOverlay overlay, Consumer<Pick> inventory, Consumer<ToolParameter.IntRange> editNumber, Consumer<StructureDialog.Mode> dialog) {
+    EditorDesk(EditorModel model, WorldOverlay overlay, Consumer<Pick> inventory, Consumer<ToolParameter.IntRange> editNumber, Consumer<EditorDialog.Mode> dialog) {
         this.dialog = dialog;
         this.editNumber = editNumber;
         this.model = model;
@@ -160,7 +160,7 @@ final class EditorDesk {
             }
         }
         ClientToolControls controls = ClientToolControls.active(model);
-        if (controls != null) controls.populate(options, model);
+        if (controls != null) controls.populate(options, model, dialog);
         displayedControls = controls == null ? -1 : controls.revision(model);
         // The clip applies to every tool independently of its settings.
         if (model.selection != null) options.row(model.selection.dimensions(), "actions/clear", ItemStack.EMPTY,
@@ -192,13 +192,13 @@ final class EditorDesk {
         operations.begin(preview == null ? tr("ksu.ui.operations") : tr("ksu.stage." + preview.kind.name().toLowerCase(Locale.ROOT)));
         boolean selected = model.selection != null;
         if (preview == null) {
-            tile("bounds", true, () -> dialog.accept(StructureDialog.Mode.BOUNDS));
+            tile("bounds", true, () -> dialog.accept(EditorDialog.Mode.BOUNDS));
             command("copy", selected, StructureAction.COPY);
             command("cut", selected, StructureAction.CUT);
             command("paste", model.hasClipboard, StructureAction.PASTE);
             command("transform", selected, StructureAction.TRANSFORM);
             command("delete", selected, StructureAction.DELETE);
-            tile("import", true, () -> dialog.accept(StructureDialog.Mode.OPEN));
+            tile("import", true, () -> dialog.accept(EditorDialog.Mode.OPEN));
             command("export", selected, StructureAction.EXPORT);
             return;
         }
@@ -208,7 +208,7 @@ final class EditorDesk {
                     false, () -> preview.axis = (preview.axis + 1) % 3);
             String coords = preview.origin.getX() + " " + preview.origin.getY() + " " + preview.origin.getZ();
             operations.row(coords, "actions/bounds", ItemStack.EMPTY, tr("ksu.preview.positionTip", coords),
-                    false, () -> dialog.accept(StructureDialog.Mode.POSITION));
+                    false, () -> dialog.accept(EditorDialog.Mode.POSITION));
             tile("left", true, () -> model.orient(preview.orientation.rotate(preview.axis, -1)));
             tile("right", true, () -> model.orient(preview.orientation.rotate(preview.axis, 1)));
             tile("reverse", true, () -> model.orient(preview.orientation.rotate(preview.axis, 2)));

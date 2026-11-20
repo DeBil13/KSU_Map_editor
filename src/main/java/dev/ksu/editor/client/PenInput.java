@@ -8,12 +8,16 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
 
-/** Screen-space hit testing and mouse capture on the camera-facing plane through the grabbed point. */
+/** Captures a knot, tangent or world axis until the edit gesture ends. */
 final class PenInput {
     private enum Part { POINT, IN, OUT }
     private final EditorModel model;
     private final WorldOverlay view;
     private Part part;
+    private PenAxes.Axis axis;
+    private double grabOffset, grid;
+
+    PenAxes.Axis activeAxis() { return model.pen.editing() ? axis : null; }
     private Vec3d base, planeNormal, firstIntersection;
     private int startX, startY;
     private double threshold;
@@ -30,6 +34,31 @@ final class PenInput {
         if (near == null || far == null) return;
         planeNormal = far.subtract(near).normalize();
         Target picked = target(x, y, 6 * guiScale);
+        axis = null;
+        grid = PenStroke.snapStep(model.settings());
+        startX = x;
+        startY = y;
+        threshold = 2.5 * guiScale;
+        dragged = closeOnClick = false;
+        firstIntersection = null;
+        if (picked == null && d.selected >= 0) {
+            view.axes.update(view, d.selectedPoint(), guiScale);
+            axis = view.axes.pick(x, y);
+            if (axis != null) {
+                base = d.selectedPoint();
+                double offset = axisOffset(x, y);
+                if (!Double.isFinite(offset)) return;
+                if (GuiScreen.isShiftKeyDown()) {
+                    if (d.closed) { model.note("ksu.pen.reopen"); return; }
+                    grabOffset = 0;
+                    d.beginNew(onAxis(offset));
+                } else {
+                    grabOffset = offset;
+                    d.beginExisting(d.selected);
+                }
+                return;
+            }
+        }
         boolean adding = picked == null;
         if (adding && d.closed) { model.note("ksu.pen.reopen"); return; }
         if (adding) {
@@ -51,13 +80,17 @@ final class PenInput {
         }
         firstIntersection = intersect(x, y, base);
         if (firstIntersection == null) return;
-        startX = x;
-        startY = y;
-        threshold = 2.5 * guiScale;
-        dragged = false;
         closeOnClick = !adding && part == Part.POINT && picked.index == 0 && !d.closed && d.knots.size() >= 3;
         if (adding) d.beginNew(base);
         else d.beginExisting(picked.index);
+    }
+
+    private double axisOffset(int x, int y) {
+        return axis.offset(base, view.unproject(x, y, 0), view.unproject(x, y, .9f));
+    }
+
+    private Vec3d onAxis(double offset) {
+        return axis.with(base, PenAxes.snap(axis.component(base) + offset - grabOffset, grid));
     }
 
     private Vec3d intersect(int x, int y, Vec3d through) {
@@ -71,13 +104,22 @@ final class PenInput {
     }
 
     void drag(int x, int y) {
-        if (!model.pen.editing() || firstIntersection == null) return;
+        if (!model.pen.editing()) return;
         if (!dragged && Math.hypot(x - startX, y - startY) < threshold) return;
+        if (axis != null) {
+            double offset = axisOffset(x, y);
+            if (Double.isFinite(offset)) {
+                dragged = true;
+                model.pen.move(onAxis(offset));
+            }
+            return;
+        }
+        if (firstIntersection == null) return;
         Vec3d now = intersect(x, y, base);
         if (now == null) return;
         dragged = true;
         Vec3d destination = base.add(now.subtract(firstIntersection));
-        if (part == Part.POINT) model.pen.move(destination);
+        if (part == Part.POINT) model.pen.move(PenAxes.snap(destination, grid));
         else model.pen.handle(part == Part.OUT, destination,
                 PenStroke.LINKED.equals(model.settings().get(PenStroke.PEN_HANDLES)));
     }
