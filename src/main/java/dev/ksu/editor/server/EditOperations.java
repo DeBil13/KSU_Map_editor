@@ -39,30 +39,33 @@ final class EditOperations {
     }
 
     private static void line(EntityPlayerMP player, Box clip, EditRequest r, ChangeSet out) {
-        if (r.a.distanceSq(r.b) > Limits.MAX_LINE * Limits.MAX_LINE) throw new EditFailure(Result.LIMIT);
-        place(player, clip, r, out, Footprints.line(r.a, r.b, r.settings.get(DIAMETER)));
+        if (!Footprints.lineAllowed(r.a, r.b, ServerRules.current())) throw new EditFailure(Result.LIMIT);
+        IBlockState fill = material(player, r);
+        Footprints.visitLine(r.a, r.b, r.settings.get(DIAMETER), clip, p -> place(player, clip, r, out, p, fill));
     }
 
     private static void pen(EntityPlayerMP player, Box clip, EditRequest r, ChangeSet out) {
-        if (r.penCenters.isEmpty() || r.penCenters.size() > Limits.BLOCKS) throw new EditFailure(Result.INVALID);
+        if (r.penCenters.isEmpty() || ServerRules.current().exceeds(Limits.CENTERS, r.penCenters.size())) throw new EditFailure(Result.INVALID);
         for (BlockPos center : r.penCenters) ChangeSet.checkLocation(player, center);
         try {
-            place(player, clip, r, out, PenStroke.blocks(r.penCenters, r.settings.get(PenStroke.PEN_WIDTH), r.settings.get(PenStroke.PEN_HEIGHT), clip));
+            IBlockState fill = material(player, r);
+            PenStroke.visitBlocks(r.penCenters, r.settings.get(PenStroke.PEN_WIDTH), r.settings.get(PenStroke.PEN_HEIGHT),
+                    clip, ServerRules.current(), p -> place(player, clip, r, out, p, fill));
         } catch (PenStroke.Rejected shape) {
             throw new EditFailure(shape.reason == PenStroke.Problem.RANGE ? Result.RANGE : Result.LIMIT);
         }
     }
 
-    private static void place(EntityPlayerMP player, Box clip, EditRequest r, ChangeSet out, Iterable<BlockPos> positions) {
+    private static IBlockState material(EntityPlayerMP player, EditRequest r) {
         WorldServer world = player.getServerWorld();
         IBlockState fill = Block.BLOCK_STATE_IDS.getByValue(r.material);
         if (!LineMaterial.canPlace(fill, world, r.a)) throw new EditFailure(Result.MATERIAL);
-        for (BlockPos p : positions) {
-            if (clip != null && !clip.contains(p)) continue;
-            ChangeSet.checkLocation(player, p);
-            IBlockState before = world.getBlockState(p);
-            if (accepts(r, before)) out.add(player, clip, p, fill);
-        }
+        return fill;
+    }
+
+    private static void place(EntityPlayerMP player, Box clip, EditRequest r, ChangeSet out, BlockPos p, IBlockState fill) {
+        ChangeSet.checkLocation(player, p);
+        if (accepts(r, player.world.getBlockState(p))) out.add(player, clip, p, fill);
     }
 
     private static boolean accepts(EditRequest r, IBlockState before) {
@@ -77,24 +80,30 @@ final class EditOperations {
         if (leveling) {
             if (FIXED.equals(settings.get(HEIGHT_SOURCE))) targetY = settings.get(HEIGHT);
         } else step = settings.get(STEP) * (settings.tool == Tool.RAISE ? 1 : -1);
-        for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) {
-            if (dx * dx + dz * dz > radius * radius) continue;
-            BlockPos center = r.a.add(dx, 0, dz);
-            if (clip != null && (center.getX() < clip.min.getX() || center.getX() > clip.max.getX()
-                    || center.getZ() < clip.min.getZ() || center.getZ() > clip.max.getZ())) continue;
-            ChangeSet.checkLocation(player, center);
-            BlockPos top = surface(player.getServerWorld(), center);
-            if (top == null) continue;
-            IBlockState soil = player.world.getBlockState(top);
-            if (!accepts(r, soil)) continue;
-            int delta = leveling ? Math.max(-Limits.LEVEL_STEP, Math.min(Limits.LEVEL_STEP, targetY - top.getY())) : step;
-            shapeColumn(player, clip, out, top, soil, delta);
+        int levelStep = ServerRules.current().bound(Limits.LEVEL_STEP, player.world.getHeight());
+        long minX = clip == null ? -radius : Math.max(-radius, clip.min.getX() - r.a.getX());
+        long maxX = clip == null ? radius : Math.min(radius, clip.max.getX() - r.a.getX());
+        for (long dx = minX; dx <= maxX; dx++) {
+            long half = (long) Math.sqrt((long) radius * radius - dx * dx);
+            long minZ = clip == null ? -half : Math.max(-half, clip.min.getZ() - r.a.getZ());
+            long maxZ = clip == null ? half : Math.min(half, clip.max.getZ() - r.a.getZ());
+            for (long dz = minZ; dz <= maxZ; dz++) {
+                BlockPos center = r.a.add(dx, 0, dz);
+                ChangeSet.checkLocation(player, center);
+                BlockPos top = surface(player.getServerWorld(), center);
+                if (top == null) continue;
+                IBlockState soil = player.world.getBlockState(top);
+                if (!accepts(r, soil)) continue;
+                int delta = leveling ? Math.max(-levelStep, Math.min(levelStep, targetY - top.getY())) : step;
+                shapeColumn(player, clip, out, top, soil, delta);
+            }
         }
     }
 
     // Nearest exposed solid surface to the clicked altitude, also usable on cave floors.
     private static BlockPos surface(WorldServer world, BlockPos center) {
-        for (int d = 0; d <= Limits.SURFACE_SEARCH; d++) {
+        int search = ServerRules.current().bound(Limits.SEARCH, world.getHeight() - 1);
+        for (int d = 0; d <= search; d++) {
             BlockPos above = center.up(d);
             if (isSurface(world, above)) return above;
             BlockPos below = center.down(d);

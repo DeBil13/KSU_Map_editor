@@ -1,6 +1,7 @@
 package dev.ksu.editor.structure;
 
 import com.google.common.io.ByteStreams;
+import dev.ksu.editor.tool.Limits;
 import java.io.*;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -13,7 +14,6 @@ import net.minecraft.util.ResourceLocation;
 
 /** Classic MCEdit / Schematica Alpha files with legacy 12-bit block IDs and four metadata bits. */
 public final class SchematicIO {
-    public static final int MAX_BYTES = 2 * 1024 * 1024;
 
     public static final class Problem extends IOException {
         public final String key;
@@ -25,13 +25,24 @@ public final class SchematicIO {
     }
 
     public static StructureData read(InputStream file, boolean blocksOnly) throws IOException {
-        try (DataInputStream in = new DataInputStream(ByteStreams.limit(new GZIPInputStream(file), MAX_BYTES))) {
-            NBTTagCompound tag = CompressedStreamTools.read(in, new NBTSizeTracker(MAX_BYTES));
+        return read(file, blocksOnly, Limits.UNLIMITED);
+    }
+
+    public static StructureData read(InputStream file, boolean blocksOnly, Limits limits) throws IOException {
+        try (GZIPInputStream gzip = new GZIPInputStream(file)) {
+            long max = limits.get(Limits.FILE_BYTES);
+            InputStream bounded = max == 0 || max == Long.MAX_VALUE ? gzip : ByteStreams.limit(gzip, max + 1);
+            byte[] raw = ByteStreams.toByteArray(bounded);
+            if (limits.exceeds(Limits.FILE_BYTES, raw.length)) throw new Problem("size");
+            // NBT charges object overhead as well as bytes. Base its allocation guard on actual input received.
+            DataInputStream in = new DataInputStream(new ByteArrayInputStream(raw));
+            NBTTagCompound tag = CompressedStreamTools.read(in, new NBTSizeTracker(1024L + 128L * raw.length));
             if (tag.hasKey("Materials") && !"Alpha".equals(tag.getString("Materials"))) throw new Problem("format");
             int x = tag.getShort("Width"), y = tag.getShort("Height"), z = tag.getShort("Length");
             int n;
             try { n = StructureData.volume(x, y, z); }
             catch (IllegalArgumentException ex) { throw new Problem("size"); }
+            if (limits.exceeds(Limits.VOLUME, n)) throw new Problem("size");
             for (String name : new String[]{"Entities", "TileEntities"}) {
                 if (!tag.hasKey(name)) continue;
                 if (!tag.hasKey(name, 9)) throw new Problem("format");
@@ -40,7 +51,7 @@ public final class SchematicIO {
                 if (!blocksOnly && list.tagCount() > 0) throw new Problem("entities");
             }
             byte[] ids = tag.getByteArray("Blocks"), data = tag.getByteArray("Data"), add = tag.getByteArray("AddBlocks");
-            if (ids.length != n || data.length != n || tag.hasKey("AddBlocks") && (add.length < (n + 1) / 2
+            if (ids.length != n || data.length != n || tag.hasKey("AddBlocks") && (add.length < (n + 1L) / 2
                     || add.length > n / 2 + 1)) throw new Problem("format");
 
             int[] remap = new int[4096];
@@ -88,13 +99,14 @@ public final class SchematicIO {
     }
 
     public static void write(StructureData blocks, OutputStream file) throws IOException {
+        if (blocks.width > Short.MAX_VALUE || blocks.length > Short.MAX_VALUE) throw new Problem("format");
         if (blocks.skippedCount() != 0) throw new Problem("entities");
         NBTTagCompound tag = new NBTTagCompound(), mapping = new NBTTagCompound();
         tag.setShort("Width", (short) blocks.width);
         tag.setShort("Height", (short) blocks.height);
         tag.setShort("Length", (short) blocks.length);
         tag.setString("Materials", "Alpha");
-        byte[] ids = new byte[blocks.size()], data = new byte[ids.length], add = new byte[(ids.length + 1) / 2];
+        byte[] ids = new byte[blocks.size()], data = new byte[ids.length], add = new byte[(int) ((ids.length + 1L) / 2)];
         boolean highIds = false;
         for (int i = 0; i < ids.length; i++) {
             char code = blocks.code(i);

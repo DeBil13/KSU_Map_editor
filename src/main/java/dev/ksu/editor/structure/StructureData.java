@@ -34,8 +34,7 @@ public final class StructureData {
     }
 
     public static int volume(int x, int y, int z) {
-        if (x < 1 || y < 1 || z < 1 || x > Limits.BLOCKS || y > 256 || z > Limits.BLOCKS
-                || (long) x * y * z > Limits.BLOCKS) throw new IllegalArgumentException("volume");
+        if (x < 1 || y < 1 || z < 1 || y > 256 || (long) x * z > Integer.MAX_VALUE / y) throw new IllegalArgumentException("volume");
         return x * y * z;
     }
 
@@ -86,20 +85,24 @@ public final class StructureData {
     }
 
     public void write(ByteBuf buf) {
-        buf.writeShort(width).writeShort(height).writeShort(length);
+        buf.writeInt(width).writeInt(height).writeInt(length);
         for (char block : blocks) buf.writeShort(block);
         byte[] mask = skipped.toByteArray();
-        buf.writeShort(mask.length).writeBytes(mask);
+        buf.writeInt(mask.length).writeBytes(mask);
     }
 
     public static StructureData read(ByteBuf buf) {
-        int x = buf.readUnsignedShort(), y = buf.readUnsignedShort(), z = buf.readUnsignedShort();
+        return read(buf, Limits.UNLIMITED);
+    }
+
+    public static StructureData read(ByteBuf buf, Limits limits) {
+        int x = buf.readInt(), y = buf.readInt(), z = buf.readInt();
         int count = volume(x, y, z);
-        if (buf.readableBytes() < count * 2) throw new IllegalArgumentException("truncated structure");
+        if (limits.exceeds(Limits.VOLUME, count) || buf.readableBytes() < (long) count * 2 + 4) throw new IllegalArgumentException("truncated structure");
         char[] blocks = new char[count];
         for (int i = 0; i < count; i++) blocks[i] = (char) buf.readUnsignedShort();
-        int maskSize = buf.readUnsignedShort();
-        if (maskSize > (count + 7) / 8 || maskSize > buf.readableBytes()) throw new IllegalArgumentException("skip mask");
+        int maskSize = buf.readInt();
+        if (maskSize < 0 || maskSize > (count + 7L) / 8 || maskSize > buf.readableBytes()) throw new IllegalArgumentException("skip mask");
         byte[] mask = new byte[maskSize];
         buf.readBytes(mask);
         return new StructureData(x, y, z, blocks, BitSet.valueOf(mask));

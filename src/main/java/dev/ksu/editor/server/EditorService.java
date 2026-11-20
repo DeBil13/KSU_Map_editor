@@ -1,6 +1,7 @@
 package dev.ksu.editor.server;
 
 import dev.ksu.editor.network.*;
+import io.netty.buffer.ByteBuf;
 import dev.ksu.editor.network.EditorReply.Result;
 import dev.ksu.editor.tool.*;
 import dev.ksu.editor.structure.*;
@@ -17,6 +18,37 @@ public final class EditorService {
     public static final EditorService INSTANCE = new EditorService();
     private final Map<UUID, Session> sessions = new HashMap<>();
     private long sequence;
+
+    public void receivePart(EntityPlayerMP player, EditTransfer part) {
+        UUID id = player.getUniqueID();
+        Session s = sessions.get(id);
+        if (!AccessList.allows(player) || !player.isEntityAlive()) {
+            discard(id);
+            if (part.offset == 0) send(player, null, Result.DENIED, part.session, 0);
+            return;
+        }
+        if (s == null || s.id != part.session || s.dimension != player.dimension) {
+            if (part.offset == 0) send(player, null, Result.CLOSED, part.session, 0);
+            return;
+        }
+        try {
+            if (part.kind == EditTransfer.Kind.REPLY) throw new IllegalArgumentException("unexpected reply");
+            ByteBuf bytes = s.uploads.append(part, ServerRules.current());
+            if (bytes == null) return;
+            try {
+                EditRequest r = new EditRequest();
+                r.read(bytes, ServerRules.current());
+                boolean matches = part.kind == EditTransfer.Kind.PEN
+                        ? r.action == EditRequest.Action.APPLY && r.settings != null && r.settings.tool == Tool.PEN
+                        : r.action == EditRequest.Action.STRUCTURE && r.operation == StructureAction.IMPORT;
+                if (!matches || r.session != s.id || bytes.isReadable()) throw new IllegalArgumentException("invalid transfer");
+                handle(player, r);
+            } finally { bytes.release(); }
+        } catch (IllegalArgumentException | IndexOutOfBoundsException invalid) {
+            s.uploads.clear();
+            send(player, s, Result.INVALID, s.id, 0);
+        }
+    }
 
     public void handle(EntityPlayerMP player, EditRequest r) {
         if (r.action == null) return;
@@ -66,7 +98,8 @@ public final class EditorService {
             }
             long tick = player.getServerWorld().getTotalWorldTime();
             if (tick < s.nextEdit) throw new EditFailure(Result.BUSY);
-            s.nextEdit = tick + 2;
+            long delay = ServerRules.current().get(Limits.COOLDOWN);
+            s.nextEdit = tick + Math.min(delay, Long.MAX_VALUE - tick);
             if (r.action == EditRequest.Action.STRUCTURE) {
                 structure(player, s, r);
                 return;
@@ -79,11 +112,14 @@ public final class EditorService {
             }
 
             if (r.settings == null) throw new EditFailure(Result.INVALID);
+            if (!r.settings.allowedBy(ServerRules.current())) throw new EditFailure(Result.LIMIT);
             ChangeSet.checkLocation(player, r.a);
             Tool tool = r.settings.tool;
             if (tool.twoPoints) ChangeSet.checkLocation(player, r.b);
             if (tool == Tool.SELECT) {
-                s.selection = new Box(r.a, r.b);
+                Box selection = new Box(r.a, r.b);
+                if (selection.exceedsVolume(ServerRules.current().get(Limits.VOLUME))) throw new EditFailure(Result.LIMIT);
+                s.selection = selection;
                 send(player, s, Result.SELECTED, s.id, 0);
                 return;
             }
@@ -133,7 +169,7 @@ public final class EditorService {
     private void send(EntityPlayerMP player, Session s, Result result, long token, int count, StructureData data) {
         EditorReply reply = new EditorReply(result, token, player.dimension);
         reply.count = count;
-        reply.reach = ServerRules.reach();
+        reply.limits = ServerRules.current();
         if (s != null) {
             reply.data = data;
             reply.clipboard = s.structures.clipboard != null;
@@ -155,7 +191,7 @@ public final class EditorService {
 
     private Session discard(UUID id) {
         Session s = sessions.remove(id);
-        if (s != null) s.chunks.clear();
+        if (s != null) { s.uploads.clear(); s.chunks.clear(); }
         return s;
     }
 
@@ -185,13 +221,14 @@ public final class EditorService {
         if (e.getEntityLiving() instanceof EntityPlayerMP) revoke((EntityPlayerMP) e.getEntityLiving());
     }
 
-    public void reset() { sessions.clear(); }
+    public void reset() { for (Session s : sessions.values()) s.uploads.clear(); sessions.clear(); }
 
     private static final class Session {
         final long id;
         final int dimension;
         final Deque<ChangeSet> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
         final CameraChunks chunks;
+        final EditTransfer.Inbox uploads = new EditTransfer.Inbox();
         final StructureSession structures = new StructureSession();
         long nextEdit;
         Box selection;
@@ -205,7 +242,7 @@ public final class EditorService {
         void apply(EntityPlayerMP player, ChangeSet changes) {
             changes.apply(player, true);
             undo.addLast(changes);
-            if (undo.size() > Limits.HISTORY) undo.removeFirst();
+            if (ServerRules.current().exceeds(Limits.HISTORY, undo.size())) undo.removeFirst();
             redo.clear();
         }
 

@@ -2,6 +2,7 @@ package dev.ksu.editor.client;
 
 import dev.ksu.editor.CommonProxy;
 import dev.ksu.editor.network.*;
+import io.netty.buffer.ByteBuf;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.INetHandler;
 import net.minecraft.util.MovementInput;
@@ -36,6 +37,22 @@ public final class ClientProxy extends CommonProxy {
             opening = mc.getConnection();
             EditorChannel.request(new EditRequest(EditRequest.Action.OPEN, 0));
         }
+    }
+
+    @Override public void receivePart(INetHandler connection, EditTransfer part) {
+        Minecraft mc = Minecraft.getMinecraft();
+        mc.addScheduledTask(() -> {
+            EditorScreen screen = current();
+            if (screen == null || connection != mc.getConnection() || part.kind != EditTransfer.Kind.REPLY
+                    || part.session != screen.model.token) return;
+            ByteBuf bytes = screen.downloads.append(part, screen.model.limits);
+            if (bytes == null) return;
+            try {
+                EditorReply reply = new EditorReply();
+                reply.read(bytes, screen.model.limits);
+                if (reply.session == part.session && !bytes.isReadable()) receive(connection, reply);
+            } finally { bytes.release(); }
+        });
     }
 
     @Override public void receive(INetHandler connection, EditorReply reply) {

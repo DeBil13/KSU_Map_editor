@@ -40,7 +40,7 @@ final class CameraChunks {
     }
 
     private boolean inReach(BlockPos pos) {
-        int reach = ServerRules.reach();
+        long reach = ServerRules.reach();
         // The client quantizes the eye to whole blocks.
         return reach == 0 || player.getDistanceSq(pos) <= (reach + 2.0) * (reach + 2.0);
     }

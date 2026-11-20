@@ -20,6 +20,7 @@ final class StructureSession {
 
     static StructureData capture(EntityPlayerMP player, Box box) {
         if (box == null) throw new EditFailure(Result.NO_SELECTION);
+        if (box.exceedsVolume(ServerRules.current().get(Limits.VOLUME))) throw new EditFailure(Result.LIMIT);
         int w = box.max.getX() - box.min.getX() + 1;
         int h = box.max.getY() - box.min.getY() + 1;
         int l = box.max.getZ() - box.min.getZ() + 1;
@@ -48,6 +49,7 @@ final class StructureSession {
             if (clipboard == null) throw new EditFailure(Result.NO_CLIP);
             data = clipboard;
         } else if (kind == StructureAction.IMPORT && imported != null) {
+            if (ServerRules.current().exceeds(Limits.VOLUME, imported.size())) throw new EditFailure(Result.LIMIT);
             for (int i = 0; i < imported.size(); i++) {
                 if (imported.skipped(i)) continue;
                 IBlockState state;
@@ -94,7 +96,7 @@ final class StructureSession {
                     desired.put(dest, state);
                 }
             }
-            ChangeSet change = new ChangeSet(source != null && kind != StructureAction.DELETE ? 2 * Limits.BLOCKS : Limits.BLOCKS);
+            ChangeSet change = new ChangeSet();
             for (Map.Entry<BlockPos, IBlockState> entry : desired.entrySet())
                 change.add(player, null, entry.getKey(), entry.getValue());
             return change;

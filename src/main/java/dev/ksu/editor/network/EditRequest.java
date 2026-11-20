@@ -2,6 +2,7 @@ package dev.ksu.editor.network;
 
 import dev.ksu.editor.tool.Mask;
 import dev.ksu.editor.tool.Limits;
+import dev.ksu.editor.server.ServerRules;
 import dev.ksu.editor.structure.*;
 import dev.ksu.editor.tool.Tool;
 import dev.ksu.editor.tool.ToolParameter;
@@ -63,7 +64,9 @@ public final class EditRequest implements IMessage {
         }
     }
 
-    @Override public void fromBytes(ByteBuf buf) {
+    @Override public void fromBytes(ByteBuf buf) { read(buf, ServerRules.current()); }
+
+    public void read(ByteBuf buf, Limits limits) {
         int code = buf.readUnsignedByte();
         action = code < Action.values().length ? Action.values()[code] : null;
         session = buf.readLong();
@@ -77,7 +80,7 @@ public final class EditRequest implements IMessage {
                     a = BlockPos.fromLong(buf.readLong());
                     orientation = Orientation.read(buf);
                 }
-                if (operation == StructureAction.IMPORT) data = StructureData.read(buf);
+                if (operation == StructureAction.IMPORT) data = StructureData.read(buf, limits);
             } catch (IllegalArgumentException | IndexOutOfBoundsException malformed) {
                 operation = null;
             }
@@ -100,7 +103,7 @@ public final class EditRequest implements IMessage {
                 mask = Mask.values()[code];
                 maskBlock = buf.readInt();
                 PacketBuffer packet = new PacketBuffer(buf);
-                if (tool == Tool.PEN) penCenters = readPen(packet);
+                if (tool == Tool.PEN) penCenters = readPen(packet, limits);
                 settings = readSettings(tool, packet);
             } catch (RuntimeException invalid) {
                 settings = null;
@@ -108,28 +111,24 @@ public final class EditRequest implements IMessage {
         }
     }
 
-    // One five-byte entry per occupied center cell, independent of the number of editable knots.
-    // A continuous stroke of at most BLOCKS distinct cells can span at most BLOCKS - 1 on either axis.
+    // Packed world positions retain the full Minecraft coordinate range across transfer frames.
     private void writePen(PacketBuffer packet) {
-        if (penCenters.isEmpty() || penCenters.size() > Limits.BLOCKS) throw new IllegalArgumentException("stroke size");
+        if (penCenters.isEmpty()) throw new IllegalArgumentException("stroke size");
         packet.writeVarInt(penCenters.size());
         for (BlockPos p : penCenters) {
-            int dx = p.getX() - a.getX(), dz = p.getZ() - a.getZ();
-            if (Math.abs(dx) >= Limits.BLOCKS || Math.abs(dz) >= Limits.BLOCKS || p.getY() < 0 || p.getY() > 255)
-                throw new IllegalArgumentException("stroke coordinates");
-            packet.writeShort(dx).writeByte(p.getY()).writeShort(dz);
+            if (p.getY() < 0 || p.getY() > 255) throw new IllegalArgumentException("stroke coordinates");
+            packet.writeLong(p.toLong());
         }
     }
 
-    private Set<BlockPos> readPen(PacketBuffer packet) {
+    private Set<BlockPos> readPen(PacketBuffer packet, Limits limits) {
         int count = packet.readVarInt();
-        if (count < 1 || count > Limits.BLOCKS || packet.readableBytes() < count * 5)
+        if (count < 1 || limits.exceeds(Limits.CENTERS, count) || count > packet.readableBytes() / Long.BYTES)
             throw new IllegalArgumentException("stroke size");
         Set<BlockPos> centers = new LinkedHashSet<>();
         for (int i = 0; i < count; i++) {
-            int dx = packet.readShort(), y = packet.readUnsignedByte(), dz = packet.readShort();
-            BlockPos p = new BlockPos(a.getX() + dx, y, a.getZ() + dz);
-            if (Math.abs(dx) >= Limits.BLOCKS || Math.abs(dz) >= Limits.BLOCKS || (i == 0 && !p.equals(a)) || !centers.add(p))
+            BlockPos p = BlockPos.fromLong(packet.readLong());
+            if (p.getY() < 0 || p.getY() > 255 || (i == 0 && !p.equals(a)) || !centers.add(p))
                 throw new IllegalArgumentException("stroke coordinates");
         }
         return centers;

@@ -9,13 +9,14 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
 /** A horizontal round nib swept along the curve, with a separate upward extrusion. */
 public final class PenStroke {
-    public static final IntRange PEN_WIDTH = new IntRange("pen_width", 1, Limits.MAX_DIAMETER, 1);
-    public static final IntRange PEN_HEIGHT = new IntRange("pen_height", 1, 256, 1);
+    public static final IntRange PEN_WIDTH = new IntRange("pen_width", 1, 1);
+    public static final IntRange PEN_HEIGHT = new IntRange("pen_height", 1, 1);
     public static final String LINKED = "linked", FREE = "free";
     public static final Choice PEN_HANDLES = new Choice("pen_handles", LINKED, LINKED, FREE);
     static final ToolParameter<?>[] OPTIONS = {PEN_HEIGHT, PEN_HANDLES, ToolParameters.ADJACENT};
@@ -28,61 +29,80 @@ public final class PenStroke {
     }
 
     public static Set<BlockPos> centers(List<Vec3d> line) {
+        return centers(line, Limits.UNLIMITED);
+    }
+
+    public static Set<BlockPos> centers(List<Vec3d> line, Limits limits) {
         Set<BlockPos> result = new LinkedHashSet<>();
         if (line.isEmpty()) return result;
         Vec3d a = line.get(0);
-        addCenter(result, a);
+        addCenter(result, a, limits);
         for (int i = 1; i < line.size(); i++) {
             Vec3d b = line.get(i), delta = b.subtract(a);
             double span = Math.max(Math.abs(delta.x), Math.max(Math.abs(delta.y), Math.abs(delta.z)));
-            if (span > Limits.BLOCKS) throw new Rejected(Problem.LIMIT);
-            int steps = Math.max(1, (int) Math.ceil(span * 2));
-            for (int j = 1; j < steps; j++) addCenter(result, a.add(delta.scale((double) j / steps)));
-            addCenter(result, b);
+            if (limits.get(Limits.CENTERS) > 0 && span > limits.get(Limits.CENTERS)) throw new Rejected(Problem.LIMIT);
+            long steps = Math.max(1L, (long) Math.ceil(span * 2));
+            for (long j = 1; j < steps; j++) addCenter(result, a.add(delta.scale((double) j / steps)), limits);
+            addCenter(result, b, limits);
             a = b;
         }
         return result;
     }
 
-    private static void addCenter(Set<BlockPos> centers, Vec3d v) {
+    private static void addCenter(Set<BlockPos> centers, Vec3d v, Limits limits) {
         BlockPos p = new BlockPos(v);
         if (p.getY() < 0 || p.getY() > 255) throw new Rejected(Problem.RANGE);
-        if (centers.add(p) && centers.size() > Limits.BLOCKS) throw new Rejected(Problem.LIMIT);
+        if (centers.add(p) && limits.exceeds(Limits.CENTERS, centers.size())) throw new Rejected(Problem.LIMIT);
     }
 
     public static Set<BlockPos> blocks(Collection<BlockPos> centers, int width, int height, Box clip) {
-        if (!PEN_WIDTH.accepts(width) || !PEN_HEIGHT.accepts(height)
-                || centers.size() > Limits.BLOCKS) throw new Rejected(Problem.LIMIT);
-        int low = -(width - 1) / 2, high = width / 2, count = 0;
+        return blocks(centers, width, height, clip, Limits.UNLIMITED);
+    }
+
+    public static Set<BlockPos> blocks(Collection<BlockPos> centers, int width, int height, Box clip, Limits limits) {
+        Set<BlockPos> result = new LinkedHashSet<>();
+        visitBlocks(centers, width, height, clip, limits, result::add);
+        return result;
+    }
+
+    public static void visitBlocks(Collection<BlockPos> centers, int width, int height, Box clip, Limits limits,
+                                   Consumer<BlockPos> visit) {
+        if (!PEN_WIDTH.accepts(width) || width > limits.maximum(Tool.PEN, PEN_WIDTH)
+                || height > limits.maximum(Tool.PEN, PEN_HEIGHT) || !PEN_HEIGHT.accepts(height)
+                || limits.exceeds(Limits.CENTERS, centers.size())) throw new Rejected(Problem.LIMIT);
+        int low = -(width - 1) / 2, high = width / 2;
+        long count = 0;
         double middle = (low + high) * .5;
         Map<BlockPos, BitSet> columns = new LinkedHashMap<>();
         for (BlockPos p : centers) {
-            int bot = p.getY(), top = bot + height - 1;
+            int bot = p.getY();
+            long top = (long) bot + height - 1;
             if (clip != null) {
                 bot = Math.max(bot, clip.min.getY());
                 top = Math.min(top, clip.max.getY());
             }
             if (bot > top) continue;
-            for (int x = low; x <= high; x++) for (int z = low; z <= high; z++) {
-                double dx = x - middle, dz = z - middle;
-                if (dx * dx + dz * dz > width * width * .25) continue;
-                BlockPos column = new BlockPos(p.getX() + x, 0, p.getZ() + z);
-                if (clip != null && (column.getX() < clip.min.getX() || column.getX() > clip.max.getX()
-                        || column.getZ() < clip.min.getZ() || column.getZ() > clip.max.getZ())) continue;
-                if (bot < 0 || top > 255) throw new Rejected(Problem.RANGE);
-                BitSet ys = columns.computeIfAbsent(column, key -> new BitSet());
-                int previous = ys.cardinality();
-                ys.set(bot, top + 1);
-                count += ys.cardinality() - previous;
-                if (count > Limits.BLOCKS) throw new Rejected(Problem.LIMIT);
+            int x0 = clip == null ? low : Math.max(low, clip.min.getX() - p.getX());
+            int x1 = clip == null ? high : Math.min(high, clip.max.getX() - p.getX());
+            for (int x = x0; x <= x1; x++) {
+                double dx = x - middle, half = Math.sqrt(.25 * width * width - dx * dx);
+                int z0 = (int) Math.ceil(middle - half), z1 = (int) Math.floor(middle + half);
+                if (clip != null) {
+                    z0 = Math.max(z0, clip.min.getZ() - p.getZ());
+                    z1 = Math.min(z1, clip.max.getZ() - p.getZ());
+                }
+                for (int z = z0; z <= z1; z++) {
+                    if (bot < 0 || top > 255) throw new Rejected(Problem.RANGE);
+                    BlockPos column = new BlockPos(p.getX() + x, 0, p.getZ() + z);
+                    BitSet ys = columns.computeIfAbsent(column, key -> new BitSet());
+                    for (int y = ys.nextClearBit(bot); y <= top; y = ys.nextClearBit(y + 1)) {
+                        if (limits.exceeds(Limits.BLOCKS, ++count)) throw new Rejected(Problem.LIMIT);
+                        visit.accept(column.up(y));
+                    }
+                    ys.set(bot, (int) top + 1);
+                }
             }
         }
-        Set<BlockPos> result = new LinkedHashSet<>();
-        for (Map.Entry<BlockPos, BitSet> column : columns.entrySet()) {
-            BitSet ys = column.getValue();
-            for (int y = ys.nextSetBit(0); y >= 0; y = ys.nextSetBit(y + 1)) result.add(column.getKey().up(y));
-        }
-        return result;
     }
 
     private PenStroke() {}
