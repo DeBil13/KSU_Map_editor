@@ -38,10 +38,8 @@ public final class EditorService {
             try {
                 EditRequest r = new EditRequest();
                 r.read(bytes, ServerRules.current());
-                boolean matches = part.kind == EditTransfer.Kind.PEN
-                        ? r.action == EditRequest.Action.APPLY && r.settings != null && r.settings.tool == Tool.PEN
-                        : r.action == EditRequest.Action.STRUCTURE && r.operation == StructureAction.IMPORT;
-                if (!matches || r.session != s.id || bytes.isReadable()) throw new IllegalArgumentException("invalid transfer");
+                if (r.transferKind() != part.kind || r.session != s.id || bytes.isReadable())
+                    throw new IllegalArgumentException("invalid transfer");
                 handle(player, r);
             } finally { bytes.release(); }
         } catch (IllegalArgumentException | IndexOutOfBoundsException invalid) {

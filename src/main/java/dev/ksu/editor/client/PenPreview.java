@@ -17,6 +17,8 @@ final class PenPreview {
     private int width, height, depth;
     private Box clip;
     private PenStroke.Problem centerError;
+    private boolean curveOnly;
+    private long detailBudget;
     List<Vec3d> line = Collections.emptyList();
     Set<BlockPos> centers = Collections.emptySet(), blocks = Collections.emptySet();
     PenStroke.Problem error;
@@ -24,25 +26,32 @@ final class PenPreview {
 
     void update(PenDraft draft, ToolSettings settings, Box selection) {
         int w = settings.get(PEN_WIDTH), h = settings.get(PEN_HEIGHT), d = settings.get(PEN_DEPTH);
-        boolean geometryChanged = revision != draft.revision;
+        Minecraft mc = Minecraft.getMinecraft();
+        long detail = Math.max(1L, (long) mc.displayWidth * mc.displayHeight / 16);
+        boolean geometryChanged = revision != draft.revision || detailBudget != detail;
         if (!geometryChanged && width == w && height == h && depth == d && clip == selection) return;
         if (geometryChanged) {
             revision = draft.revision;
+            detailBudget = detail;
             line = BezierPath.flatten(draft.knots, draft.closed);
             centerError = null;
-            try { centers = PenStroke.centers(line, settings.limits); }
-            catch (PenStroke.Rejected e) { centers = Collections.emptySet(); centerError = e.reason; }
+            centers = Collections.emptySet();
+            curveOnly = false;
+            try {
+                centers = PenStroke.centers(line, settings.limits, (p, size) -> {
+                    if (size > detail) throw new PreviewFull();
+                });
+            } catch (PreviewFull full) { curveOnly = true; }
+            catch (PenStroke.Rejected e) { centerError = e.reason; }
         }
         width = w;
         height = h;
         depth = d;
         clip = selection;
-        error = centerError;
-        simplified = false;
+        error = h == 0 && d == 0 ? PenStroke.Problem.EMPTY : centerError;
+        simplified = curveOnly;
         blocks = Collections.emptySet();
-        if (error == null) {
-            Minecraft mc = Minecraft.getMinecraft();
-            long detail = Math.max(1L, (long) mc.displayWidth * mc.displayHeight / 16);
+        if (error == null && !curveOnly) {
             Set<BlockPos> visible = new LinkedHashSet<>();
             try {
                 PenStroke.visitBlocks(centers, w, h, d, clip, settings.limits, p -> {

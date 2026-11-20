@@ -1,6 +1,7 @@
 package dev.ksu.editor.network;
 
 import dev.ksu.editor.tool.Mask;
+import dev.ksu.editor.tool.PenStroke;
 import dev.ksu.editor.tool.Limits;
 import dev.ksu.editor.server.ServerRules;
 import dev.ksu.editor.structure.*;
@@ -8,6 +9,8 @@ import dev.ksu.editor.tool.Tool;
 import dev.ksu.editor.tool.ToolParameter;
 import dev.ksu.editor.tool.ToolSettings;
 import io.netty.buffer.ByteBuf;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.HashMap;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -15,6 +18,7 @@ import java.util.Set;
 import java.util.Map;
 import net.minecraft.network.PacketBuffer;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 
 /** Gestures and bounded structure snapshots. The server plans every world write. */
@@ -24,6 +28,7 @@ public final class EditRequest implements IMessage {
     public Action action;
     public long session;
     public ToolSettings settings;
+    public List<Vec3d> penPath = Collections.emptyList();
     public Set<BlockPos> penCenters = Collections.emptySet();
     public BlockPos a = BlockPos.ORIGIN, b = BlockPos.ORIGIN;
     public int viewDistance, material, maskBlock;
@@ -37,6 +42,22 @@ public final class EditRequest implements IMessage {
     public EditRequest(Action action, long session) {
         this.action = action;
         this.session = session;
+    }
+
+    public EditTransfer.Kind transferKind() {
+        if (action == Action.STRUCTURE && operation == StructureAction.IMPORT) return EditTransfer.Kind.IMPORT;
+        if (action == Action.APPLY && settings != null && settings.tool == Tool.PEN) return EditTransfer.Kind.PEN;
+        return null;
+    }
+
+    public void setPenGeometry(List<Vec3d> path, Set<BlockPos> cachedCells, Limits limits) {
+        a = new BlockPos(path.get(0));
+        penPath = Collections.emptyList();
+        penCenters = cachedCells;
+        if (!cachedCells.isEmpty()) return;
+        // A vertex occupies the space of three packed cells. Keep both encodings within the host's transfer budget.
+        if (limits.exceeds(Limits.CENTERS, 3L * path.size())) penCenters = PenStroke.centers(path, limits);
+        else penPath = path;
     }
 
     @Override public void toBytes(ByteBuf buf) {
@@ -103,7 +124,7 @@ public final class EditRequest implements IMessage {
                 mask = Mask.values()[code];
                 maskBlock = buf.readInt();
                 PacketBuffer packet = new PacketBuffer(buf);
-                if (tool == Tool.PEN) penCenters = readPen(packet, limits);
+                if (tool == Tool.PEN) readPen(packet, limits);
                 settings = readSettings(tool, packet);
             } catch (RuntimeException invalid) {
                 settings = null;
@@ -113,6 +134,12 @@ public final class EditRequest implements IMessage {
 
     // Packed world positions retain the full Minecraft coordinate range across transfer frames.
     private void writePen(PacketBuffer packet) {
+        if (!penPath.isEmpty()) {
+            packet.writeVarInt(0);
+            packet.writeVarInt(penPath.size());
+            for (Vec3d p : penPath) packet.writeDouble(p.x).writeDouble(p.y).writeDouble(p.z);
+            return;
+        }
         if (penCenters.isEmpty()) throw new IllegalArgumentException("stroke size");
         packet.writeVarInt(penCenters.size());
         for (BlockPos p : penCenters) {
@@ -121,8 +148,11 @@ public final class EditRequest implements IMessage {
         }
     }
 
-    private Set<BlockPos> readPen(PacketBuffer packet, Limits limits) {
+    private void readPen(PacketBuffer packet, Limits limits) {
+        penCenters = Collections.emptySet();
+        penPath = Collections.emptyList();
         int count = packet.readVarInt();
+        if (count == 0) { readPenPath(packet, limits); return; }
         if (count < 1 || limits.exceeds(Limits.CENTERS, count) || count > packet.readableBytes() / Long.BYTES)
             throw new IllegalArgumentException("stroke size");
         Set<BlockPos> centers = new LinkedHashSet<>();
@@ -131,7 +161,21 @@ public final class EditRequest implements IMessage {
             if (p.getY() < 0 || p.getY() > 255 || (i == 0 && !p.equals(a)) || !centers.add(p))
                 throw new IllegalArgumentException("stroke coordinates");
         }
-        return centers;
+        penCenters = centers;
+    }
+
+    // Long strokes can be represented by the flattened path without allocating one client entry per cell.
+    private void readPenPath(PacketBuffer packet, Limits limits) {
+        int count = packet.readVarInt();
+        if (count < 2 || limits.exceeds(Limits.CENTERS, 3L * count) || count > packet.readableBytes() / (3 * Double.BYTES))
+            throw new IllegalArgumentException("pen path length");
+        List<Vec3d> path = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            Vec3d p = new Vec3d(packet.readDouble(), packet.readDouble(), packet.readDouble());
+            if (!PenStroke.inWorld(p) || (i == 0 && !new BlockPos(p).equals(a))) throw new IllegalArgumentException("pen path coordinate");
+            path.add(p);
+        }
+        penPath = path;
     }
 
     private static ToolSettings readSettings(Tool tool, PacketBuffer packet) {

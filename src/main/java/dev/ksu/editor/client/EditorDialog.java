@@ -155,9 +155,9 @@ final class EditorDialog extends Gui {
 
     private Vec3d knotPosition() {
         double px = decimal(fields[0]), py = decimal(fields[1]), pz = decimal(fields[2]);
-        if (!(Math.abs(px) <= 30000000 && py >= 0 && py < 256 && Math.abs(pz) <= 30000000))
-            throw new NumberFormatException();
-        return new Vec3d(px, py, pz);
+        Vec3d point = new Vec3d(px, py, pz);
+        if (!PenStroke.inWorld(point)) throw new NumberFormatException();
+        return point;
     }
 
     private void accept() {

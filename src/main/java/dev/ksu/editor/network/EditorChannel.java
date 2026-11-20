@@ -2,8 +2,6 @@ package dev.ksu.editor.network;
 
 import dev.ksu.editor.KsuEditor;
 import dev.ksu.editor.server.EditorService;
-import dev.ksu.editor.structure.StructureAction;
-import dev.ksu.editor.tool.Tool;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraftforge.fml.common.network.NetworkRegistry;
 import net.minecraftforge.fml.common.network.simpleimpl.*;
@@ -20,11 +18,9 @@ public final class EditorChannel {
     }
 
     public static void request(EditRequest request) {
-        if (request.action == EditRequest.Action.STRUCTURE && request.operation == StructureAction.IMPORT)
-            EditTransfer.send(request, request.session, EditTransfer.Kind.IMPORT, NET::sendToServer);
-        else if (request.action == EditRequest.Action.APPLY && request.settings.tool == Tool.PEN)
-            EditTransfer.send(request, request.session, EditTransfer.Kind.PEN, NET::sendToServer);
-        else NET.sendToServer(request);
+        EditTransfer.Kind kind = request.transferKind();
+        if (kind == null) NET.sendToServer(request);
+        else EditTransfer.send(request, request.session, kind, NET::sendToServer);
     }
 
     public static void reply(EntityPlayerMP player, EditorReply reply) {

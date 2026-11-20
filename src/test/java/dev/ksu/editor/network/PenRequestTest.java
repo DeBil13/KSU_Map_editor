@@ -6,6 +6,7 @@ import io.netty.buffer.Unpooled;
 import java.util.*;
 import net.minecraft.network.PacketBuffer;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import org.junit.Test;
 import static dev.ksu.editor.tool.PenStroke.*;
@@ -51,6 +52,58 @@ public class PenRequestTest {
         assertThrows(IllegalArgumentException.class, () -> receiver.append((EditTransfer) frames.get(1), Limits.UNLIMITED));
         Limits small = new Limits(Collections.singletonMap(Limits.CENTERS, 10L));
         assertThrows(IllegalArgumentException.class, () -> receiver.append((EditTransfer) frames.get(0), small));
+    }
+
+    @Test public void longExactEditsTravelAsWorldPointsAndAreValidatedWhileSampling() {
+        EditRequest request = new EditRequest(EditRequest.Action.APPLY, 1);
+        request.settings = new ToolSettings(Tool.PEN);
+        request.penPath = Arrays.asList(new Vec3d(-.125, 63.5, 0), new Vec3d(29000000.25, 63.5, 0));
+        request.a = new BlockPos(request.penPath.get(0));
+        ByteBuf wire = Unpooled.buffer();
+        try {
+            request.toBytes(wire);
+            EditRequest decoded = new EditRequest();
+            decoded.read(wire, Limits.UNLIMITED);
+            assertNotNull(decoded.settings);
+            assertEquals(request.penPath, decoded.penPath);
+            assertTrue(decoded.penCenters.isEmpty());
+            List<BlockPos> visited = new ArrayList<>();
+            assertThrows(IllegalStateException.class, () -> PenStroke.centers(decoded.penPath, Limits.UNLIMITED, (p, size) -> {
+                visited.add(p);
+                if (size == 3) throw new IllegalStateException();
+            }));
+            assertEquals(Arrays.asList(new BlockPos(-1,63,0), new BlockPos(0,63,0), new BlockPos(1,63,0)), visited);
+            request.penPath = Arrays.asList(request.penPath.get(0), new Vec3d(0, Double.NaN, 0));
+            wire.clear();
+            request.toBytes(wire);
+            EditRequest invalid = new EditRequest();
+            invalid.read(wire, Limits.UNLIMITED);
+            assertNull(invalid.settings);
+        } finally { wire.release(); }
+    }
+
+    @Test public void densePathsUseCellsToRespectTheServerTransferBudget() {
+        EditRequest request = new EditRequest(EditRequest.Action.APPLY, 8);
+        request.settings = new ToolSettings(Tool.PEN);
+        Limits limits = new Limits(Collections.singletonMap(Limits.CENTERS, 2L));
+        Vec3d p = new Vec3d(-1.5, 63.75, 1);
+        List<Vec3d> dense = Arrays.asList(p, p, p.add(1,0,0), p);
+        request.setPenGeometry(dense, Collections.emptySet(), limits);
+        assertTrue(request.penPath.isEmpty());
+        assertEquals(2, request.penCenters.size());
+        ByteBuf wire = Unpooled.buffer();
+        try {
+            request.toBytes(wire);
+            EditRequest decoded = new EditRequest();
+            decoded.read(wire, limits);
+            assertEquals(request.penCenters, decoded.penCenters);
+            assertNotNull(decoded.settings);
+            wire.clear();
+            request.penPath = dense;
+            request.toBytes(wire);
+            decoded.read(wire, limits);
+            assertNull(decoded.settings);
+        } finally { wire.release(); }
     }
 
     @Test public void invalidCountsDuplicatesAndMismatchedOriginsRejectTheWholeRequest() {

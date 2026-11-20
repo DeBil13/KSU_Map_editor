@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.ObjIntConsumer;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
@@ -39,31 +40,43 @@ public final class PenStroke {
         Rejected(Problem reason) { super(reason.name()); this.reason = reason; }
     }
 
+    public static boolean inWorld(Vec3d p) {
+        return p.x >= -30000000 && p.x < 30000000 && p.y >= 0 && p.y < 256 && p.z >= -30000000 && p.z < 30000000;
+    }
+
     public static Set<BlockPos> centers(List<Vec3d> line) {
         return centers(line, Limits.UNLIMITED);
     }
 
     public static Set<BlockPos> centers(List<Vec3d> line, Limits limits) {
+        return centers(line, limits, null);
+    }
+
+    /** Notify on first visit so the preview and server can stop sampling as soon as necessary. */
+    public static Set<BlockPos> centers(List<Vec3d> line, Limits limits, ObjIntConsumer<BlockPos> visit) {
         Set<BlockPos> result = new LinkedHashSet<>();
         if (line.isEmpty()) return result;
+        for (Vec3d point : line) if (!inWorld(point)) throw new Rejected(Problem.RANGE);
         Vec3d a = line.get(0);
-        addCenter(result, a, limits);
+        addCenter(result, a, limits, visit);
         for (int i = 1; i < line.size(); i++) {
             Vec3d b = line.get(i), delta = b.subtract(a);
             double span = Math.max(Math.abs(delta.x), Math.max(Math.abs(delta.y), Math.abs(delta.z)));
             if (limits.get(Limits.CENTERS) > 0 && span > limits.get(Limits.CENTERS)) throw new Rejected(Problem.LIMIT);
             long steps = Math.max(1L, (long) Math.ceil(span * 2));
-            for (long j = 1; j < steps; j++) addCenter(result, a.add(delta.scale((double) j / steps)), limits);
-            addCenter(result, b, limits);
+            for (long j = 1; j < steps; j++) addCenter(result, a.add(delta.scale((double) j / steps)), limits, visit);
+            addCenter(result, b, limits, visit);
             a = b;
         }
         return result;
     }
 
-    private static void addCenter(Set<BlockPos> centers, Vec3d v, Limits limits) {
+    private static void addCenter(Set<BlockPos> centers, Vec3d v, Limits limits, ObjIntConsumer<BlockPos> visit) {
         BlockPos p = new BlockPos(v);
         if (p.getY() < 0 || p.getY() > 255) throw new Rejected(Problem.RANGE);
-        if (centers.add(p) && limits.exceeds(Limits.CENTERS, centers.size())) throw new Rejected(Problem.LIMIT);
+        if (!centers.add(p)) return;
+        if (limits.exceeds(Limits.CENTERS, centers.size())) throw new Rejected(Problem.LIMIT);
+        if (visit != null) visit.accept(p, centers.size());
     }
 
     public static Set<BlockPos> blocks(Collection<BlockPos> centers, int width, int height, Box clip) {

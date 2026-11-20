@@ -6,6 +6,7 @@ import dev.ksu.editor.tool.*;
 import static dev.ksu.editor.tool.ToolParameters.*;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -45,12 +46,18 @@ final class EditOperations {
     }
 
     private static void pen(EntityPlayerMP player, Box clip, EditRequest r, ChangeSet out) {
-        if (r.penCenters.isEmpty() || ServerRules.current().exceeds(Limits.CENTERS, r.penCenters.size())) throw new EditFailure(Result.INVALID);
-        for (BlockPos center : r.penCenters) ChangeSet.checkLocation(player, center);
+        Limits limits = ServerRules.current();
         try {
+            Set<BlockPos> centers = r.penCenters;
+            if (r.penPath.isEmpty()) {
+                if (centers.isEmpty() || limits.exceeds(Limits.CENTERS, centers.size())) throw new EditFailure(Result.INVALID);
+                for (BlockPos center : centers) ChangeSet.checkLocation(player, center);
+            } else {
+                centers = PenStroke.centers(r.penPath, limits, (p, count) -> ChangeSet.checkLocation(player, p));
+            }
             IBlockState fill = material(player, r);
-            PenStroke.visitBlocks(r.penCenters, r.settings.get(PenStroke.PEN_WIDTH), r.settings.get(PenStroke.PEN_HEIGHT),
-                    r.settings.get(PenStroke.PEN_DEPTH), clip, ServerRules.current(), p -> place(player, clip, r, out, p, fill));
+            PenStroke.visitBlocks(centers, r.settings.get(PenStroke.PEN_WIDTH), r.settings.get(PenStroke.PEN_HEIGHT),
+                    r.settings.get(PenStroke.PEN_DEPTH), clip, limits, p -> place(player, clip, r, out, p, fill));
         } catch (PenStroke.Rejected shape) {
             if (shape.reason == PenStroke.Problem.EMPTY) throw new EditFailure(Result.NO_CHANGE);
             throw new EditFailure(shape.reason == PenStroke.Problem.RANGE ? Result.RANGE : Result.LIMIT);

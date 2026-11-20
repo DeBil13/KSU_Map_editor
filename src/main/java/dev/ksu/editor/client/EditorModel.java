@@ -197,8 +197,13 @@ final class EditorModel {
         if (stroke.error != null) { note(stroke.errorKey()); return; }
         EditRequest r = new EditRequest(EditRequest.Action.APPLY, token);
         r.settings = settings().snapshot();
-        r.penCenters = stroke.centers; // Preview replaces its collections on each revision.
-        r.a = r.penCenters.iterator().next();
+        try {
+            r.setPenGeometry(stroke.line, stroke.centers, limits);
+        } catch (PenStroke.Rejected rejected) {
+            stroke.error = rejected.reason;
+            note(stroke.errorKey());
+            return;
+        }
         r.material = Block.BLOCK_STATE_IDS.get(material);
         r.mask = mask;
         r.maskBlock = Block.getIdFromBlock(maskBlock);
