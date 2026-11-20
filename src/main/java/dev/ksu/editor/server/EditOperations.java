@@ -21,7 +21,7 @@ final class EditOperations {
     }
     private static final Map<Tool, Planner> PLANNERS = new EnumMap<>(Tool.class);
     static {
-        PLANNERS.put(Tool.PEN, EditOperations::pen);
+        PLANNERS.put(Tool.PEN, EditOperations::path);
         PLANNERS.put(Tool.LINE, EditOperations::line);
         PLANNERS.put(Tool.RAISE, EditOperations::terrain);
         PLANNERS.put(Tool.LOWER, EditOperations::terrain);
@@ -40,27 +40,35 @@ final class EditOperations {
     }
 
     private static void line(EntityPlayerMP player, Box clip, EditRequest r, ChangeSet out) {
+        if (LineStroke.INSTANCE.editsNodes(r.settings)) {
+            path(player, clip, r, out);
+            return;
+        }
         if (!Footprints.lineAllowed(r.a, r.b, ServerRules.current())) throw new EditFailure(Result.LIMIT);
         IBlockState fill = material(player, r);
         Footprints.visitLine(r.a, r.b, r.settings.get(DIAMETER), clip, p -> place(player, clip, r, out, p, fill));
     }
 
-    private static void pen(EntityPlayerMP player, Box clip, EditRequest r, ChangeSet out) {
+    private static void path(EntityPlayerMP player, Box clip, EditRequest r, ChangeSet out) {
         Limits limits = ServerRules.current();
         try {
             Set<BlockPos> centers = r.penCenters;
-            if (r.penPath.isEmpty()) {
+            if (r.settings.tool == Tool.LINE) {
+                int nodes = r.linePath.size() - (r.lineClosed ? 1 : 0);
+                if (nodes < (r.lineClosed ? 3 : 2)) throw new EditFailure(Result.INVALID);
+                if (limits.exceeds(Limits.LINE_NODES, nodes)) throw new EditFailure(Result.LIMIT);
+                centers = r.settings.tool.path.sample(r.linePath, limits, (p, count) -> ChangeSet.checkLocation(player, p));
+            } else if (r.penPath.isEmpty()) {
                 if (centers.isEmpty() || limits.exceeds(Limits.CENTERS, centers.size())) throw new EditFailure(Result.INVALID);
                 for (BlockPos center : centers) ChangeSet.checkLocation(player, center);
             } else {
                 centers = PenStroke.centers(r.penPath, limits, (p, count) -> ChangeSet.checkLocation(player, p));
             }
             IBlockState fill = material(player, r);
-            PenStroke.visitBlocks(centers, r.settings.get(PenStroke.PEN_WIDTH), r.settings.get(PenStroke.PEN_HEIGHT),
-                    r.settings.get(PenStroke.PEN_DEPTH), clip, limits, p -> place(player, clip, r, out, p, fill));
-        } catch (PenStroke.Rejected shape) {
-            if (shape.reason == PenStroke.Problem.EMPTY) throw new EditFailure(Result.NO_CHANGE);
-            throw new EditFailure(shape.reason == PenStroke.Problem.RANGE ? Result.RANGE : Result.LIMIT);
+            r.settings.tool.path.visitBlocks(centers, r.settings, clip, limits, p -> place(player, clip, r, out, p, fill));
+        } catch (PathTool.Rejected shape) {
+            if (shape.reason == PathTool.Problem.EMPTY) throw new EditFailure(Result.NO_CHANGE);
+            throw new EditFailure(shape.reason == PathTool.Problem.RANGE ? Result.RANGE : Result.LIMIT);
         }
     }
 

@@ -3,6 +3,8 @@ package dev.ksu.editor.network;
 import dev.ksu.editor.tool.Mask;
 import dev.ksu.editor.tool.PenStroke;
 import dev.ksu.editor.tool.Limits;
+import dev.ksu.editor.tool.LineStroke;
+import dev.ksu.editor.tool.PathTool;
 import dev.ksu.editor.server.ServerRules;
 import dev.ksu.editor.structure.*;
 import dev.ksu.editor.tool.Tool;
@@ -28,6 +30,8 @@ public final class EditRequest implements IMessage {
     public Action action;
     public long session;
     public ToolSettings settings;
+    public List<Vec3d> linePath = Collections.emptyList();
+    public boolean lineClosed;
     public List<Vec3d> penPath = Collections.emptyList();
     public Set<BlockPos> penCenters = Collections.emptySet();
     public BlockPos a = BlockPos.ORIGIN, b = BlockPos.ORIGIN;
@@ -47,7 +51,16 @@ public final class EditRequest implements IMessage {
     public EditTransfer.Kind transferKind() {
         if (action == Action.STRUCTURE && operation == StructureAction.IMPORT) return EditTransfer.Kind.IMPORT;
         if (action == Action.APPLY && settings != null && settings.tool == Tool.PEN) return EditTransfer.Kind.PEN;
+        if (action == Action.APPLY && settings != null && settings.tool == Tool.LINE && LineStroke.INSTANCE.editsNodes(settings))
+            return EditTransfer.Kind.LINE;
         return null;
+    }
+
+    public void setLineGeometry(List<Vec3d> path, boolean closed) {
+        linePath = path;
+        lineClosed = closed;
+        a = new BlockPos(path.get(0));
+        b = new BlockPos(path.get(path.size() - (closed ? 2 : 1)));
     }
 
     public void setPenGeometry(List<Vec3d> path, Set<BlockPos> cachedCells, Limits limits) {
@@ -77,6 +90,7 @@ public final class EditRequest implements IMessage {
                 .writeInt(material).writeByte(mask.ordinal()).writeInt(maskBlock);
             PacketBuffer packet = new PacketBuffer(buf);
             if (settings.tool == Tool.PEN) writePen(packet);
+            if (settings.tool == Tool.LINE) writeLine(packet);
             packet.writeVarInt(settings.tool.parameters.size());
             for (ToolParameter<?> parameter : settings.tool.parameters) {
                 packet.writeString(parameter.id);
@@ -125,11 +139,57 @@ public final class EditRequest implements IMessage {
                 maskBlock = buf.readInt();
                 PacketBuffer packet = new PacketBuffer(buf);
                 if (tool == Tool.PEN) readPen(packet, limits);
+                if (tool == Tool.LINE) readLine(packet, limits);
                 settings = readSettings(tool, packet);
+                if (tool == Tool.LINE && settings != null && LineStroke.INSTANCE.editsNodes(settings) == linePath.isEmpty())
+                    settings = null;
             } catch (RuntimeException invalid) {
                 settings = null;
             }
         }
+    }
+
+    private void writeLine(PacketBuffer packet) {
+        if (!LineStroke.INSTANCE.editsNodes(settings)) { packet.writeVarInt(0); return; }
+        if (linePath.isEmpty()) {
+            // Two-endpoint callers can still submit an ordinary straight segment.
+            packet.writeVarInt(2);
+            packet.writeBoolean(false);
+            writePoint(packet, new Vec3d(a).add(.5, .5, .5));
+            writePoint(packet, new Vec3d(b).add(.5, .5, .5));
+            return;
+        }
+        int count = linePath.size() - (lineClosed ? 1 : 0);
+        packet.writeVarInt(count);
+        packet.writeBoolean(lineClosed);
+        for (int i = 0; i < count; i++) writePoint(packet, linePath.get(i));
+    }
+
+    private void readLine(PacketBuffer packet, Limits limits) {
+        linePath = Collections.emptyList();
+        lineClosed = false;
+        int count = packet.readVarInt();
+        if (count == 0) return;
+        boolean closed = packet.readBoolean();
+        if (count < (closed ? 3 : 2) || limits.exceeds(Limits.LINE_NODES, count) || count > packet.readableBytes() / 24)
+            throw new IllegalArgumentException("line node count");
+        List<Vec3d> path = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) path.add(readPoint(packet));
+        if (!a.equals(new BlockPos(path.get(0))) || !b.equals(new BlockPos(path.get(count - 1))))
+            throw new IllegalArgumentException("line endpoints");
+        if (closed) path.add(path.get(0));
+        linePath = path;
+        lineClosed = closed;
+    }
+
+    private static void writePoint(PacketBuffer packet, Vec3d p) {
+        packet.writeDouble(p.x).writeDouble(p.y).writeDouble(p.z);
+    }
+
+    private static Vec3d readPoint(PacketBuffer packet) {
+        Vec3d p = new Vec3d(packet.readDouble(), packet.readDouble(), packet.readDouble());
+        if (!PathTool.inWorld(p)) throw new IllegalArgumentException("path coordinate");
+        return p;
     }
 
     // Packed world positions retain the full Minecraft coordinate range across transfer frames.
@@ -137,7 +197,7 @@ public final class EditRequest implements IMessage {
         if (!penPath.isEmpty()) {
             packet.writeVarInt(0);
             packet.writeVarInt(penPath.size());
-            for (Vec3d p : penPath) packet.writeDouble(p.x).writeDouble(p.y).writeDouble(p.z);
+            for (Vec3d p : penPath) writePoint(packet, p);
             return;
         }
         if (penCenters.isEmpty()) throw new IllegalArgumentException("stroke size");
@@ -171,8 +231,8 @@ public final class EditRequest implements IMessage {
             throw new IllegalArgumentException("pen path length");
         List<Vec3d> path = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
-            Vec3d p = new Vec3d(packet.readDouble(), packet.readDouble(), packet.readDouble());
-            if (!PenStroke.inWorld(p) || (i == 0 && !new BlockPos(p).equals(a))) throw new IllegalArgumentException("pen path coordinate");
+            Vec3d p = readPoint(packet);
+            if (i == 0 && !new BlockPos(p).equals(a)) throw new IllegalArgumentException("pen path coordinate");
             path.add(p);
         }
         penPath = path;

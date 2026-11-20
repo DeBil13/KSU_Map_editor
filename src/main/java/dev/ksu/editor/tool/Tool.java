@@ -12,16 +12,26 @@ public enum Tool {
     RAISE("raise", false, true, RADIUS, STEP),
     LOWER("lower", false, true, RADIUS, STEP),
     LEVEL("level", false, true, RADIUS, HEIGHT_SOURCE, HEIGHT),
-    LINE("line", true, false, DIAMETER, ADJACENT),
-    PEN("pen", false, false, PenStroke.PEN_WIDTH, PenStroke.OPTIONS);
+    LINE("line", true, LineStroke.INSTANCE, LineStroke.OPTIONS),
+    PEN("pen", false, PenStroke.INSTANCE, PenStroke.OPTIONS);
 
     public final String id;
+    public final PathTool path;
     public final boolean twoPoints, brush;
     public final ToolParameter.IntRange wheel;
     public final List<ToolParameter<?>> parameters;
 
     /** The wheel-controlled size, when present, is also the first row in the inspector. */
     Tool(String id, boolean twoPoints, boolean brush, ToolParameter.IntRange wheel, ToolParameter<?>... rest) {
+        this(id, twoPoints, brush, null, wheel, rest);
+    }
+
+    Tool(String id, boolean twoPoints, PathTool path, ToolParameter<?>... rest) {
+        this(id, twoPoints, false, path, path.width, rest);
+    }
+
+    Tool(String id, boolean twoPoints, boolean brush, PathTool path, ToolParameter.IntRange wheel, ToolParameter<?>[] rest) {
+        this.path = path;
         this.id = id;
         this.twoPoints = twoPoints;
         this.brush = brush;

@@ -8,7 +8,7 @@ import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 
 /** A logical edit can span multiple vanilla custom payloads. Only complete edits reach the planner. */
 public final class EditTransfer implements IMessage {
-    public enum Kind { PEN, IMPORT, REPLY }
+    public enum Kind { PEN, IMPORT, REPLY, LINE }
     // This is a transport frame size, independent of every tool limit.
     public static final int FRAME = 24 * 1024;
     public Kind kind;
@@ -66,8 +66,9 @@ public final class EditTransfer implements IMessage {
                     clear();
                     // Eight bytes per pen cell, or two bytes plus one skip bit per structure cell.
                     // The margin covers fixed headers and the declarative parameter strings.
-                    String key = part.kind == Kind.PEN ? Limits.CENTERS : Limits.VOLUME;
-                    long minimumCells = Math.max(0L, part.total - 1024L) / (part.kind == Kind.PEN ? 8 : 3);
+                    String key = part.kind == Kind.LINE ? Limits.LINE_NODES : part.kind == Kind.PEN ? Limits.CENTERS : Limits.VOLUME;
+                    int bytesPerCell = part.kind == Kind.LINE ? 24 : part.kind == Kind.PEN ? 8 : 3;
+                    long minimumCells = Math.max(0L, part.total - 1024L) / bytesPerCell;
                     if (limits.exceeds(key, minimumCells)) throw new IllegalArgumentException("transfer exceeds server limit");
                     kind = part.kind;
                     total = part.total;
