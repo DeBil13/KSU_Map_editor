@@ -12,14 +12,27 @@ final class PathControls extends ClientToolControls {
         boolean ready = !model.pending && !d.editing();
         boolean selected = ready && d.selected >= 0;
         Vec3d p = d.selectedPoint();
+        panel.row(tr("ksu.extrude.mode"), "actions/height", ItemStack.EMPTY,
+                tr("ksu.extrude.tip", EditorKeys.EXTRUDE.getDisplayName()), d.extruding(),
+                ready && d.canExtrude() ? model::toggleExtrusion : null);
+        if (d.extruding()) {
+            panel.row(tr(d.localExtrusion() ? "ksu.extrude.local" : "ksu.extrude.global"), "actions/next",
+                    ItemStack.EMPTY, tr("ksu.extrude.scopeTip"), false, ready ? d::toggleScope : null);
+            if (d.localExtrusion()) {
+                panel.row(tr("ksu.pen.nodeXYZ", d.selected + 1, d.knots.size()), "actions/axis", ItemStack.EMPTY,
+                        tr("ksu.extrude.select"), false, null);
+                panel.row(tr("ksu.extrude.reset"), "actions/undo", ItemStack.EMPTY, tr("ksu.extrude.resetTip"), false,
+                        ready && d.knots.get(d.selected).local() ? () -> d.sectionSelected(null, null, null) : null);
+            }
+            confirm(panel, model, ready);
+            return;
+        }
         if (p == null) panel.row(tr("ksu.pen.nodes", d.knots.size()), null, ItemStack.EMPTY,
                 tr(model.tool.path.tangents ? "ksu.pen.controls" : "ksu.line.controls", EditorKeys.APPLY.getDisplayName(), EditorKeys.DELETE.getDisplayName()), false, null);
         else panel.row(tr("ksu.pen.nodeXYZ", d.selected + 1, d.knots.size()), "actions/axis", ItemStack.EMPTY,
                 tr("ksu.pen.positionTip", p.x, p.y, p.z, EditorKeys.PATH_POSITION.getDisplayName(),
                         EditorKeys.PATH_EXTEND.getDisplayName(), EditorKeys.PATH_REORDER.getDisplayName()), false,
                 selected ? () -> dialog.accept(EditorDialog.Mode.KNOT) : null);
-        panel.row(tr("ksu.dialog.section"), "actions/height", ItemStack.EMPTY, tr("ksu.section.tip"), false,
-                selected ? () -> dialog.accept(EditorDialog.Mode.SECTION) : null);
         panel.tile("actions/pen_loop", ItemStack.EMPTY,
                 tr(d.closed ? "ksu.pen.open" : "ksu.pen.close", EditorKeys.PATH_CLOSE.getDisplayName()), d.closed,
                 ready && d.knots.size() >= 3 ? d::toggleClosed : null);
@@ -31,8 +44,12 @@ final class PathControls extends ClientToolControls {
         }
         panel.tile("actions/delete", ItemStack.EMPTY, tr("ksu.pen.remove", EditorKeys.DELETE.getDisplayName()), false,
                 selected ? d::remove : null);
+        confirm(panel, model, ready && d.knots.size() >= 2);
+    }
+
+    private void confirm(FloatingPanel panel, EditorModel model, boolean ready) {
         panel.tile("actions/confirm", ItemStack.EMPTY, tr("ksu.pen.apply", EditorKeys.CONFIRM.getDisplayName()), false,
-                ready && d.knots.size() >= 2 ? model::applyPath : null);
+                ready ? model::applyPath : null);
     }
     @Override long revision(EditorModel model) {
         long revision = model.draft().revision * 4;

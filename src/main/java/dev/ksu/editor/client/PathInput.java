@@ -25,7 +25,7 @@ final class PathInput {
 
     private Vec3d base, planeNormal, firstIntersection;
     private int startX, startY;
-    private double threshold;
+    private double threshold, extrusionScale;
     private boolean dragged, closeOnClick;
 
     PathInput(EditorModel model, WorldOverlay view) { this.model = model; this.view = view; }
@@ -66,6 +66,23 @@ final class PathInput {
     void press(int x, int y, double guiScale, RayTraceResult hit, boolean extend) {
         PathDraft d = model.draft();
         if (model.pending || d.editing()) return;
+        if (d.extruding()) {
+            if (extend) return;
+            ExtrusionHandle h = ExtrusionGizmo.pick(view, d.selectedPoint(), x, y, guiScale);
+            if (h == null) {
+                Target knot = knotAt(x, y, 6 * guiScale);
+                if (knot != null) d.selectKnot(knot.index);
+                return;
+            }
+            capture = EditorKeys.APPLY;
+            axis = null;
+            closeOnClick = false;
+            startX = x;
+            startY = y;
+            extrusionScale = guiScale;
+            d.beginExtrusion(h, model.settings());
+            return;
+        }
         Minecraft mc = Minecraft.getMinecraft();
         Vec3d near = view.unproject(mc.displayWidth / 2, mc.displayHeight / 2, 0);
         Vec3d far = view.unproject(mc.displayWidth / 2, mc.displayHeight / 2, .9f);
@@ -146,6 +163,11 @@ final class PathInput {
 
     void drag(int x, int y, boolean inView) {
         if (!model.editingPath()) return;
+        ExtrusionHandle h = model.draft().draggedHandle();
+        if (h != null) {
+            model.draft().extrudeBy(ExtrusionGizmo.delta(h, (x - startX) / extrusionScale, (startY - y) / extrusionScale));
+            return;
+        }
         if (reordering()) {
             Target target = inView ? knotAt(x, y, reorderRadius) : null;
             destination = target == null ? -1 : target.index;

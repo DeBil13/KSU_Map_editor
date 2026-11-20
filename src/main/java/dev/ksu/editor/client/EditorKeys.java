@@ -30,6 +30,7 @@ final class EditorKeys {
     static final KeyBinding CUT = register("cut", IN_EDITOR, KeyModifier.CONTROL, Keyboard.KEY_X);
     static final KeyBinding PASTE = register("paste", IN_EDITOR, KeyModifier.CONTROL, Keyboard.KEY_V);
     static final KeyBinding DELETE = bind("delete", Keyboard.KEY_DELETE);
+    static final KeyBinding EXTRUDE = bind("path.extrude", Keyboard.KEY_G);
     static final KeyBinding PATH_CLOSE = bind("pen.close", Keyboard.KEY_O);
     static final KeyBinding PATH_EXTEND = register("pen.extend", IN_EDITOR, KeyModifier.SHIFT, -100);
     static final KeyBinding PATH_REORDER = register("path.reorder", IN_EDITOR, KeyModifier.CONTROL, -100);

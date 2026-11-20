@@ -140,6 +140,7 @@ final class EditorDesk {
         options.begin(tr("ksu.ui.options"));
         for (ToolParameter<?> p : settings.tool.parameters) {
             if (!p.visible(settings)) continue;
+            if (settings.tool.path != null && settings.tool.path.editsNodes(settings) && settings.tool.path.isSectionParameter(p)) continue;
             String tip = tr(p.key() + ".tip");
             if (p instanceof ToolParameter.IntRange) {
                 ToolParameter.IntRange number = (ToolParameter.IntRange) p;

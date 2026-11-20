@@ -30,6 +30,10 @@ public abstract class PathTool {
         this.tangents = tangents;
     }
 
+    public final boolean isSectionParameter(ToolParameter<?> field) {
+        return field == width || field == height || field == depth;
+    }
+
     public abstract List<Vec3d> vertices(List<Knot> knots, boolean closed);
     public boolean editsNodes(ToolSettings settings) { return true; }
     public void checkNodeCount(long count, Limits limits) {}

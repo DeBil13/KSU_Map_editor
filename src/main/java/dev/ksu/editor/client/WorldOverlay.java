@@ -106,7 +106,7 @@ final class WorldOverlay {
             }
         } else ghost.clear();
         float scale = (float) mc.displayWidth / screen.width;
-        axes.update(this, m.pathActive() ? m.draft().selectedPoint() : null, scale);
+        axes.update(this, m.pathActive() && !m.draft().extruding() ? m.draft().selectedPoint() : null, scale);
         highlightedAxis = m.editingPath() ? screen.pathInput.activeAxis() : pointing && !look ? axes.pick(x, y) : null;
         if (m.placement == null && target != null) outline(new Box(target, target), origin, 1f, .78f, .39f);
         previews.draw(screen, target, origin, scale);

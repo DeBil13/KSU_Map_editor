@@ -68,7 +68,7 @@ final class EditorScreen extends GuiScreen {
 
     private void openDialog(EditorDialog.Mode mode, StructureData data) {
         if (model.pending || dialog != null || inventory != null || numberField != null) return;
-        if ((mode == EditorDialog.Mode.KNOT || mode == EditorDialog.Mode.SECTION) && (!model.pathActive() || model.draft().selected < 0 || model.editingPath())) return;
+        if (mode == EditorDialog.Mode.KNOT && (!model.pathActive() || model.draft().selected < 0 || model.editingPath())) return;
         painting = false;
         model.cancelPathDrag();
         camera.endLook();
@@ -223,7 +223,9 @@ final class EditorScreen extends GuiScreen {
 
     @Override public void drawScreen(int x, int y, float partialTicks) {
         int mx = camera.looking || dialog != null || numberField != null || inventory != null ? -1 : x, my = mx == -1 ? -1 : y;
-        if (model.pathActive()) worldOverlay.axes.labels(fontRenderer, width, height, worldOverlay.highlightedAxis);
+        if (model.pathActive() && model.draft().extruding())
+            ExtrusionGizmo.draw(model, worldOverlay, fontRenderer, width, height, mx, my);
+        else if (model.pathActive()) worldOverlay.axes.labels(fontRenderer, width, height, worldOverlay.highlightedAxis);
         if (model.pathActive()) pathInput.orderLabels(fontRenderer, width, height);
         String tip = desk.draw(mx, my);
         if (camera.looking) {
@@ -394,9 +396,13 @@ final class EditorScreen extends GuiScreen {
             if (model.pathActive()) { model.applyPath(); return; }
         }
         if (model.pathActive() && !model.pending) {
-            if (EditorKeys.PATH_POSITION.isActiveAndMatches(code)) { openDialog(EditorDialog.Mode.KNOT, null); return; }
-            if (EditorKeys.PATH_CLOSE.isActiveAndMatches(code)) { model.draft().toggleClosed(); return; }
-            if (model.tool.path.tangents && EditorKeys.PEN_AUTO.isActiveAndMatches(code)) { model.draft().setHandles(true); return; }
+            if (EditorKeys.EXTRUDE.isActiveAndMatches(code)) {
+                model.toggleExtrusion();
+                return;
+            }
+            if (!model.draft().extruding() && EditorKeys.PATH_POSITION.isActiveAndMatches(code)) { openDialog(EditorDialog.Mode.KNOT, null); return; }
+            if (!model.draft().extruding() && EditorKeys.PATH_CLOSE.isActiveAndMatches(code)) { model.draft().toggleClosed(); return; }
+            if (!model.draft().extruding() && model.tool.path.tangents && EditorKeys.PEN_AUTO.isActiveAndMatches(code)) { model.draft().setHandles(true); return; }
             if (EditorKeys.DELETE.isActiveAndMatches(code)) { model.draft().remove(); return; }
         }
         if (EditorKeys.COPY.isActiveAndMatches(code)) { model.structure(StructureAction.COPY, null); return; }
@@ -421,7 +427,7 @@ final class EditorScreen extends GuiScreen {
         else if (!inView(x * width / mc.displayWidth, height - 1 - y * height / mc.displayHeight)) return;
         if (EditorKeys.LOOK.isActiveAndMatches(code)) { if (!model.editingPath()) camera.beginLook(); return; }
         if (model.pathActive() && model.pick == EditorModel.Pick.NONE && EditorKeys.PATH_REORDER.isActiveAndMatches(code)) {
-            if (!camera.looking) pathInput.beginReorder(x, y, (double) mc.displayWidth / width);
+            if (!camera.looking && !model.draft().extruding()) pathInput.beginReorder(x, y, (double) mc.displayWidth / width);
             return;
         }
         RayTraceResult hit = worldOverlay.pick(x, y);
@@ -446,6 +452,7 @@ final class EditorScreen extends GuiScreen {
 
     @Override public void onGuiClosed() {
         downloads.clear();
+        model.cancelPathDrag();
         painting = false;
         if (numberField != null) closeNumber();
         if (inventory != null || dialog != null) {

@@ -177,6 +177,12 @@ final class EditorModel {
     }
 
     boolean pathActive() { return placement == null && tool.path != null && tool.path.editsNodes(settings()); }
+    void toggleExtrusion() {
+        if (!pathActive() || pending || draft().editing() || !draft().canExtrude()) return;
+        pick = Pick.NONE;
+        draft().toggleExtrusion();
+    }
+
     PathDraft draft() { return drafts.get(tool); }
     boolean editingPath() { return draft() != null && draft().editing(); }
     void cancelPathDrag() { if (editingPath()) draft().cancelDrag(); }
@@ -189,6 +195,7 @@ final class EditorModel {
         if (pathActive() && draft().hasHistory() && pick == Pick.NONE) {
             if (!pending) {
                 if (draft().editing()) cancelPathDrag();
+                else if (draft().extruding()) draft().toggleExtrusion();
                 else draft().clear();
             }
             return true;
@@ -275,7 +282,7 @@ final class EditorModel {
     }
 
     void resize(int direction) {
-        if (tool.wheel != null && tool.wheel.visible(settings())) settings().adjust(tool.wheel, direction);
+        if (!pathActive() && tool.wheel != null && tool.wheel.visible(settings())) settings().adjust(tool.wheel, direction);
     }
 
     void note(String key, Object... args) {
@@ -292,6 +299,7 @@ final class EditorModel {
             stroke.update(draft(), settings(), selection);
             if (stroke.error != null) return I18n.format(stroke.errorKey());
             if (stroke.simplified) return I18n.format("ksu.pen.simplified", EditorKeys.CONFIRM.getDisplayName());
+            if (draft().extruding()) return I18n.format("ksu.extrude.hint", EditorKeys.EXTRUDE.getDisplayName());
             return I18n.format(draft().knots.isEmpty() ? "ksu.pen.start" : tool.path.tangents ? "ksu.pen.hint" : "ksu.line.hint",
                     EditorKeys.APPLY.getDisplayName(), EditorKeys.CONFIRM.getDisplayName());
         }

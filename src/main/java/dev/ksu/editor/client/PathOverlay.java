@@ -32,7 +32,7 @@ final class PathOverlay {
         Tessellator.getInstance().draw();
         if (draft.selected >= 0) {
             Vec3d p = draft.knots.get(draft.selected).point;
-            if (m.tool.path.tangents) drawHandles(buf, draft, p, origin, scale);
+            if (!draft.extruding() && m.tool.path.tangents) drawHandles(buf, draft, p, origin, scale);
             GL11.glPointSize(6 * scale);
             buf.begin(GL11.GL_POINTS, DefaultVertexFormats.POSITION_COLOR);
             vertex(buf, p, origin, 0xffdf63);
