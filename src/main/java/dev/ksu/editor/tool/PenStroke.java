@@ -13,15 +13,16 @@ import java.util.function.Consumer;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
-/** A horizontal round nib swept along the curve, with a separate upward extrusion. */
+/** A horizontal round nib swept along the curve, with independent extrusion above and below its path. */
 public final class PenStroke {
     public static final IntRange PEN_WIDTH = new IntRange("pen_width", 1, 1);
-    public static final IntRange PEN_HEIGHT = new IntRange("pen_height", 1, 1);
+    public static final IntRange PEN_HEIGHT = new IntRange("pen_height", 0, 1);
+    public static final IntRange PEN_DEPTH = new IntRange("pen_depth", 0, 0);
     public static final String LINKED = "linked", FREE = "free";
     public static final Choice PEN_HANDLES = new Choice("pen_handles", LINKED, LINKED, FREE);
-    static final ToolParameter<?>[] OPTIONS = {PEN_HEIGHT, PEN_HANDLES, ToolParameters.ADJACENT};
+    static final ToolParameter<?>[] OPTIONS = {PEN_HEIGHT, PEN_DEPTH, PEN_HANDLES, ToolParameters.ADJACENT};
 
-    public enum Problem { LIMIT, RANGE }
+    public enum Problem { LIMIT, RANGE, EMPTY }
 
     public static final class Rejected extends IllegalArgumentException {
         public final Problem reason;
@@ -60,23 +61,34 @@ public final class PenStroke {
     }
 
     public static Set<BlockPos> blocks(Collection<BlockPos> centers, int width, int height, Box clip, Limits limits) {
+        return blocks(centers, width, height, 0, clip, limits);
+    }
+
+    public static Set<BlockPos> blocks(Collection<BlockPos> centers, int width, int height, int depth, Box clip, Limits limits) {
         Set<BlockPos> result = new LinkedHashSet<>();
-        visitBlocks(centers, width, height, clip, limits, result::add);
+        visitBlocks(centers, width, height, depth, clip, limits, result::add);
         return result;
     }
 
     public static void visitBlocks(Collection<BlockPos> centers, int width, int height, Box clip, Limits limits,
                                    Consumer<BlockPos> visit) {
+        visitBlocks(centers, width, height, 0, clip, limits, visit);
+    }
+
+    public static void visitBlocks(Collection<BlockPos> centers, int width, int height, int depth, Box clip, Limits limits,
+                                   Consumer<BlockPos> visit) {
         if (!PEN_WIDTH.accepts(width) || width > limits.maximum(Tool.PEN, PEN_WIDTH)
                 || height > limits.maximum(Tool.PEN, PEN_HEIGHT) || !PEN_HEIGHT.accepts(height)
+                || depth > limits.maximum(Tool.PEN, PEN_DEPTH) || !PEN_DEPTH.accepts(depth)
                 || limits.exceeds(Limits.CENTERS, centers.size())) throw new Rejected(Problem.LIMIT);
+        if (height == 0 && depth == 0) throw new Rejected(Problem.EMPTY);
         int low = -(width - 1) / 2, high = width / 2;
         long count = 0;
         double middle = (low + high) * .5;
         Map<BlockPos, BitSet> columns = new LinkedHashMap<>();
         for (BlockPos p : centers) {
-            int bot = p.getY();
-            long top = (long) bot + height - 1;
+            long bot = (long) p.getY() - depth;
+            long top = (long) p.getY() + height - 1;
             if (clip != null) {
                 bot = Math.max(bot, clip.min.getY());
                 top = Math.min(top, clip.max.getY());
@@ -95,11 +107,11 @@ public final class PenStroke {
                     if (bot < 0 || top > 255) throw new Rejected(Problem.RANGE);
                     BlockPos column = new BlockPos(p.getX() + x, 0, p.getZ() + z);
                     BitSet ys = columns.computeIfAbsent(column, key -> new BitSet());
-                    for (int y = ys.nextClearBit(bot); y <= top; y = ys.nextClearBit(y + 1)) {
+                    for (int y = ys.nextClearBit((int) bot); y <= top; y = ys.nextClearBit(y + 1)) {
                         if (limits.exceeds(Limits.BLOCKS, ++count)) throw new Rejected(Problem.LIMIT);
                         visit.accept(column.up(y));
                     }
-                    ys.set(bot, (int) top + 1);
+                    ys.set((int) bot, (int) top + 1);
                 }
             }
         }

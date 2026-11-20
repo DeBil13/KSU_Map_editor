@@ -50,8 +50,9 @@ final class EditOperations {
         try {
             IBlockState fill = material(player, r);
             PenStroke.visitBlocks(r.penCenters, r.settings.get(PenStroke.PEN_WIDTH), r.settings.get(PenStroke.PEN_HEIGHT),
-                    clip, ServerRules.current(), p -> place(player, clip, r, out, p, fill));
+                    r.settings.get(PenStroke.PEN_DEPTH), clip, ServerRules.current(), p -> place(player, clip, r, out, p, fill));
         } catch (PenStroke.Rejected shape) {
+            if (shape.reason == PenStroke.Problem.EMPTY) throw new EditFailure(Result.NO_CHANGE);
             throw new EditFailure(shape.reason == PenStroke.Problem.RANGE ? Result.RANGE : Result.LIMIT);
         }
     }

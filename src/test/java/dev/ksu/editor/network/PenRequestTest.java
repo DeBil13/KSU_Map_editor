@@ -17,6 +17,7 @@ public class PenRequestTest {
         request.settings = new ToolSettings(Tool.PEN);
         request.settings.set(PEN_WIDTH, 24);
         request.settings.set(PEN_HEIGHT, 7);
+        request.settings.set(PEN_DEPTH, 3);
         request.settings.set(PEN_HANDLES, FREE);
         request.a = new BlockPos(-300, 0, -400);
         request.penCenters = new LinkedHashSet<>();
@@ -42,6 +43,7 @@ public class PenRequestTest {
                 assertEquals(request.a, decoded.a);
                 assertEquals(Integer.valueOf(24), decoded.settings.get(PEN_WIDTH));
                 assertEquals(Integer.valueOf(7), decoded.settings.get(PEN_HEIGHT));
+                assertEquals(Integer.valueOf(3), decoded.settings.get(PEN_DEPTH));
                 assertEquals(FREE, decoded.settings.get(PEN_HANDLES));
                 assertFalse(full.isReadable());
             } finally { full.release(); }

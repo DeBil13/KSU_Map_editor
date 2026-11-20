@@ -10,10 +10,11 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import static dev.ksu.editor.tool.PenStroke.PEN_WIDTH;
 import static dev.ksu.editor.tool.PenStroke.PEN_HEIGHT;
+import static dev.ksu.editor.tool.PenStroke.PEN_DEPTH;
 
 final class PenPreview {
     private long revision = -1;
-    private int width, height;
+    private int width, height, depth;
     private Box clip;
     private PenStroke.Problem centerError;
     List<Vec3d> line = Collections.emptyList();
@@ -22,9 +23,9 @@ final class PenPreview {
     boolean simplified;
 
     void update(PenDraft draft, ToolSettings settings, Box selection) {
-        int w = settings.get(PEN_WIDTH), h = settings.get(PEN_HEIGHT);
+        int w = settings.get(PEN_WIDTH), h = settings.get(PEN_HEIGHT), d = settings.get(PEN_DEPTH);
         boolean geometryChanged = revision != draft.revision;
-        if (!geometryChanged && width == w && height == h && clip == selection) return;
+        if (!geometryChanged && width == w && height == h && depth == d && clip == selection) return;
         if (geometryChanged) {
             revision = draft.revision;
             line = BezierPath.flatten(draft.knots, draft.closed);
@@ -34,6 +35,7 @@ final class PenPreview {
         }
         width = w;
         height = h;
+        depth = d;
         clip = selection;
         error = centerError;
         simplified = false;
@@ -43,7 +45,7 @@ final class PenPreview {
             long detail = Math.max(1L, (long) mc.displayWidth * mc.displayHeight / 16);
             Set<BlockPos> visible = new LinkedHashSet<>();
             try {
-                PenStroke.visitBlocks(centers, w, h, clip, settings.limits, p -> {
+                PenStroke.visitBlocks(centers, w, h, d, clip, settings.limits, p -> {
                     if (visible.size() >= detail) throw new PreviewFull();
                     visible.add(p);
                 });
@@ -58,5 +60,8 @@ final class PenPreview {
         PreviewFull() { super(null, null, false, false); }
     }
 
-    String errorKey() { return error == PenStroke.Problem.RANGE ? "ksu.result.range" : "ksu.pen.limit"; }
+    String errorKey() {
+        if (error == PenStroke.Problem.EMPTY) return "ksu.pen.empty";
+        return error == PenStroke.Problem.RANGE ? "ksu.result.range" : "ksu.pen.limit";
+    }
 }

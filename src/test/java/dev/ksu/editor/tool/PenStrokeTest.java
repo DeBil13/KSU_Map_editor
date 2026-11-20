@@ -23,6 +23,24 @@ public class PenStrokeTest {
         assertEquals(10, PenStroke.blocks(line, 4, 10, clip).size());
     }
 
+    @Test public void depthStartsOneLayerBelowThePathAndCanBeUsedAlone() {
+        Set<BlockPos> centers = Collections.singleton(new BlockPos(-2, 64, 3));
+        Set<BlockPos> expected = new HashSet<>();
+        for (int y = 61; y <= 65; y++) expected.add(new BlockPos(-2, y, 3));
+        assertEquals(expected, PenStroke.blocks(centers, 1, 2, 3, null, Limits.UNLIMITED));
+        assertEquals(Collections.singleton(new BlockPos(-2, 63, 3)),
+                PenStroke.blocks(centers, 1, 0, 1, null, Limits.UNLIMITED));
+        assertEquals(PenStroke.Problem.EMPTY, assertThrows(PenStroke.Rejected.class,
+                () -> PenStroke.blocks(centers, 1, 0, 0, null, Limits.UNLIMITED)).reason);
+        Limits maxDepth = new Limits(Collections.singletonMap("tools.pen.depth", 2L));
+        assertEquals(PenStroke.Problem.LIMIT, assertThrows(PenStroke.Rejected.class,
+                () -> PenStroke.blocks(centers, 1, 1, 3, null, maxDepth)).reason);
+        assertEquals(PenStroke.Problem.RANGE, assertThrows(PenStroke.Rejected.class,
+                () -> PenStroke.blocks(centers, 1, 0, Integer.MAX_VALUE, null, Limits.UNLIMITED)).reason);
+        Box clip = new Box(new BlockPos(-2, 61, 3), new BlockPos(-2, 65, 3));
+        assertEquals(expected, PenStroke.blocks(centers, 1, Integer.MAX_VALUE, Integer.MAX_VALUE, clip, Limits.UNLIMITED));
+    }
+
     @Test public void smoothClosedLoopUsesLastOutgoingAndFirstIncomingHandle() {
         List<Knot> knots = Arrays.asList(new Knot(v(0,8,-10)), new Knot(v(10,8,0)), new Knot(v(0,8,10)), new Knot(v(-10,8,0)));
         Vec3d p = knots.get(0).point;
