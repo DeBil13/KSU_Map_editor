@@ -5,6 +5,7 @@ import dev.ksu.editor.network.EditorReply.Result;
 import dev.ksu.editor.structure.*;
 import dev.ksu.editor.tool.Box;
 import dev.ksu.editor.tool.Limits;
+import dev.ksu.editor.tool.LineMaterial;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.block.state.IBlockState;
@@ -106,7 +107,7 @@ final class StructureSession {
                     if (oriented.skipped(i)) continue;
                     ChangeSet.checkLocation(player, dest);
                     IBlockState state = StructureData.decode(oriented.code(i));
-                    if (state.getBlock().hasTileEntity(state) || state.getBlockHardness(player.world, dest) < 0)
+                    if (state.getBlock().hasTileEntity(state) || !LineMaterial.hasUsableHardness(state, player.world, dest))
                         throw new EditFailure(Result.PROTECTED);
                     // Destinations win in the overlap. Each world position enters history only once.
                     desired.put(dest, state);
