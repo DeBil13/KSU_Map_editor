@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
+import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.I18n;
@@ -85,10 +86,16 @@ final class EditorDesk {
         mask.begin(tr("ksu.ui.mask") + summary);
         mask.row(mode, "actions/mask", ItemStack.EMPTY, tr("ksu.ui.maskTip"), model.mask != Mask.OFF,
                 () -> model.mask = model.mask.next());
-        mask.row(model.maskBlock.getLocalizedName(), model.maskBlock == Blocks.AIR ? "actions/air" : null,
-                EditorArt.stack(model.maskBlock.getDefaultState()), tr("ksu.ui.pickMask"), false, () -> inventory.accept(Pick.MASK));
-        mask.tile("actions/air", ItemStack.EMPTY, tr("ksu.ui.airTip"), model.maskBlock == Blocks.AIR,
+        mask.row(tr("ksu.mask.blocks", model.maskBlocks.size()), "actions/mask", ItemStack.EMPTY,
+                tr("ksu.ui.pickMask"), false, () -> inventory.accept(Pick.MASK));
+        mask.tile("actions/air", ItemStack.EMPTY, tr("ksu.ui.airTip"), model.maskBlocks.contains(0),
                 () -> model.useBlock(Pick.MASK, Blocks.AIR.getDefaultState()));
+        for (int id : model.maskBlocks) {
+            Block block = Block.getBlockById(id);
+            if (block != Blocks.AIR) mask.tile(null, EditorArt.stack(block.getDefaultState()),
+                    tr("ksu.mask.remove", block.getLocalizedName()), true,
+                    () -> model.useBlock(Pick.MASK, block.getDefaultState()));
+        }
 
         target.begin(tr("ksu.ui.target"));
         BlockPos pos = overlay.inspected;

@@ -31,9 +31,10 @@ final class EditOperations {
     static ChangeSet plan(EntityPlayerMP player, Box clip, EditRequest r) {
         Planner planner = PLANNERS.get(r.settings.tool);
         if (planner == null || r.mask == null || !r.settings.ready()) throw new EditFailure(Result.INVALID);
-        if (r.mask != Mask.OFF && (r.maskBlock < 0 || r.maskBlock > 4095
-                || Block.getIdFromBlock(Block.getBlockById(r.maskBlock)) != r.maskBlock))
-            throw new EditFailure(Result.INVALID);
+        for (int id : r.maskBlocks) {
+            Block block = Block.getBlockById(id);
+            if (block == null || Block.getIdFromBlock(block) != id) throw new EditFailure(Result.INVALID);
+        }
         ChangeSet changes = new ChangeSet();
         try {
             planner.plan(player, clip, r, changes);
@@ -90,11 +91,11 @@ final class EditOperations {
     }
 
     private static boolean accepts(EditRequest r, IBlockState before) {
-        return r.mask.accepts(Block.getIdFromBlock(before.getBlock()), r.maskBlock);
+        return r.mask.accepts(Block.getIdFromBlock(before.getBlock()), r.maskBlocks);
     }
 
     private static void terrain(EntityPlayerMP player, Box clip, EditRequest r, ChangeSet out) {
-        TerrainStroke.visit(player.getServerWorld(), r.settings, ServerRules.current(), r.a, clip, r.mask, r.maskBlock,
+        TerrainStroke.visit(player.getServerWorld(), r.settings, ServerRules.current(), r.a, clip, r.mask, r.maskBlocks,
                 pos -> ChangeSet.checkLocation(player, pos), (pos, state) -> out.add(player, clip, pos, state));
     }
 

@@ -52,11 +52,13 @@ public class EditorGeometryTest {
     }
 
     @Test public void maskUsesTheBlockTypeIncludingAir() {
-        assertTrue(Mask.OFF.accepts(4, 0));
-        assertTrue(Mask.ONLY.accepts(0, 0));
-        assertFalse(Mask.ONLY.accepts(4, 0));
-        assertTrue(Mask.EXCEPT.accepts(4, 0));
-        assertFalse(Mask.EXCEPT.accepts(0, 0));
+        java.util.Set<Integer> mask = new java.util.HashSet<>(java.util.Arrays.asList(0, 7));
+        assertTrue(Mask.ONLY.accepts(7, mask));
+        assertTrue(Mask.OFF.accepts(4, mask));
+        assertTrue(Mask.ONLY.accepts(0, mask));
+        assertFalse(Mask.ONLY.accepts(4, mask));
+        assertTrue(Mask.EXCEPT.accepts(4, mask));
+        assertFalse(Mask.EXCEPT.accepts(0, mask));
     }
 
     @Test public void gestureRoundTripsWithNegativeCoordinatesAndMetadata() {
@@ -66,7 +68,7 @@ public class EditorGeometryTest {
         out.b = new BlockPos(4, 30, -9);
         out.material = 8171;
         out.mask = Mask.EXCEPT;
-        out.maskBlock = 2;
+        out.maskBlocks = new java.util.LinkedHashSet<>(java.util.Arrays.asList(2, 7));
         out.settings.set(DIAMETER, 4);
         out.settings.set(ADJACENT, false);
         ByteBuf bytes = Unpooled.buffer();
@@ -79,7 +81,7 @@ public class EditorGeometryTest {
             assertEquals(out.a, in.a);
             assertEquals(out.b, in.b);
             assertEquals(out.mask, in.mask);
-            assertEquals(out.maskBlock, in.maskBlock);
+            assertEquals(out.maskBlocks, in.maskBlocks);
             assertEquals(out.material, in.material);
             assertEquals(Integer.valueOf(4), in.settings.get(DIAMETER));
             assertFalse(in.settings.get(ADJACENT));

@@ -38,7 +38,8 @@ public final class EditRequest implements IMessage {
     public List<Vec3d> penPath = Collections.emptyList();
     public Set<BlockPos> penCenters = Collections.emptySet();
     public BlockPos a = BlockPos.ORIGIN, b = BlockPos.ORIGIN;
-    public int viewDistance, material, maskBlock;
+    public int viewDistance, material;
+    public Set<Integer> maskBlocks = Collections.emptySet();
     public StructureAction operation;
     public int stage;
     public Orientation orientation = Orientation.IDENTITY;
@@ -91,7 +92,8 @@ public final class EditRequest implements IMessage {
         if (action == Action.VIEW) buf.writeLong(a.toLong()).writeByte(viewDistance);
         if (action == Action.APPLY) {
             buf.writeByte(settings.tool.ordinal()).writeLong(a.toLong()).writeLong(b.toLong())
-                .writeInt(material).writeByte(mask.ordinal()).writeInt(maskBlock);
+                .writeInt(material).writeByte(mask.ordinal()).writeInt(maskBlocks.size());
+            for (int id : maskBlocks) buf.writeInt(id);
             PacketBuffer packet = new PacketBuffer(buf);
             if (profile != null) {
                 packet.writeVarInt(-1);
@@ -143,7 +145,14 @@ public final class EditRequest implements IMessage {
                 code = buf.readUnsignedByte();
                 if (code >= Mask.values().length) return;
                 mask = Mask.values()[code];
-                maskBlock = buf.readInt();
+                int count = buf.readInt();
+                if (count < 0 || count > buf.readableBytes() / Integer.BYTES) return;
+                Set<Integer> ids = new LinkedHashSet<>();
+                for (int i = 0; i < count; i++) {
+                    int id = buf.readInt();
+                    if (id < 0 || !ids.add(id)) return;
+                }
+                maskBlocks = Collections.unmodifiableSet(ids);
                 PacketBuffer packet = new PacketBuffer(buf);
                 profile = null;
                 if (tool.path != null) {

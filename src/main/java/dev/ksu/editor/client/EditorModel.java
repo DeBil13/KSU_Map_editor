@@ -5,6 +5,9 @@ import dev.ksu.editor.tool.*;
 import dev.ksu.editor.structure.*;
 import java.util.EnumMap;
 import java.util.Locale;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
@@ -26,7 +29,7 @@ final class EditorModel {
     Tool tool = Tool.SELECT;
     Pick pick = Pick.NONE;
     Mask mask = Mask.OFF;
-    Block maskBlock = Blocks.STONE;
+    Set<Integer> maskBlocks = Collections.emptySet();
     IBlockState material = Blocks.STONE.getDefaultState();
     Box selection;
     Placement placement;
@@ -121,9 +124,13 @@ final class EditorModel {
     void useBlock(Pick kind, IBlockState state) {
         pick = Pick.NONE;
         if (kind == Pick.MASK) {
-            maskBlock = state.getBlock();
-            if (mask == Mask.OFF) mask = Mask.ONLY;
-            note("ksu.picked.mask", maskBlock.getLocalizedName());
+            int id = Block.getIdFromBlock(state.getBlock());
+            Set<Integer> next = new LinkedHashSet<>(maskBlocks);
+            boolean added = next.add(id);
+            if (!added) next.remove(id);
+            maskBlocks = Collections.unmodifiableSet(next);
+            if (added && mask == Mask.OFF) mask = Mask.ONLY;
+            note(added ? "ksu.mask.added" : "ksu.mask.removed", state.getBlock().getLocalizedName());
         } else if (kind == Pick.MATERIAL) {
             if (!limits.blocks.material(state)) {
                 note("ksu.result.material");
@@ -169,7 +176,7 @@ final class EditorModel {
         r.b = target;
         r.material = Block.BLOCK_STATE_IDS.get(material);
         r.mask = mask;
-        r.maskBlock = Block.getIdFromBlock(maskBlock);
+        r.maskBlocks = maskBlocks;
         if (tool == Tool.LINE) submittedMaterial = material;
         submit(r);
         return tool.brush;
@@ -224,7 +231,7 @@ final class EditorModel {
         }
         r.material = Block.BLOCK_STATE_IDS.get(material);
         r.mask = mask;
-        r.maskBlock = Block.getIdFromBlock(maskBlock);
+        r.maskBlocks = maskBlocks;
         submittedMaterial = material;
         submittedDraft = draft();
         submit(r);

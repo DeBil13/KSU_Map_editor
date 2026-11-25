@@ -14,7 +14,7 @@ import static dev.ksu.editor.tool.ToolParameters.*;
 /** Surface edits are planned identically by the terrain preview and the server. */
 public final class TerrainStroke {
     public static void visit(World world, ToolSettings settings, Limits limits, BlockPos anchor, Box clip,
-                             Mask mask, int maskBlock, Consumer<BlockPos> check, BiConsumer<BlockPos, IBlockState> change) {
+                             Mask mask, java.util.Set<Integer> maskBlocks, Consumer<BlockPos> check, BiConsumer<BlockPos, IBlockState> change) {
         int radius = settings.get(RADIUS);
         boolean legacy = settings.get(BrushShape.PARAMETER).equals("default");
         BrushShape shape = BrushShape.of(settings);
@@ -33,7 +33,7 @@ public final class TerrainStroke {
             BlockPos surface = surface(world, center, search);
             if (surface == null) return;
             IBlockState soil = world.getBlockState(surface);
-            if (!mask.accepts(Block.getIdFromBlock(soil.getBlock()), maskBlock)) return;
+            if (!mask.accepts(Block.getIdFromBlock(soil.getBlock()), maskBlocks)) return;
             int delta = level ? Math.max(-maxChange, Math.min(maxChange, target - surface.getY())) : step;
             if (!limits.blocks.material(soil)) return;
             long layers = Math.abs(delta);

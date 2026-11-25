@@ -27,14 +27,14 @@ final class BlockPreview {
     private BlockPos meshOrigin;
     private Set<BlockPos> cached;
     private Mask mask;
-    private Block sample;
+    private Set<Integer> sample;
     private IBlockState material;
     private long maskTick;
     private BufferBuilder.State mesh;
 
     void clear() { cached = null; mesh = null; }
 
-    void draw(Set<BlockPos> cells, IBlockState fill, Mask filter, Block maskBlock, BlockPos anchor, Vec3d camera) {
+    void draw(Set<BlockPos> cells, IBlockState fill, Mask filter, Set<Integer> maskBlocks, BlockPos anchor, Vec3d camera) {
         if (cells.isEmpty()) { clear(); return; }
         GlStateManager.pushMatrix();
         GlStateManager.translate(anchor.getX() - camera.x, anchor.getY() - camera.y, anchor.getZ() - camera.z);
@@ -45,21 +45,20 @@ final class BlockPreview {
         GlStateManager.enablePolygonOffset();
         GlStateManager.doPolygonOffset(-1, -2);
         buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-        if (cached == cells && anchor.equals(meshOrigin) && mask == filter && sample == maskBlock && material == fill
+        if (cached == cells && anchor.equals(meshOrigin) && mask == filter && sample == maskBlocks && material == fill
                 && (mask == Mask.OFF || interval == maskTick)) buf.setVertexState(mesh);
         else {
             cached = cells;
             meshOrigin = anchor;
             mask = filter;
-            sample = maskBlock;
+            sample = maskBlocks;
             material = fill;
             maskTick = interval;
             Set<BlockPos> visible = cached;
             if (mask != Mask.OFF) {
                 visible = new HashSet<>();
-                int id = Block.getIdFromBlock(sample);
                 for (BlockPos p : cached)
-                    if (mask.accepts(Block.getIdFromBlock(world.getBlockState(p).getBlock()), id)) visible.add(p);
+                    if (mask.accepts(Block.getIdFromBlock(world.getBlockState(p).getBlock()), sample)) visible.add(p);
             }
             int color = material.getMapColor(world, anchor).colorValue;
             for (BlockPos p : visible) {
