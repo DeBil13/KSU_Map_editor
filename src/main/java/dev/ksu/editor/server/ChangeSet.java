@@ -25,21 +25,27 @@ final class ChangeSet {
     }
 
     void add(EntityPlayerMP player, Box clip, BlockPos pos, IBlockState after) {
+        add(player, clip, pos, after, null);
+    }
+
+    void add(EntityPlayerMP player, Box clip, BlockPos pos, IBlockState after, net.minecraft.nbt.NBTTagCompound tile) {
         if (clip != null && !clip.contains(pos)) return;
         checkLocation(player, pos);
         WorldServer world = player.getServerWorld();
-        IBlockState before = world.getBlockState(pos);
-        if (before == after) return;
+        BlockSnapshot before = BlockSnapshot.capture(world, pos);
+        BlockSnapshot desired = new BlockSnapshot(after, tile);
+        if (before.same(desired) || before.state == after && tile == null) return;
         if (!ServerRules.current().blocks.editable(after)) throw new EditFailure(Result.MATERIAL);
-        ensureMutable(player, pos, before);
+        ensureMutable(player, pos, before.state);
+        before.validate(player, pos);
+        desired.validate(player, pos);
         if (ServerRules.current().exceeds(Limits.BLOCKS, (long) changes.size() + 1)) throw new EditFailure(Result.LIMIT);
-        changes.add(new Change(pos, before, after));
+        changes.add(new Change(pos, before, desired));
     }
 
     private static void ensureMutable(EntityPlayerMP player, BlockPos pos, IBlockState state) {
         WorldServer world = player.getServerWorld();
-        if (!world.isBlockModifiable(player, pos) || !ServerRules.current().blocks.editable(state)
-                || state.getBlock().hasTileEntity(state) || world.getTileEntity(pos) != null)
+        if (!world.isBlockModifiable(player, pos) || !ServerRules.current().blocks.editable(state))
             throw new EditFailure(Result.PROTECTED);
     }
 
@@ -50,32 +56,38 @@ final class ChangeSet {
         // Validate the entire stroke before touching the first block.
         for (Change c : changes) {
             checkLocation(player, c.pos);
-            IBlockState expected = forward ? c.before : c.after;
-            if (world.getBlockState(c.pos) != expected) throw new EditFailure(Result.CONFLICT);
-            ensureMutable(player, c.pos, expected);
+            BlockSnapshot expected = forward ? c.before : c.after;
+            BlockSnapshot desired = forward ? c.after : c.before;
+            if (!expected.same(BlockSnapshot.capture(world, c.pos))) throw new EditFailure(Result.CONFLICT);
+            ensureMutable(player, c.pos, expected.state);
+            if (!ServerRules.current().blocks.editable(desired.state)) throw new EditFailure(Result.MATERIAL);
         }
 
         int applied = 0;
         try {
             for (Change c : changes) {
-                if (world.getBlockState(c.pos) != (forward ? c.before : c.after)
-                        || !world.setBlockState(c.pos, forward ? c.after : c.before, 2))
+                if (!(forward ? c.before : c.after).same(BlockSnapshot.capture(world, c.pos)))
                     throw new EditFailure(Result.CONFLICT);
                 applied++;
+                (forward ? c.after : c.before).write(player, c.pos);
+                // Include default tile data and normalization performed by the block itself.
+                if (forward) c.after = BlockSnapshot.capture(world, c.pos);
+                else c.before = BlockSnapshot.capture(world, c.pos);
             }
         } catch (RuntimeException failure) {
             for (int i = applied - 1; i >= 0; i--) {
                 Change c = changes.get(i);
-                world.setBlockState(c.pos, forward ? c.before : c.after, 2);
+                (forward ? c.before : c.after).write(player, c.pos);
             }
-            throw failure;
+            if (failure instanceof EditFailure) throw failure;
+            throw new EditFailure(Result.BLOCK_DATA);
         }
     }
 
     private static final class Change {
         final BlockPos pos;
-        final IBlockState before, after;
-        Change(BlockPos pos, IBlockState before, IBlockState after) {
+        BlockSnapshot before, after;
+        Change(BlockPos pos, BlockSnapshot before, BlockSnapshot after) {
             this.pos = pos;
             this.before = before;
             this.after = after;

@@ -5,6 +5,8 @@ import dev.ksu.editor.tool.Limits;
 import java.io.*;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 import net.minecraft.block.Block;
@@ -14,6 +16,9 @@ import net.minecraft.util.ResourceLocation;
 
 /** Classic MCEdit / Schematica Alpha files with legacy 12-bit block IDs and four metadata bits. */
 public final class SchematicIO {
+
+    private static final net.minecraft.util.datafix.fixes.TileEntityId LEGACY_TILE_IDS =
+            new net.minecraft.util.datafix.fixes.TileEntityId();
 
     public static final class Problem extends IOException {
         public final String key;
@@ -48,7 +53,7 @@ public final class SchematicIO {
                 if (!tag.hasKey(name, 9)) throw new Problem("format");
                 NBTTagList list = (NBTTagList) tag.getTag(name);
                 if (list.tagCount() > 0 && list.getTagType() != 10) throw new Problem("format");
-                if (!blocksOnly && list.tagCount() > 0) throw new Problem("entities");
+                if (!blocksOnly && name.equals("Entities") && list.tagCount() > 0) throw new Problem("entities");
             }
             byte[] ids = tag.getByteArray("Blocks"), data = tag.getByteArray("Data"), add = tag.getByteArray("AddBlocks");
             if (ids.length != n || data.length != n || tag.hasKey("AddBlocks") && (add.length < (n + 1L) / 2
@@ -68,13 +73,17 @@ public final class SchematicIO {
             if (skipMask.length > (n + 7L) / 8) throw new Problem("format");
             BitSet skipped = BitSet.valueOf(skipMask);
             if (skipped.length() > n) throw new Problem("format");
+            Map<Integer, NBTTagCompound> saved = new HashMap<>();
             NBTTagList tiles = tag.getTagList("TileEntities", 10);
             for (int i = 0; i < tiles.tagCount(); i++) {
                 NBTTagCompound tile = tiles.getCompoundTagAt(i);
                 if (!tile.hasKey("x", 99) || !tile.hasKey("y", 99) || !tile.hasKey("z", 99)) throw new Problem("format");
                 int tx = tile.getInteger("x"), ty = tile.getInteger("y"), tz = tile.getInteger("z");
                 if (tx < 0 || tx >= x || ty < 0 || ty >= y || tz < 0 || tz >= z) throw new Problem("format");
-                skipped.set((ty * z + tz) * x + tx);
+                int index = (ty * z + tz) * x + tx;
+                if (blocksOnly) skipped.set(index);
+                else if (skipped.get(index) || !tile.hasKey("id", 8) || saved.put(index, LEGACY_TILE_IDS.fixTagCompound(tile)) != null)
+                    throw new Problem("format");
             }
             char[] codes = new char[n];
             for (int i = 0; i < n; i++) {
@@ -88,13 +97,13 @@ public final class SchematicIO {
                 IBlockState state;
                 try { state = StructureData.decode(codes[i]); }
                 catch (RuntimeException unknown) { throw new Problem("unknown"); }
-                if (state.getBlock().hasTileEntity(state)) {
-                    if (!blocksOnly) throw new Problem("entities");
+                if (saved.containsKey(i) && !state.getBlock().hasTileEntity(state)) throw new Problem("format");
+                if (blocksOnly && state.getBlock().hasTileEntity(state)) {
                     skipped.set(i);
                     codes[i] = 0;
                 }
             }
-            return new StructureData(x, y, z, codes, skipped);
+            return new StructureData(x, y, z, codes, skipped, saved);
         } catch (Problem problem) {
             throw problem;
         } catch (IOException | RuntimeException malformed) {
@@ -111,9 +120,12 @@ public final class SchematicIO {
         tag.setShort("Length", (short) blocks.length);
         tag.setString("Materials", "Alpha");
         byte[] ids = new byte[blocks.size()], data = new byte[ids.length], add = new byte[(int) ((ids.length + 1L) / 2)];
+        NBTTagList tiles = new NBTTagList();
         boolean highIds = false;
         for (int i = 0; i < ids.length; i++) {
             if (blocks.skipped(i)) { skipped.set(i); continue; }
+            NBTTagCompound tile = blocks.tile(i);
+            if (tile != null) tiles.appendTag(StructureData.at(tile, blocks.offset(i)));
             char code = blocks.code(i);
             int id = code >>> 4;
             ids[i] = (byte) id;
@@ -131,7 +143,7 @@ public final class SchematicIO {
         tag.setByteArray("Data", data);
         if (highIds) tag.setByteArray("AddBlocks", add);
         tag.setTag("Entities", new NBTTagList());
-        tag.setTag("TileEntities", new NBTTagList());
+        tag.setTag("TileEntities", tiles);
         // Vanilla writes an unnamed root (type + two zero name-length bytes).
         // MCEdit and WorldEdit also recognize the original named root.
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

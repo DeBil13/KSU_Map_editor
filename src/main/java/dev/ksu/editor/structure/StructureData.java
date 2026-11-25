@@ -8,6 +8,13 @@ import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.block.Block;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.CompressedStreamTools;
+import net.minecraft.nbt.NBTSizeTracker;
+import io.netty.buffer.ByteBufInputStream;
+import io.netty.buffer.ByteBufOutputStream;
+import java.io.IOException;
+import java.util.Collections;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.util.math.BlockPos;
 
@@ -16,14 +23,27 @@ public final class StructureData {
     public final int width, height, length;
     private final char[] blocks;
     private final BitSet skipped;
+    private final Map<Integer, NBTTagCompound> tiles;
 
     public StructureData(int width, int height, int length, char[] blocks) {
         this(width, height, length, blocks, new BitSet());
     }
 
     public StructureData(int width, int height, int length, char[] blocks, BitSet skipped) {
+        this(width, height, length, blocks, skipped, Collections.emptyMap());
+    }
+
+    public StructureData(int width, int height, int length, char[] blocks, BitSet skipped, Map<Integer, NBTTagCompound> tiles) {
         if (volume(width, height, length) != blocks.length || skipped.length() > blocks.length)
             throw new IllegalArgumentException("volume");
+        this.tiles = new HashMap<>();
+        for (Map.Entry<Integer, NBTTagCompound> entry : tiles.entrySet()) {
+            int index = entry.getKey();
+            if (index < 0 || index >= blocks.length || skipped.get(index)) throw new IllegalArgumentException("tile index");
+            NBTTagCompound tag = entry.getValue();
+            if (!tag.hasKey("id", 8)) throw new IllegalArgumentException("tile id");
+            this.tiles.put(index, at(tag, BlockPos.ORIGIN));
+        }
         this.width = width;
         this.height = height;
         this.length = length;
@@ -56,6 +76,20 @@ public final class StructureData {
         return state;
     }
 
+    public static NBTTagCompound at(NBTTagCompound tag, BlockPos position) {
+        if (tag == null) return null;
+        NBTTagCompound copy = tag.copy();
+        copy.setInteger("x", position.getX());
+        copy.setInteger("y", position.getY());
+        copy.setInteger("z", position.getZ());
+        return copy;
+    }
+
+    public NBTTagCompound tile(int index) {
+        NBTTagCompound tag = tiles.get(index);
+        return tag == null ? null : tag.copy();
+    }
+
     public int size() { return blocks.length; }
     public boolean skipped(int index) { return skipped.get(index); }
     public int skippedCount() { return skipped.cardinality(); }
@@ -69,19 +103,21 @@ public final class StructureData {
         int[] dims = orientation.dimensions(width, height, length);
         char[] result = new char[volume(dims[0], dims[1], dims[2])];
         BitSet omitted = new BitSet();
+        Map<Integer, NBTTagCompound> moved = new HashMap<>();
         Map<Character, Character> palette = new HashMap<>();
         for (int i = 0; i < blocks.length; i++) {
             BlockPos pos = orientation.offset(offset(i), width, height, length);
             int dest = (pos.getY() * dims[2] + pos.getZ()) * dims[0] + pos.getX();
+            if (tiles.containsKey(i)) moved.put(dest, tiles.get(i));
             if (skipped.get(i)) omitted.set(dest);
             else result[dest] = palette.computeIfAbsent(blocks[i], key -> encode(orientation.state(decode(key))));
         }
-        return new StructureData(dims[0], dims[1], dims[2], result, omitted);
+        return new StructureData(dims[0], dims[1], dims[2], result, omitted, moved);
     }
 
     public boolean sameBlocks(StructureData other) {
         return width == other.width && length == other.length && height == other.height
-                && Arrays.equals(blocks, other.blocks) && skipped.equals(other.skipped);
+                && Arrays.equals(blocks, other.blocks) && skipped.equals(other.skipped) && tiles.equals(other.tiles);
     }
 
     public void write(ByteBuf buf) {
@@ -89,6 +125,15 @@ public final class StructureData {
         for (char block : blocks) buf.writeShort(block);
         byte[] mask = skipped.toByteArray();
         buf.writeInt(mask.length).writeBytes(mask);
+        buf.writeInt(tiles.size());
+        for (Map.Entry<Integer, NBTTagCompound> entry : tiles.entrySet()) {
+            buf.writeInt(entry.getKey());
+            int header = buf.writerIndex();
+            buf.writeInt(0);
+            try { CompressedStreamTools.write(entry.getValue(), new ByteBufOutputStream(buf)); }
+            catch (IOException ex) { throw new IllegalArgumentException("tile data", ex); }
+            buf.setInt(header, buf.writerIndex() - header - 4);
+        }
     }
 
     public static StructureData read(ByteBuf buf) {
@@ -96,15 +141,42 @@ public final class StructureData {
     }
 
     public static StructureData read(ByteBuf buf, Limits limits) {
+        return read(buf, limits, false);
+    }
+
+    public static StructureData readImport(ByteBuf buf, Limits limits) {
+        return read(buf, limits, true);
+    }
+
+    private static StructureData read(ByteBuf buf, Limits limits, boolean imported) {
         int x = buf.readInt(), y = buf.readInt(), z = buf.readInt();
         int count = volume(x, y, z);
         if (limits.exceeds(Limits.VOLUME, count) || buf.readableBytes() < (long) count * 2 + 4) throw new IllegalArgumentException("truncated structure");
+        // Blocks/Data arrays and tile compounds are also present in the uncompressed file.
+        long contentBytes = 2L * count;
+        if (imported && limits.exceeds(Limits.FILE_BYTES, contentBytes)) throw new IllegalArgumentException("import size");
         char[] blocks = new char[count];
         for (int i = 0; i < count; i++) blocks[i] = (char) buf.readUnsignedShort();
         int maskSize = buf.readInt();
         if (maskSize < 0 || maskSize > (count + 7L) / 8 || maskSize > buf.readableBytes()) throw new IllegalArgumentException("skip mask");
         byte[] mask = new byte[maskSize];
         buf.readBytes(mask);
-        return new StructureData(x, y, z, blocks, BitSet.valueOf(mask));
+        int tileCount = buf.readInt();
+        if (tileCount < 0 || tileCount > count || tileCount > buf.readableBytes() / 8) throw new IllegalArgumentException("tile count");
+        Map<Integer, NBTTagCompound> tiles = new HashMap<>();
+        for (int i = 0; i < tileCount; i++) {
+            int index = buf.readInt(), length = buf.readInt();
+            if (index < 0 || index >= count || tiles.containsKey(index) || length < 1 || length > buf.readableBytes())
+                throw new IllegalArgumentException("invalid tile entry");
+            // A network compound has three extra bytes for the root type and empty name.
+            contentBytes += Math.max(0, length - 3);
+            if (imported && limits.exceeds(Limits.FILE_BYTES, contentBytes)) throw new IllegalArgumentException("import size");
+            ByteBuf bytes = buf.readSlice(length);
+            try {
+                tiles.put(index, CompressedStreamTools.read(new ByteBufInputStream(bytes), new NBTSizeTracker(1024L + 128L * length)));
+            } catch (IOException ex) { throw new IllegalArgumentException("invalid tile NBT", ex); }
+            if (bytes.isReadable()) throw new IllegalArgumentException("trailing tile data");
+        }
+        return new StructureData(x, y, z, blocks, BitSet.valueOf(mask), tiles);
     }
 }

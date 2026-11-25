@@ -165,7 +165,7 @@ public class StructureTest {
         try { read(root); fail(); } catch (SchematicIO.Problem ex) { assertEquals("format", ex.key); }
         root.setByteArray("Data", new byte[]{0});
         NBTTagList tiles = new NBTTagList(); tiles.appendTag(new NBTTagCompound()); root.setTag("TileEntities", tiles);
-        try { read(root); fail(); } catch (SchematicIO.Problem ex) { assertEquals("entities", ex.key); }
+        try { read(root); fail(); } catch (SchematicIO.Problem ex) { assertEquals("format", ex.key); }
     }
 
     @Test public void blocksOnlyImportPreservesTilePositionsThroughNetworkAndTransforms() throws Exception {
@@ -192,6 +192,31 @@ public class StructureTest {
         } finally { buffer.release(); }
         root.removeTag("TileEntities");
         assertTrue(read(root, true).skipped(0)); // A chest is protected even without a saved tag.
+    }
+
+    @Test public void schematicAndNetworkPreserveTileDataAndRotatedPositions() throws Exception {
+        NBTTagCompound root = new NBTTagCompound(), chest = new NBTTagCompound();
+        root.setShort("Width", (short) 2); root.setShort("Height", (short) 1); root.setShort("Length", (short) 1);
+        root.setByteArray("Blocks", new byte[]{54, 53}); root.setByteArray("Data", new byte[]{2, 0});
+        chest.setString("id", "Chest");
+        chest.setInteger("x", 0); chest.setInteger("y", 0); chest.setInteger("z", 0);
+        chest.setString("CustomName", "Supplies");
+        NBTTagList tiles = new NBTTagList(); tiles.appendTag(chest); root.setTag("TileEntities", tiles);
+        StructureData source = read(root);
+        assertEquals("minecraft:chest", source.tile(0).getString("id"));
+        StructureData mirrored = source.transformed(Orientation.IDENTITY.mirror(0));
+        assertNull(mirrored.tile(0));
+        assertEquals("Supplies", mirrored.tile(1).getString("CustomName"));
+        ByteArrayOutputStream file = new ByteArrayOutputStream();
+        SchematicIO.write(mirrored, file);
+        StructureData restored = SchematicIO.read(new ByteArrayInputStream(file.toByteArray()));
+        assertTrue(mirrored.sameBlocks(restored));
+        ByteBuf wire = Unpooled.buffer();
+        try {
+            restored.write(wire);
+            assertTrue(mirrored.sameBlocks(StructureData.read(wire)));
+            assertFalse(wire.isReadable());
+        } finally { wire.release(); }
     }
 
     private static StructureData read(NBTTagCompound root) throws IOException {

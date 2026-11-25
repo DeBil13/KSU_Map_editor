@@ -64,11 +64,23 @@ public final class EditTransfer implements IMessage {
                     throw new IllegalArgumentException("invalid frame size");
                 if (part.offset == 0) {
                     clear();
-                    // Eight bytes per pen cell, or two bytes plus one skip bit per structure cell.
-                    // The margin covers fixed headers and the declarative parameter strings.
                     String key = part.kind == Kind.PROFILE ? Limits.PROFILE : part.kind == Kind.LINE ? Limits.LINE_NODES : part.kind == Kind.PEN ? Limits.CENTERS : Limits.VOLUME;
                     int bytesPerCell = part.kind == Kind.PROFILE ? 37 : part.kind == Kind.LINE ? 24 : part.kind == Kind.PEN ? 8 : 3;
-                    long minimumCells = Math.max(0L, part.total - 1024L) / bytesPerCell;
+                    // Masks contain up to one ID per registered block in classic 1.12.
+                    // Tile NBT is variable length, so structure volume is checked in StructureData.read.
+                    boolean structure = part.kind == Kind.IMPORT || part.kind == Kind.REPLY;
+                    long minimumCells = structure ? 0 : Math.max(0L, part.total - 1024L - 4096L * 4) / bytesPerCell;
+                    if (part.kind == Kind.IMPORT) {
+                        ByteBuf header = Unpooled.wrappedBuffer(part.data);
+                        try {
+                            header.skipBytes(10); // request action, session, operation
+                            int volume = dev.ksu.editor.structure.StructureData.volume(header.readInt(), header.readInt(), header.readInt());
+                            if (limits.exceeds(Limits.VOLUME, volume)) throw new IllegalArgumentException("import volume");
+                            // The wire format adds at most 11 bytes per tile, plus a skip bit per cell.
+                            long minimumFileBytes = part.total - 64L - 11L * volume - (volume + 7L) / 8;
+                            if (limits.exceeds(Limits.FILE_BYTES, minimumFileBytes)) throw new IllegalArgumentException("import size");
+                        } finally { header.release(); }
+                    }
                     if (limits.exceeds(key, minimumCells)) throw new IllegalArgumentException("transfer exceeds server limit");
                     kind = part.kind;
                     total = part.total;

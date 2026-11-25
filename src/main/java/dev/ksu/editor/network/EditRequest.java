@@ -127,7 +127,7 @@ public final class EditRequest implements IMessage {
                     a = BlockPos.fromLong(buf.readLong());
                     orientation = Orientation.read(buf);
                 }
-                if (operation == StructureAction.IMPORT) data = StructureData.read(buf, limits);
+                if (operation == StructureAction.IMPORT) data = StructureData.readImport(buf, limits);
             } catch (IllegalArgumentException | IndexOutOfBoundsException malformed) {
                 operation = null;
             }

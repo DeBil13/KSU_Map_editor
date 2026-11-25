@@ -8,6 +8,7 @@ import dev.ksu.editor.tool.Limits;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
@@ -30,6 +31,7 @@ final class StructureSession {
         int volume;
         try { volume = StructureData.volume(w, h, l); }
         catch (IllegalArgumentException e) { throw new EditFailure(Result.LIMIT); }
+        Map<Integer, NBTTagCompound> tiles = new java.util.HashMap<>();
         BitSet skipped = new BitSet();
         char[] blocks = new char[volume];
         WorldServer world = player.getServerWorld();
@@ -43,12 +45,15 @@ final class StructureSession {
             ChangeSet.checkLocation(player, pos);
             IBlockState state = world.getBlockState(pos);
             if (!ServerRules.current().blocks.editable(state)) throw new EditFailure(Result.MATERIAL);
-            if (state.getBlock().hasTileEntity(state) || world.getTileEntity(pos) != null)
-                throw new EditFailure(Result.BLOCK_DATA);
+            if (world.getTileEntity(pos) != null) {
+                BlockSnapshot snapshot = BlockSnapshot.capture(world, pos);
+                BlockSnapshot.checkAccess(player, world.getTileEntity(pos));
+                tiles.put(i, snapshot.tag);
+            }
             try { blocks[i] = StructureData.encode(state); }
             catch (IllegalArgumentException unsupported) { throw new EditFailure(Result.BLOCK_DATA); }
         }
-        return new StructureData(w, h, l, blocks, skipped);
+        return new StructureData(w, h, l, blocks, skipped, tiles);
     }
 
     void prepare(EntityPlayerMP player, Box selection, StructureAction kind, StructureData imported) {
@@ -65,7 +70,7 @@ final class StructureSession {
                 try { state = StructureData.decode(imported.code(i)); }
                 catch (RuntimeException invalid) { throw new EditFailure(Result.INVALID); }
                 if (!ServerRules.current().blocks.editable(state)) throw new EditFailure(Result.MATERIAL);
-                if (state.getBlock().hasTileEntity(state)) throw new EditFailure(Result.BLOCK_DATA);
+                new BlockSnapshot(state, imported.tile(i)).validate(player, player.getPosition());
             }
             data = imported;
         } else throw new EditFailure(Result.INVALID);
@@ -97,11 +102,11 @@ final class StructureSession {
         }
 
         ChangeSet plan(EntityPlayerMP player, BlockPos anchor, StructureData oriented) {
-            Map<BlockPos, IBlockState> desired = new LinkedHashMap<>();
+            Map<BlockPos, BlockSnapshot> desired = new LinkedHashMap<>();
             if (source != null) {
                 if (!original.sameBlocks(capture(player, source))) throw new EditFailure(Result.CONFLICT);
                 for (int i = 0; i < original.size(); i++)
-                    if (!original.skipped(i)) desired.put(source.min.add(original.offset(i)), Blocks.AIR.getDefaultState());
+                    if (!original.skipped(i)) desired.put(source.min.add(original.offset(i)), new BlockSnapshot(Blocks.AIR.getDefaultState(), null));
             }
             if (kind != StructureAction.DELETE) {
                 for (int i = 0; i < oriented.size(); i++) {
@@ -112,12 +117,12 @@ final class StructureSession {
                     if (!ServerRules.current().blocks.editable(state))
                         throw new EditFailure(Result.PROTECTED);
                     // Destinations win in the overlap. Each world position enters history only once.
-                    desired.put(dest, state);
+                    desired.put(dest, new BlockSnapshot(state, oriented.tile(i)));
                 }
             }
             ChangeSet change = new ChangeSet();
-            for (Map.Entry<BlockPos, IBlockState> entry : desired.entrySet())
-                change.add(player, null, entry.getKey(), entry.getValue());
+            for (Map.Entry<BlockPos, BlockSnapshot> entry : desired.entrySet())
+                change.add(player, null, entry.getKey(), entry.getValue().state, entry.getValue().tag);
             return change;
         }
     }
