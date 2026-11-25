@@ -210,7 +210,15 @@ final class EditorScreen extends GuiScreen {
         model.accept(reply);
         if (reply.result == EditorReply.Result.STAGED) {
             Placement p = model.placement;
-            if (!p.kind.usesSource() && worldOverlay.inspected != null) p.centerAt(worldOverlay.inspected.up());
+            if (!p.kind.usesSource()) {
+                RayTraceResult hit = worldOverlay.pick(mc.displayWidth / 2, mc.displayHeight / 2);
+                BlockPos focus = hit == null
+                        ? new BlockPos(camera.eye.getPositionEyes(1).add(camera.eye.getLookVec().scale(8)))
+                        : hit.getBlockPos().offset(hit.sideHit);
+                int below = (p.shape.height - 1) / 2;
+                int y = net.minecraft.util.math.MathHelper.clamp(focus.getY(), below, mc.world.getHeight() - p.shape.height + below);
+                p.centerAt(new BlockPos(focus.getX(), y, focus.getZ()));
+            }
             desk.showOperations();
         } else if (reply.result == EditorReply.Result.EXPORT_READY) openDialog(EditorDialog.Mode.SAVE, reply.data);
         if (reply.result == EditorReply.Result.BUSY) brushRepeat.busy(Minecraft.getSystemTime());

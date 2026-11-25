@@ -56,10 +56,10 @@ final class ToolPreviews {
         SelectionHandles handles = screen.worldOverlay.handles;
         if (model.anchor != null && target != null) {
             Box draft = BrushShape.of(model.settings()).selection(model.anchor, target);
-            selected.draw(draft, target, camera);
+            selected.draw(draft, camera);
             WorldOverlay.outline(draft, camera, 1f, .78f, .39f);
         } else if (model.selection != null) {
-            selected.draw(handles.displayed(model.selection), target, camera);
+            selected.draw(handles.displayed(model.selection), camera);
             handles.draw(screen, camera, scale);
         }
         if (model.anchor != null) WorldOverlay.outline(new Box(model.anchor, model.anchor), camera, 1f, .65f, .28f);

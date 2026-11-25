@@ -3,6 +3,13 @@ package dev.ksu.editor.client;
 import dev.ksu.editor.tool.Box;
 import dev.ksu.editor.tool.shape.BrushShape;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.util.EnumFacing;
 import java.util.List;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
@@ -14,7 +21,7 @@ import org.lwjgl.opengl.GL11;
 
 /** Cache exposed block geometry per visible chunk section. Build it incrementally across frames. */
 final class SelectionHighlight {
-    private final java.util.Map<BlockPos, Section> sections = new java.util.HashMap<>();
+    private final Map<BlockPos, Section> sections = new HashMap<>();
     private Box last;
 
     private static final class Section {
@@ -22,7 +29,7 @@ final class SelectionHighlight {
         final List<AxisAlignedBB> parts = new ArrayList<>();
     }
 
-    void draw(Box region, BlockPos target, Vec3d camera) {
+    void draw(Box region, Vec3d camera) {
         Minecraft mc = Minecraft.getMinecraft();
         World world = mc.world;
         volume(region, camera);
@@ -31,17 +38,17 @@ final class SelectionHighlight {
         last = region;
         int range = mc.gameSettings.renderDistanceChunks + 1;
         int cx = MathHelper.floor(camera.x) >> 4, cz = MathHelper.floor(camera.z) >> 4;
-        net.minecraft.client.renderer.culling.Frustum view = new net.minecraft.client.renderer.culling.Frustum();
+        Frustum view = new Frustum();
         view.setPosition(camera.x, camera.y, camera.z);
-        java.util.Set<BlockPos> visible = new java.util.HashSet<>();
+        Set<BlockPos> visible = new HashSet<>();
         List<BlockPos> dirty = new ArrayList<>();
         long now = world.getTotalWorldTime();
-        for (int x = Math.max(cx-range, region.min.getX() >> 4); x <= Math.min(cx+range, region.max.getX() >> 4); x++) {
-            for (int z = Math.max(cz-range, region.min.getZ() >> 4); z <= Math.min(cz+range, region.max.getZ() >> 4); z++) {
+        for (int x = Math.max(cx - range, region.min.getX() >> 4); x <= Math.min(cx + range, region.max.getX() >> 4); x++) {
+            for (int z = Math.max(cz - range, region.min.getZ() >> 4); z <= Math.min(cz + range, region.max.getZ() >> 4); z++) {
                 if (!world.isBlockLoaded(new BlockPos(x << 4, 0, z << 4), false)) continue;
                 for (int y = region.min.getY() >> 4; y <= region.max.getY() >> 4; y++) {
                     BlockPos start = new BlockPos(x << 4, y << 4, z << 4);
-                    if (!view.isBoundingBoxInFrustum(new AxisAlignedBB(start, start.add(16,16,16)))) continue;
+                    if (!view.isBoundingBoxInFrustum(new AxisAlignedBB(start, start.add(16, 16, 16)))) continue;
                     visible.add(start);
                     Section section = sections.computeIfAbsent(start, key -> new Section());
                     if (section.refreshed < now - 10) dirty.add(start);
@@ -49,9 +56,9 @@ final class SelectionHighlight {
             }
         }
         sections.keySet().retainAll(visible);
-        dirty.sort(java.util.Comparator.<BlockPos>comparingLong(pos -> sections.get(pos).refreshed)
-                .thenComparingDouble(pos -> pos.distanceSq(camera.x,camera.y,camera.z)));
-        long deadline = System.nanoTime() + 2500000L;
+        dirty.sort(Comparator.<BlockPos>comparingLong(pos -> sections.get(pos).refreshed)
+                .thenComparingDouble(pos -> pos.distanceSq(camera.x, camera.y, camera.z)));
+        long deadline = System.nanoTime() + 2_500_000L;
         for (BlockPos start : dirty) {
             Section section = sections.get(start);
             rebuild(section.parts, region, start, world);
@@ -64,8 +71,8 @@ final class SelectionHighlight {
             if (section.parts.isEmpty()) continue;
             buf.begin(GL11.GL_TRIANGLE_STRIP, DefaultVertexFormats.POSITION_COLOR);
             for (AxisAlignedBB part : section.parts) {
-                AxisAlignedBB b = part.offset(-camera.x,-camera.y,-camera.z);
-                RenderGlobal.addChainedFilledBoxVertices(buf,b.minX,b.minY,b.minZ,b.maxX,b.maxY,b.maxZ,.21f,.89f,.79f,.31f);
+                AxisAlignedBB b = part.offset(-camera.x, -camera.y, -camera.z);
+                RenderGlobal.addChainedFilledBoxVertices(buf, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, .21f, .89f, .79f, .31f);
             }
             tess.draw();
         }
@@ -73,30 +80,30 @@ final class SelectionHighlight {
 
     private static void rebuild(List<AxisAlignedBB> parts, Box region, BlockPos start, World world) {
         parts.clear();
-        BlockPos lo = new BlockPos(Math.max(region.min.getX(),start.getX()),Math.max(region.min.getY(),start.getY()),
-                Math.max(region.min.getZ(),start.getZ()));
-        BlockPos hi = new BlockPos(Math.min(region.max.getX(),start.getX()+15),Math.min(region.max.getY(),start.getY()+15),
-                Math.min(region.max.getZ(),start.getZ()+15));
-        if (world.getChunk(start).isEmptyBetween(lo.getY(),hi.getY())) return;
-        AxisAlignedBB bounds = new AxisAlignedBB(lo,hi.add(1,1,1)).grow(1);
-        for (BlockPos pos : BlockPos.getAllInBox(lo,hi)) {
+        BlockPos lo = new BlockPos(Math.max(region.min.getX(), start.getX()), Math.max(region.min.getY(), start.getY()),
+                Math.max(region.min.getZ(), start.getZ()));
+        BlockPos hi = new BlockPos(Math.min(region.max.getX(), start.getX() + 15), Math.min(region.max.getY(), start.getY() + 15),
+                Math.min(region.max.getZ(), start.getZ() + 15));
+        if (world.getChunk(start).isEmptyBetween(lo.getY(), hi.getY())) return;
+        AxisAlignedBB bounds = new AxisAlignedBB(lo, hi.add(1, 1, 1)).grow(1);
+        for (BlockPos pos : BlockPos.getAllInBox(lo, hi)) {
             if (!region.contains(pos) || world.isAirBlock(pos)) continue;
             IBlockState state = world.getBlockState(pos);
             if (state.isOpaqueCube() && enclosed(world, region, pos)) continue;
             int before = parts.size();
-            state.addCollisionBoxToList(world,pos,bounds,parts,null,false);
+            state.addCollisionBoxToList(world, pos, bounds, parts, null, false);
             if (parts.size() == before) {
-                AxisAlignedBB selected = state.getSelectedBoundingBox(world,pos);
+                AxisAlignedBB selected = state.getSelectedBoundingBox(world, pos);
                 if (selected != null) parts.add(selected);
             }
-            for (int i=before;i<parts.size();i++) parts.set(i,parts.get(i).grow(.003));
+            for (int i = before; i < parts.size(); i++) parts.set(i, parts.get(i).grow(.003));
         }
     }
 
     private static boolean enclosed(World world, Box region, BlockPos pos) {
-        for (net.minecraft.util.EnumFacing face : net.minecraft.util.EnumFacing.VALUES) {
+        for (EnumFacing face : EnumFacing.VALUES) {
             BlockPos neighbor = pos.offset(face);
-            if (!region.contains(neighbor) || !world.isBlockLoaded(neighbor,false) || !world.getBlockState(neighbor).isOpaqueCube()) return false;
+            if (!region.contains(neighbor) || !world.isBlockLoaded(neighbor, false) || !world.getBlockState(neighbor).isOpaqueCube()) return false;
         }
         return true;
     }
