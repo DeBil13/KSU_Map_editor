@@ -52,7 +52,7 @@ final class EditorDesk {
         layout.load();
         tools = panel("tools", false, false);
         options = panel("options", false, false);
-        mask = panel("mask", false, true);
+        mask = panel("mask", true, true);
         target = panel("target", true, false);
         palette = panel("palette", true, false);
         active = panel("active", true, false);
@@ -145,9 +145,10 @@ final class EditorDesk {
         }
         int left = dock(tools, false, FloatingPanel.MARGIN);
         left = dock(options, false, left);
-        left = dock(operations, false, left);
-        dock(mask, false, left);
-        int right = dock(target, true, FloatingPanel.MARGIN);
+        dock(operations, false, left);
+        // Give the mask picker its own space above the short material panels.
+        int right = dock(mask, true, FloatingPanel.MARGIN);
+        right = dock(target, true, right);
         right = dock(palette, true, right);
         dock(active, true, right);
         dock(manager, true, viewH - FloatingPanel.FOOTER);
