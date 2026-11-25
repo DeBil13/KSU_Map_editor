@@ -12,54 +12,93 @@ import net.minecraft.util.math.*;
 import net.minecraft.world.World;
 import org.lwjgl.opengl.GL11;
 
-/** The full volume remains visible even when per-block detail is limited to the inspected area. */
+/** Cache exposed block geometry per visible chunk section. Build it incrementally across frames. */
 final class SelectionHighlight {
-    private final List<AxisAlignedBB> parts = new ArrayList<>();
+    private final java.util.Map<BlockPos, Section> sections = new java.util.HashMap<>();
     private Box last;
-    private BlockPos window;
-    private long tick;
+
+    private static final class Section {
+        long refreshed = Long.MIN_VALUE;
+        final List<AxisAlignedBB> parts = new ArrayList<>();
+    }
 
     void draw(Box region, BlockPos target, Vec3d camera) {
-        World world = Minecraft.getMinecraft().world;
+        Minecraft mc = Minecraft.getMinecraft();
+        World world = mc.world;
         volume(region, camera);
-        BlockPos focus = target == null ? new BlockPos(camera) : target;
-        boolean detailed = !region.exceedsVolume(4096);
-        BlockPos center = detailed ? region.min : new BlockPos(
-                MathHelper.clamp(focus.getX(), region.min.getX(), region.max.getX()),
-                MathHelper.clamp(focus.getY(), region.min.getY(), region.max.getY()),
-                MathHelper.clamp(focus.getZ(), region.min.getZ(), region.max.getZ()));
-        long now = world.getTotalWorldTime() / 5;
-        if (now != tick || !center.equals(window) || last == null || !last.min.equals(region.min)
-                || !last.max.equals(region.max) || last.volume.shape != region.volume.shape || last.volume.axis != region.volume.axis) {
-            window = center;
-            last = region;
-            tick = now;
-            parts.clear();
-            BlockPos lo = detailed ? region.min : new BlockPos(Math.max(region.min.getX(), center.getX() - 7),
-                    Math.max(region.min.getY(), center.getY() - 7), Math.max(region.min.getZ(), center.getZ() - 7));
-            BlockPos hi = detailed ? region.max : new BlockPos(Math.min(region.max.getX(), center.getX() + 7),
-                    Math.min(region.max.getY(), center.getY() + 7), Math.min(region.max.getZ(), center.getZ() + 7));
-            AxisAlignedBB bounds = new AxisAlignedBB(lo, hi.add(1, 1, 1)).grow(1);
-            for (BlockPos pos : BlockPos.getAllInBox(lo, hi)) {
-                if (!region.contains(pos) || !world.isBlockLoaded(pos, false) || world.isAirBlock(pos)) continue;
-                IBlockState state = world.getBlockState(pos);
-                int before = parts.size();
-                state.addCollisionBoxToList(world, pos, bounds, parts, null, false);
-                if (parts.size() == before) {
-                    AxisAlignedBB selected = state.getSelectedBoundingBox(world, pos);
-                    if (selected != null) parts.add(selected);
+        if (last == null || !last.min.equals(region.min) || !last.max.equals(region.max)
+                || last.volume.shape != region.volume.shape || last.volume.axis != region.volume.axis) sections.clear();
+        last = region;
+        int range = mc.gameSettings.renderDistanceChunks + 1;
+        int cx = MathHelper.floor(camera.x) >> 4, cz = MathHelper.floor(camera.z) >> 4;
+        net.minecraft.client.renderer.culling.Frustum view = new net.minecraft.client.renderer.culling.Frustum();
+        view.setPosition(camera.x, camera.y, camera.z);
+        java.util.Set<BlockPos> visible = new java.util.HashSet<>();
+        List<BlockPos> dirty = new ArrayList<>();
+        long now = world.getTotalWorldTime();
+        for (int x = Math.max(cx-range, region.min.getX() >> 4); x <= Math.min(cx+range, region.max.getX() >> 4); x++) {
+            for (int z = Math.max(cz-range, region.min.getZ() >> 4); z <= Math.min(cz+range, region.max.getZ() >> 4); z++) {
+                if (!world.isBlockLoaded(new BlockPos(x << 4, 0, z << 4), false)) continue;
+                for (int y = region.min.getY() >> 4; y <= region.max.getY() >> 4; y++) {
+                    BlockPos start = new BlockPos(x << 4, y << 4, z << 4);
+                    if (!view.isBoundingBoxInFrustum(new AxisAlignedBB(start, start.add(16,16,16)))) continue;
+                    visible.add(start);
+                    Section section = sections.computeIfAbsent(start, key -> new Section());
+                    if (section.refreshed < now - 10) dirty.add(start);
                 }
             }
         }
-        if (parts.isEmpty()) return;
+        sections.keySet().retainAll(visible);
+        dirty.sort(java.util.Comparator.<BlockPos>comparingLong(pos -> sections.get(pos).refreshed)
+                .thenComparingDouble(pos -> pos.distanceSq(camera.x,camera.y,camera.z)));
+        long deadline = System.nanoTime() + 2500000L;
+        for (BlockPos start : dirty) {
+            Section section = sections.get(start);
+            rebuild(section.parts, region, start, world);
+            section.refreshed = now;
+            if (System.nanoTime() >= deadline) break;
+        }
         Tessellator tess = Tessellator.getInstance();
         BufferBuilder buf = tess.getBuffer();
-        buf.begin(GL11.GL_TRIANGLE_STRIP, DefaultVertexFormats.POSITION_COLOR);
-        for (AxisAlignedBB part : parts) {
-            AxisAlignedBB b = part.grow(.003).offset(-camera.x, -camera.y, -camera.z);
-            RenderGlobal.addChainedFilledBoxVertices(buf, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, .21f, .89f, .79f, .31f);
+        for (Section section : sections.values()) {
+            if (section.parts.isEmpty()) continue;
+            buf.begin(GL11.GL_TRIANGLE_STRIP, DefaultVertexFormats.POSITION_COLOR);
+            for (AxisAlignedBB part : section.parts) {
+                AxisAlignedBB b = part.offset(-camera.x,-camera.y,-camera.z);
+                RenderGlobal.addChainedFilledBoxVertices(buf,b.minX,b.minY,b.minZ,b.maxX,b.maxY,b.maxZ,.21f,.89f,.79f,.31f);
+            }
+            tess.draw();
         }
-        tess.draw();
+    }
+
+    private static void rebuild(List<AxisAlignedBB> parts, Box region, BlockPos start, World world) {
+        parts.clear();
+        BlockPos lo = new BlockPos(Math.max(region.min.getX(),start.getX()),Math.max(region.min.getY(),start.getY()),
+                Math.max(region.min.getZ(),start.getZ()));
+        BlockPos hi = new BlockPos(Math.min(region.max.getX(),start.getX()+15),Math.min(region.max.getY(),start.getY()+15),
+                Math.min(region.max.getZ(),start.getZ()+15));
+        if (world.getChunk(start).isEmptyBetween(lo.getY(),hi.getY())) return;
+        AxisAlignedBB bounds = new AxisAlignedBB(lo,hi.add(1,1,1)).grow(1);
+        for (BlockPos pos : BlockPos.getAllInBox(lo,hi)) {
+            if (!region.contains(pos) || world.isAirBlock(pos)) continue;
+            IBlockState state = world.getBlockState(pos);
+            if (state.isOpaqueCube() && enclosed(world, region, pos)) continue;
+            int before = parts.size();
+            state.addCollisionBoxToList(world,pos,bounds,parts,null,false);
+            if (parts.size() == before) {
+                AxisAlignedBB selected = state.getSelectedBoundingBox(world,pos);
+                if (selected != null) parts.add(selected);
+            }
+            for (int i=before;i<parts.size();i++) parts.set(i,parts.get(i).grow(.003));
+        }
+    }
+
+    private static boolean enclosed(World world, Box region, BlockPos pos) {
+        for (net.minecraft.util.EnumFacing face : net.minecraft.util.EnumFacing.VALUES) {
+            BlockPos neighbor = pos.offset(face);
+            if (!region.contains(neighbor) || !world.isBlockLoaded(neighbor,false) || !world.getBlockState(neighbor).isOpaqueCube()) return false;
+        }
+        return true;
     }
 
     private static void volume(Box region, Vec3d camera) {
