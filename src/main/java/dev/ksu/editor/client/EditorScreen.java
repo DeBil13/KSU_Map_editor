@@ -33,6 +33,7 @@ final class EditorScreen extends GuiScreen {
     final INetHandler connection;
     EditorCamera camera;
     BlockInventory picker;
+    private EditorModel.Pick inventoryOnRelease;
     private EditorDialog dialog;
     private GuiTextField numberField;
     private ToolSettings numberOwner;
@@ -51,7 +52,7 @@ final class EditorScreen extends GuiScreen {
         brushRepeat = new TerrainBrushRepeat(model.limits.get(Limits.COOLDOWN));
         worldOverlay = new WorldOverlay(model.limits);
         pathInput = new PathInput(model, worldOverlay);
-        desk = new EditorDesk(model, worldOverlay, this::openInventory, this::openNumber, mode -> openDialog(mode, null));
+        desk = new EditorDesk(model, worldOverlay, purpose -> inventoryOnRelease = purpose, this::openNumber, mode -> openDialog(mode, null));
     }
 
     @Override public void initGui() {
@@ -147,7 +148,8 @@ final class EditorScreen extends GuiScreen {
     }
 
     private void openInventory(EditorModel.Pick purpose) {
-        if (model.pending || model.placement != null) return;
+        if (picker != null || dialog != null || numberField != null) return;
+        if (purpose != EditorModel.Pick.MASK && (model.pending || model.placement != null)) return;
         brushRepeat.stop();
         model.cancelPathDrag();
         camera.endLook();
@@ -352,7 +354,15 @@ final class EditorScreen extends GuiScreen {
     }
 
     @Override protected void mouseReleased(int x, int y, int button) {
-        if (button == 0) desk.release();
+        if (button == 0) {
+            desk.release();
+            if (inventoryOnRelease != null) {
+                EditorModel.Pick purpose = inventoryOnRelease;
+                inventoryOnRelease = null;
+                openInventory(purpose);
+                return;
+            }
+        }
         if (button - 100 == EditorKeys.APPLY.getKeyCode()) {
             brushRepeat.stop();
             if (worldOverlay.handles.dragging()) {
@@ -452,6 +462,7 @@ final class EditorScreen extends GuiScreen {
     }
 
     @Override public void onGuiClosed() {
+        inventoryOnRelease = null;
         if (picker != null) return;
         worldOverlay.handles.cancel();
         downloads.clear();
