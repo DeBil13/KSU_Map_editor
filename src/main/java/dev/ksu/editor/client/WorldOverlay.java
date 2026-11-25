@@ -45,7 +45,7 @@ final class WorldOverlay {
         while (remaining > 0 && world.isBlockLoaded(new BlockPos(near.x, 0, near.z), false)) {
             double step = Math.min(remaining, 16);
             Vec3d end = near.add(direction.scale(step));
-            RayTraceResult hit = world.rayTraceBlocks(near, end, false, true, false);
+            RayTraceResult hit = world.rayTraceBlocks(near, end, true, false, false);
             if (hit != null) return hit;
             if ((end.y < 0 && direction.y <= 0) || (end.y >= world.getHeight() && direction.y >= 0)
                     || !world.getWorldBorder().contains(new BlockPos(end))) break;

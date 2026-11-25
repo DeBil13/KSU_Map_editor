@@ -39,6 +39,7 @@ final class EditorDesk {
     boolean visible = true;
     private FloatingPanel dragging;
     private boolean resizing;
+    private int maskPage;
     private int offsetX, offsetY, viewW, viewH;
 
     EditorDesk(EditorModel model, WorldOverlay overlay, Consumer<Pick> inventory, Consumer<ToolParameter.IntRange> editNumber, Consumer<EditorDialog.Mode> dialog) {
@@ -90,12 +91,23 @@ final class EditorDesk {
                 tr("ksu.ui.pickMask"), false, () -> inventory.accept(Pick.MASK));
         mask.tile("actions/air", ItemStack.EMPTY, tr("ksu.ui.airTip"), model.maskBlocks.contains(0),
                 () -> model.useBlock(Pick.MASK, Blocks.AIR.getDefaultState()));
+        int perPage = Math.max(1, (mask.w - 4) / 15 * 2 - 1);
+        int count = model.maskBlocks.size() - (model.maskBlocks.contains(0) ? 1 : 0);
+        int pages = Math.max(1, (count + perPage - 1) / perPage);
+        maskPage = Math.min(maskPage, pages - 1);
+        int index = 0;
         for (int id : model.maskBlocks) {
+            if (id == 0) continue;
+            if (index >= (maskPage + 1) * perPage) break;
+            if (index++ < maskPage * perPage) continue;
             Block block = Block.getBlockById(id);
-            if (block != Blocks.AIR) mask.tile(null, EditorArt.stack(block.getDefaultState()),
+            mask.tile(null, EditorArt.stack(block.getDefaultState()),
                     tr("ksu.mask.remove", block.getLocalizedName()), true,
                     () -> model.useBlock(Pick.MASK, block.getDefaultState()));
         }
+
+        if (pages > 1) mask.row((maskPage + 1) + " / " + pages, "actions/next", ItemStack.EMPTY,
+                tr("ksu.mask.nextPage"), false, () -> maskPage = (maskPage + 1) % pages);
 
         target.begin(tr("ksu.ui.target"));
         BlockPos pos = overlay.inspected;
@@ -109,6 +121,7 @@ final class EditorDesk {
         palette.begin(tr("ksu.ui.palette"));
         List<IBlockState> recent = model.preferences.recent();
         for (IBlockState state : recent) {
+            if (!model.limits.blocks.material(state)) continue;
             palette.tile(null, EditorArt.stack(state), tr("ksu.ui.reuse", EditorModel.stateName(state)),
                     model.material == state, () -> model.useBlock(Pick.MATERIAL, state));
         }

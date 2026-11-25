@@ -38,7 +38,7 @@ final class StructureGhost {
                 if (code == 0) continue;
                 BlockPos pos = data.offset(i);
                 int color = deletion ? 0xff5252 : colors.computeIfAbsent(code, key ->
-                        StructureData.decode(key).getMapColor(Minecraft.getMinecraft().world, placement.origin.add(pos)).colorValue);
+                        BlockPreview.previewColor(StructureData.decode(key), Minecraft.getMinecraft().world, placement.origin.add(pos)));
                 for (EnumFacing face : EnumFacing.VALUES) {
                     int x = pos.getX() + face.getXOffset(), y = pos.getY() + face.getYOffset(), z = pos.getZ() + face.getZOffset();
                     if (x >= 0 && x < data.width && y >= 0 && y < data.height && z >= 0 && z < data.length

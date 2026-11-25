@@ -49,7 +49,15 @@ final class EditorModel {
         limits = opened.limits;
         preferences = new EditorPreferences(limits);
         for (Tool t : Tool.values()) if (t.path != null) drafts.put(t, new PathDraft());
-        if (!preferences.recent().isEmpty()) material = preferences.recent().get(0);
+        if (!limits.blocks.material(material)) {
+            material = null;
+            for (Block block : Block.REGISTRY) {
+                if (limits.blocks.material(block.getDefaultState())) { material = block.getDefaultState(); break; }
+            }
+        }
+        for (IBlockState recent : preferences.recent()) {
+            if (limits.blocks.material(recent)) { material = recent; break; }
+        }
         accept(opened);
     }
 
@@ -165,6 +173,7 @@ final class EditorModel {
             return false;
         }
         BlockPos target = target(hit);
+        if (tool == Tool.LINE && material == null) { note("ksu.result.material"); return false; }
         if (tool.twoPoints && anchor == null) {
             anchor = target;
             noticeUntil = 0;
@@ -174,7 +183,7 @@ final class EditorModel {
         r.settings = settings().snapshot();
         r.a = tool.twoPoints ? anchor : target;
         r.b = target;
-        r.material = Block.BLOCK_STATE_IDS.get(material);
+        r.material = material == null ? -1 : Block.BLOCK_STATE_IDS.get(material);
         r.mask = mask;
         r.maskBlocks = maskBlocks;
         if (tool == Tool.LINE) submittedMaterial = material;
@@ -211,6 +220,7 @@ final class EditorModel {
 
     void applyPath() {
         if (!pathActive() || pending) return;
+        if (material == null) { note("ksu.result.material"); return; }
         draft().finish();
         if (draft().knots.size() < 2) { note("ksu.pen.need"); return; }
         stroke.update(draft(), settings(), selection);
@@ -229,7 +239,7 @@ final class EditorModel {
             note(stroke.errorKey());
             return;
         }
-        r.material = Block.BLOCK_STATE_IDS.get(material);
+        r.material = material == null ? -1 : Block.BLOCK_STATE_IDS.get(material);
         r.mask = mask;
         r.maskBlocks = maskBlocks;
         submittedMaterial = material;
@@ -325,6 +335,7 @@ final class EditorModel {
     }
 
     static String stateName(IBlockState state) {
+        if (state == null) return I18n.format("ksu.material.none");
         Block block = state.getBlock();
         ItemStack stack = EditorArt.stack(state);
         return stack.isEmpty() ? block.getLocalizedName() : stack.getDisplayName();

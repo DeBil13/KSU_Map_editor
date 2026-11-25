@@ -32,10 +32,15 @@ final class BlockPreview {
     private long maskTick;
     private BufferBuilder.State mesh;
 
+    static int previewColor(IBlockState state, World world, BlockPos pos) {
+        try { return state.getMapColor(world, pos).colorValue; }
+        catch (IllegalArgumentException incompatibleVariant) { return state.getMaterial().getMaterialMapColor().colorValue; }
+    }
+
     void clear() { cached = null; mesh = null; }
 
     void draw(Set<BlockPos> cells, IBlockState fill, Mask filter, Set<Integer> maskBlocks, BlockPos anchor, Vec3d camera) {
-        if (cells.isEmpty()) { clear(); return; }
+        if (cells.isEmpty() || fill == null) { clear(); return; }
         GlStateManager.pushMatrix();
         GlStateManager.translate(anchor.getX() - camera.x, anchor.getY() - camera.y, anchor.getZ() - camera.z);
         World world = Minecraft.getMinecraft().world;
@@ -60,7 +65,7 @@ final class BlockPreview {
                 for (BlockPos p : cached)
                     if (mask.accepts(Block.getIdFromBlock(world.getBlockState(p).getBlock()), sample)) visible.add(p);
             }
-            int color = material.getMapColor(world, anchor).colorValue;
+            int color = previewColor(material, world, anchor);
             for (BlockPos p : visible) {
                 BlockPos local = p.subtract(anchor);
                 for (EnumFacing face : EnumFacing.VALUES) {
