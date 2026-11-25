@@ -1,6 +1,8 @@
 package dev.ksu.editor.server;
 
 import dev.ksu.editor.tool.Limits;
+import dev.ksu.editor.tool.BlockPolicy;
+import java.util.Arrays;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -33,17 +35,23 @@ public final class ServerRules {
                     throw new IllegalArgumentException(path + ": " + key + " must be a nonnegative integer, got " + text, e);
                 }
             }
-            Configuration config = new Configuration(legacy);
-            config.load();
-            String mode = config.getString("mode", "blocks", "blacklist", "blacklist or whitelist");
-            if (!mode.equals("blacklist") && !mode.equals("whitelist"))
-                throw new IllegalArgumentException("blocks.mode must be blacklist or whitelist");
-            String[] entries = config.getStringList(mode, "blocks", new String[0], "One namespace:block or namespace:* per line");
-            config.getStringList(mode.equals("blacklist") ? "whitelist" : "blacklist", "blocks", new String[0],
-                    "One namespace:block or namespace:* per line");
-            if (config.hasChanged()) config.save();
-            current = new Limits(values, new dev.ksu.editor.tool.BlockPolicy(mode.equals("whitelist"), java.util.Arrays.asList(entries)));
+            current = new Limits(values, loadBlocks(path.resolveSibling("ksu-editor-blocks.properties")));
         } catch (IOException e) { throw new UncheckedIOException("Cannot load " + path, e); }
+    }
+
+    private static BlockPolicy loadBlocks(Path path) throws IOException {
+        if (!Files.exists(path)) {
+            try (InputStream in = ServerRules.class.getResourceAsStream("/ksu-editor-blocks.properties")) {
+                if (in == null) throw new FileNotFoundException(path.toString());
+                try { Files.copy(in, path); } catch (FileAlreadyExistsException alreadyInstalled) { }
+            }
+        }
+        Properties config = new Properties();
+        try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) { config.load(reader); }
+        String mode = config.getProperty("mode", "blacklist").trim();
+        if (!mode.equals("blacklist") && !mode.equals("whitelist"))
+            throw new IllegalArgumentException(path + ": expected blacklist or whitelist");
+        return new BlockPolicy(mode.equals("whitelist"), Arrays.asList(config.getProperty(mode, "").split(",")));
     }
 
     private static void install(Path path, File legacy) throws IOException {
