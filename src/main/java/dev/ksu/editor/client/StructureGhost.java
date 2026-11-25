@@ -16,11 +16,13 @@ import org.lwjgl.opengl.GL11;
 final class StructureGhost {
     private StructureData cached;
     private BufferBuilder.State mesh;
-    private boolean red;
+    private boolean red, airOnly;
+    private BlockPos lastOrigin;
+    private long tick;
 
     void clear() { cached = null; mesh = null; }
 
-    void draw(Placement placement, Vec3d camera) {
+    void draw(Placement placement, Vec3d camera, boolean fillOnly) {
         StructureData data = placement.shape;
         boolean deletion = placement.kind == StructureAction.DELETE;
         Tessellator tess = Tessellator.getInstance();
@@ -30,19 +32,29 @@ final class StructureGhost {
         GlStateManager.enablePolygonOffset();
         GlStateManager.doPolygonOffset(-1, -2);
         buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-        if (cached == data && red == deletion) buf.setVertexState(mesh);
+        boolean filter = fillOnly && !deletion;
+        net.minecraft.world.World world = Minecraft.getMinecraft().world;
+        long now = world.getTotalWorldTime() / 5;
+        if (cached == data && red == deletion && airOnly == filter && (!filter || placement.origin.equals(lastOrigin) && now == tick)) buf.setVertexState(mesh);
         else {
+            airOnly = filter;
+            lastOrigin = placement.origin;
+            tick = now;
+            java.util.BitSet visible = new java.util.BitSet();
+            for (int i = 0; i < data.size(); i++) {
+                if (data.code(i) != 0 && (!filter || world.isAirBlock(placement.origin.add(data.offset(i))))) visible.set(i);
+            }
             Map<Character, Integer> colors = new HashMap<>();
             for (int i = 0; i < data.size(); i++) {
                 char code = data.code(i);
-                if (code == 0) continue;
+                if (!visible.get(i)) continue;
                 BlockPos pos = data.offset(i);
                 int color = deletion ? 0xff5252 : colors.computeIfAbsent(code, key ->
                         BlockPreview.previewColor(StructureData.decode(key), Minecraft.getMinecraft().world, placement.origin.add(pos)));
                 for (EnumFacing face : EnumFacing.VALUES) {
                     int x = pos.getX() + face.getXOffset(), y = pos.getY() + face.getYOffset(), z = pos.getZ() + face.getZOffset();
                     if (x >= 0 && x < data.width && y >= 0 && y < data.height && z >= 0 && z < data.length
-                            && data.code(data.index(x, y, z)) != 0) continue;
+                            && visible.get(data.index(x, y, z))) continue;
                     double shade = face == EnumFacing.UP ? 1 : face.getAxis() == EnumFacing.Axis.X ? .78 : .88;
                     int r = (int) ((48 + ((color >> 16) & 255) * .80) * shade);
                     int g = (int) ((48 + ((color >> 8) & 255) * .80) * shade);

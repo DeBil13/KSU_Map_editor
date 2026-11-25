@@ -29,6 +29,7 @@ final class BlockPreview {
     private Mask mask;
     private Set<Integer> sample;
     private IBlockState material;
+    private boolean airOnly;
     private long maskTick;
     private BufferBuilder.State mesh;
 
@@ -39,7 +40,7 @@ final class BlockPreview {
 
     void clear() { cached = null; mesh = null; }
 
-    void draw(Set<BlockPos> cells, IBlockState fill, Mask filter, Set<Integer> maskBlocks, BlockPos anchor, Vec3d camera) {
+    void draw(Set<BlockPos> cells, IBlockState fill, Mask filter, Set<Integer> maskBlocks, boolean fillOnly, BlockPos anchor, Vec3d camera) {
         if (cells.isEmpty() || fill == null) { clear(); return; }
         GlStateManager.pushMatrix();
         GlStateManager.translate(anchor.getX() - camera.x, anchor.getY() - camera.y, anchor.getZ() - camera.z);
@@ -51,19 +52,20 @@ final class BlockPreview {
         GlStateManager.doPolygonOffset(-1, -2);
         buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
         if (cached == cells && anchor.equals(meshOrigin) && mask == filter && sample == maskBlocks && material == fill
-                && (mask == Mask.OFF || interval == maskTick)) buf.setVertexState(mesh);
+                && airOnly == fillOnly && (mask == Mask.OFF && !airOnly || interval == maskTick)) buf.setVertexState(mesh);
         else {
             cached = cells;
             meshOrigin = anchor;
             mask = filter;
             sample = maskBlocks;
             material = fill;
+            airOnly = fillOnly;
             maskTick = interval;
             Set<BlockPos> visible = cached;
-            if (mask != Mask.OFF) {
+            if (mask != Mask.OFF || airOnly) {
                 visible = new HashSet<>();
                 for (BlockPos p : cached)
-                    if (mask.accepts(Block.getIdFromBlock(world.getBlockState(p).getBlock()), sample)) visible.add(p);
+                    if ((!airOnly || world.isAirBlock(p)) && mask.accepts(Block.getIdFromBlock(world.getBlockState(p).getBlock()), sample)) visible.add(p);
             }
             int color = previewColor(material, world, anchor);
             for (BlockPos p : visible) {

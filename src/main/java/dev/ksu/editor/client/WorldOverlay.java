@@ -105,7 +105,7 @@ final class WorldOverlay {
         if (m.selection != null) outline(handles.displayed(m.selection), origin, 0.25f, 0.84f, 0.76f);
         if (m.placement != null) {
             Placement p = m.placement;
-            ghost.draw(p, origin);
+            ghost.draw(p, origin, m.structureFillOnly());
             if (p.canMove()) outline(p.shape.bounds(p.origin), origin, 0.42f, 1f, 0.53f);
             else outline(p.shape.bounds(p.origin), origin, 1f, 0.31f, 0.28f);
             if (target != null && p.canMove()) {

@@ -13,7 +13,7 @@ final class PathOverlay {
         PathDraft draft = m.draft();
         if (draft.knots.isEmpty()) { blocks.clear(); return; }
         BlockPos anchor = new BlockPos(draft.knots.get(0).point);
-        blocks.draw(preview.blocks, m.material, m.mask, m.maskBlocks, anchor, cameraOrigin);
+        blocks.draw(preview.blocks, m.material, m.mask, m.maskBlocks, m.settings().get(dev.ksu.editor.tool.ToolParameters.FILL_ONLY), anchor, cameraOrigin);
         GlStateManager.pushMatrix();
         GlStateManager.translate(anchor.getX() - cameraOrigin.x, anchor.getY() - cameraOrigin.y, anchor.getZ() - cameraOrigin.z);
 

@@ -8,6 +8,7 @@ public final class ToolParameters {
     public static final IntRange RADIUS = new IntRange("radius", 1, 3);
     public static final IntRange STEP = new IntRange("step", 1, 1);
     public static final IntRange DIAMETER = new IntRange("diameter", 1, 1);
+    public static final Toggle FILL_ONLY = new Toggle("fill_only", false);
     public static final Toggle ADJACENT = new Toggle("adjacent", true);
 
     public static final String FIXED = "fixed", CURSOR = "cursor";

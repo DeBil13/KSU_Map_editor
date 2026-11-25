@@ -101,18 +101,27 @@ final class StructureSession {
                     orientation.mappedAxis(region.volume.axis));
         }
 
-        ChangeSet plan(EntityPlayerMP player, BlockPos anchor, StructureData oriented) {
+        ChangeSet plan(EntityPlayerMP player, BlockPos anchor, StructureData oriented, Orientation orientation, boolean fillOnly) {
             Map<BlockPos, BlockSnapshot> desired = new LinkedHashMap<>();
             if (source != null) {
                 if (!original.sameBlocks(capture(player, source))) throw new EditFailure(Result.CONFLICT);
-                for (int i = 0; i < original.size(); i++)
-                    if (!original.skipped(i)) desired.put(source.min.add(original.offset(i)), new BlockSnapshot(Blocks.AIR.getDefaultState(), null));
+                for (int i = 0; i < original.size(); i++) {
+                    if (original.skipped(i)) continue;
+                    BlockPos offset = original.offset(i);
+                    if (fillOnly && kind != StructureAction.DELETE) {
+                        BlockPos dest = anchor.add(orientation.offset(offset, original.width, original.height, original.length));
+                        ChangeSet.checkLocation(player, dest);
+                        if (!player.world.isAirBlock(dest)) continue;
+                    }
+                    desired.put(source.min.add(offset), new BlockSnapshot(Blocks.AIR.getDefaultState(), null));
+                }
             }
             if (kind != StructureAction.DELETE) {
                 for (int i = 0; i < oriented.size(); i++) {
                     BlockPos dest = anchor.add(oriented.offset(i));
                     if (oriented.skipped(i)) continue;
                     ChangeSet.checkLocation(player, dest);
+                    if (fillOnly && !player.world.isAirBlock(dest)) continue;
                     IBlockState state = StructureData.decode(oriented.code(i));
                     if (!ServerRules.current().blocks.editable(state))
                         throw new EditFailure(Result.PROTECTED);

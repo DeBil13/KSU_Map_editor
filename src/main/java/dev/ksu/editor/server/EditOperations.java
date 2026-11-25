@@ -87,6 +87,7 @@ final class EditOperations {
 
     private static void place(EntityPlayerMP player, Box clip, EditRequest r, ChangeSet out, BlockPos p, IBlockState fill) {
         ChangeSet.checkLocation(player, p);
+        if (r.settings.get(FILL_ONLY) && !player.world.isAirBlock(p)) return;
         if (accepts(r, player.world.getBlockState(p))) out.add(player, clip, p, fill);
     }
 

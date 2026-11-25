@@ -42,6 +42,7 @@ public final class TerrainStroke {
                 BlockPos pos = delta > 0 ? surface.up(i + 1) : surface.down(i);
                 if (pos.getY() < 0 || pos.getY() >= world.getHeight()) break;
                 if (world.getBlockState(pos).getMaterial().isSolid() == (delta > 0)) break;
+                if (settings.get(FILL_ONLY) && !world.isAirBlock(pos)) continue;
                 if (clip == null || clip.contains(pos)) change.accept(pos, delta > 0 ? soil : Blocks.AIR.getDefaultState());
             }
         });

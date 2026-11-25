@@ -41,6 +41,7 @@ public enum Tool {
         if (wheel != null) fields.add(wheel);
         Collections.addAll(fields, rest);
         fields.add(BrushShape.PARAMETER);
+        fields.add(FILL_ONLY);
         Set<String> ids = new HashSet<>();
         for (ToolParameter<?> field : fields)
             if (!ids.add(field.id)) throw new IllegalArgumentException("Duplicate parameter " + id + "." + field.id);

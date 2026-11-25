@@ -43,6 +43,7 @@ public final class EditRequest implements IMessage {
     public StructureAction operation;
     public net.minecraft.util.EnumFacing face;
     public int faceOffset;
+    public boolean fillOnly;
     public int stage;
     public Orientation orientation = Orientation.IDENTITY;
     public StructureData data;
@@ -88,6 +89,7 @@ public final class EditRequest implements IMessage {
             if (operation == StructureAction.CONFIRM) {
                 buf.writeLong(a.toLong());
                 orientation.write(buf);
+                buf.writeBoolean(fillOnly);
             }
             if (operation == StructureAction.IMPORT) data.write(buf);
         }
@@ -127,6 +129,7 @@ public final class EditRequest implements IMessage {
                 if (operation == StructureAction.CONFIRM) {
                     a = BlockPos.fromLong(buf.readLong());
                     orientation = Orientation.read(buf);
+                    fillOnly = buf.readBoolean();
                 }
                 if (operation == StructureAction.IMPORT) data = StructureData.readImport(buf, limits);
             } catch (IllegalArgumentException | IndexOutOfBoundsException malformed) {
@@ -278,7 +281,7 @@ public final class EditRequest implements IMessage {
 
     private static ToolSettings readSettings(Tool tool, PacketBuffer packet) {
         int count = packet.readVarInt();
-        if (count != tool.parameters.size() && count != tool.parameters.size() - 1) return null;
+        if (count < tool.parameters.size() - 2 || count > tool.parameters.size()) return null;
         Map<String, ToolParameter<?>> remaining = new HashMap<>();
         for (ToolParameter<?> p : tool.parameters) remaining.put(p.id, p);
         ToolSettings result = new ToolSettings(tool);
@@ -288,6 +291,7 @@ public final class EditRequest implements IMessage {
             result.parse(p, packet.readString(ToolParameter.MAX_TOKEN_LENGTH));
         }
         remaining.remove(BrushShape.PARAMETER.id);
+        remaining.remove(dev.ksu.editor.tool.ToolParameters.FILL_ONLY.id);
         return remaining.isEmpty() && !packet.isReadable() && result.ready() ? result : null;
     }
 }

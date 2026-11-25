@@ -51,7 +51,7 @@ final class QuickLinePreview {
                 catch (PathTool.Rejected outsideWorld) { invalid = true; }
             }
         }
-        blocks.draw(cells, model.material, model.mask, model.maskBlocks, a, camera);
+        blocks.draw(cells, model.material, model.mask, model.maskBlocks, model.settings().get(dev.ksu.editor.tool.ToolParameters.FILL_ONLY), a, camera);
         BufferBuilder buf = Tessellator.getInstance().getBuffer();
         buf.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
         int color = invalid ? 0xff6058 : 0xffc55f;

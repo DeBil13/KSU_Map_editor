@@ -267,3 +267,7 @@ ksu.mask.remove=Remove %s from mask
 ksu.mask.nextPage=Next mask page
 ksu.material.none=No materials allowed
 ksu.dialog.center=Move selection center (XYZ)
+ksu.param.fill_only=Placement
+ksu.param.fill_only.false=Replace
+ksu.param.fill_only.true=Fill empty space
+ksu.param.fill_only.tip=Replace writes every cell including air. Fill places blocks only in empty destinations.

@@ -160,7 +160,7 @@ public final class EditorService {
                 StructureData oriented;
                 try { oriented = draft.kind == StructureAction.DELETE ? draft.original : draft.original.transformed(r.orientation); }
                 catch (IllegalArgumentException unsupported) { throw new EditFailure(Result.ORIENTATION); }
-                ChangeSet changes = draft.plan(player, r.a, oriented);
+                ChangeSet changes = draft.plan(player, r.a, oriented, r.orientation, r.fillOnly);
                 if (changes.size() > 0) s.apply(player, changes);
                 if (draft.kind == StructureAction.CUT || draft.kind == StructureAction.IMPORT) {
                     structures.clipboard = draft.original;

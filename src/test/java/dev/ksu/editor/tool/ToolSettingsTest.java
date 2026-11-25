@@ -9,7 +9,7 @@ import static org.junit.Assert.*;
 public class ToolSettingsTest {
     @Test public void sharedDeclarationsHaveIndependentValuesAndBoundedSteps() {
         ToolSettings raise = new ToolSettings(Tool.RAISE), lower = new ToolSettings(Tool.LOWER);
-        assertEquals(Arrays.asList(RADIUS, STEP, BrushShape.PARAMETER), raise.tool.parameters);
+        assertEquals(Arrays.asList(RADIUS, STEP, BrushShape.PARAMETER, FILL_ONLY), raise.tool.parameters);
         raise.adjust(raise.tool.wheel, Integer.MAX_VALUE);
         lower.set(STEP, 4);
         assertEquals(Integer.valueOf(RADIUS.max), raise.get(RADIUS));

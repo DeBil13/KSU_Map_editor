@@ -258,6 +258,9 @@ final class EditorModel {
         submit(new EditRequest(action, token));
     }
 
+    boolean structureFillOnly() { return preferences.settings(Tool.SELECT).get(FILL_ONLY); }
+    void toggleStructureFill() { preferences.settings(Tool.SELECT).set(FILL_ONLY, !structureFillOnly()); }
+
     void structure(StructureAction operation, StructureData imported) {
         if (pending) return;
         boolean finishing = operation == StructureAction.CONFIRM || operation == StructureAction.CANCEL;
@@ -269,6 +272,7 @@ final class EditorModel {
             r.stage = placement.id;
             r.a = placement.origin;
             r.orientation = placement.orientation;
+            r.fillOnly = structureFillOnly();
         } else {
             cancelPathDrag();
             cancelGesture();

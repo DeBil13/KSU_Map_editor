@@ -46,7 +46,7 @@ final class TerrainPreview {
                 } catch (BlockPreview.Full large) { /* Keep the footprint visible. */ }
             }
         }
-        blocks.draw(cells, m.material, Mask.OFF, m.maskBlocks, target, camera);
+        blocks.draw(cells, m.material, Mask.OFF, m.maskBlocks, m.settings().get(dev.ksu.editor.tool.ToolParameters.FILL_ONLY), target, camera);
         int radius = current.get(ToolParameters.RADIUS);
         BrushShape shape = BrushShape.of(current);
         ShapeOutline.draw(shape.footprint(target, radius), camera, 1f, .77f, .37f);

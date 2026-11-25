@@ -226,6 +226,8 @@ final class EditorDesk {
             return;
         }
         if (preview.canMove()) {
+            operations.row(tr("ksu.param.fill_only." + model.structureFillOnly()), "actions/next", ItemStack.EMPTY,
+                    tr("ksu.param.fill_only.tip"), model.structureFillOnly(), model::toggleStructureFill);
             String axis = "XYZ".substring(preview.axis, preview.axis + 1);
             operations.row(tr("ksu.preview.axis", axis), "actions/axis", ItemStack.EMPTY, tr("ksu.preview.axisTip"),
                     false, () -> preview.axis = (preview.axis + 1) % 3);

@@ -267,3 +267,7 @@ ksu.mask.remove=Убрать из маски: %s
 ksu.mask.nextPage=Следующая страница маски
 ksu.material.none=Нет разрешённых материалов
 ksu.dialog.center=Переместить центр выделения (XYZ)
+ksu.param.fill_only=Размещение
+ksu.param.fill_only.false=С заменой
+ksu.param.fill_only.true=С заполнением
+ksu.param.fill_only.tip=С заменой — записать все ячейки постройки, включая воздух. С заполнением — размещать только в воздухе.
