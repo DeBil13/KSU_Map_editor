@@ -27,7 +27,7 @@ import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 
 /** Gestures and bounded structure snapshots. The server plans every world write. */
 public final class EditRequest implements IMessage {
-    public enum Action { OPEN, CLOSE, APPLY, CLEAR, UNDO, REDO, VIEW, STRUCTURE, RESIZE }
+    public enum Action { OPEN, CLOSE, APPLY, CLEAR, UNDO, REDO, VIEW, STRUCTURE, RESIZE, CENTER }
 
     public Action action;
     public long session;
@@ -91,6 +91,7 @@ public final class EditRequest implements IMessage {
             }
             if (operation == StructureAction.IMPORT) data.write(buf);
         }
+        if (action == Action.CENTER) buf.writeLong(a.toLong());
         if (action == Action.RESIZE) buf.writeByte(face.getIndex()).writeInt(faceOffset);
         if (action == Action.VIEW) buf.writeLong(a.toLong()).writeByte(viewDistance);
         if (action == Action.APPLY) {
@@ -132,6 +133,7 @@ public final class EditRequest implements IMessage {
                 operation = null;
             }
         }
+        if (action == Action.CENTER) a = BlockPos.fromLong(buf.readLong());
         if (action == Action.RESIZE && buf.readableBytes() == 5) {
             int index = buf.readUnsignedByte();
             if (index < net.minecraft.util.EnumFacing.VALUES.length) face = net.minecraft.util.EnumFacing.VALUES[index];

@@ -17,6 +17,16 @@ public final class Box {
         volume = new ShapeVolume(shape, axis, min.getX(), min.getY(), min.getZ(), max.getX(), max.getY(), max.getZ());
     }
 
+    /** Lower central cell on an even-sized axis. */
+    public BlockPos centerCell() {
+        return min.add((max.getX() - min.getX()) / 2, (max.getY() - min.getY()) / 2, (max.getZ() - min.getZ()) / 2);
+    }
+
+    public Box centeredAt(BlockPos target) {
+        BlockPos delta = target.subtract(centerCell());
+        return new Box(min.add(delta), max.add(delta), volume.shape, volume.axis);
+    }
+
     public Vec3d faceCenter(EnumFacing face) {
         Vec3d center = new Vec3d(min).add(new Vec3d(max)).add(1, 1, 1).scale(.5);
         return center.add(face.getXOffset() * (max.getX() - min.getX() + 1) * .5,

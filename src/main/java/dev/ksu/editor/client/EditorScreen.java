@@ -208,7 +208,7 @@ final class EditorScreen extends GuiScreen {
         model.accept(reply);
         if (reply.result == EditorReply.Result.STAGED) {
             Placement p = model.placement;
-            if (!p.kind.usesSource() && worldOverlay.inspected != null) p.origin = worldOverlay.inspected.up();
+            if (!p.kind.usesSource() && worldOverlay.inspected != null) p.centerAt(worldOverlay.inspected.up());
             desk.showOperations();
         } else if (reply.result == EditorReply.Result.EXPORT_READY) openDialog(EditorDialog.Mode.SAVE, reply.data);
         if (reply.result == EditorReply.Result.BUSY) brushRepeat.busy(Minecraft.getSystemTime());

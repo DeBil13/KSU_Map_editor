@@ -214,6 +214,8 @@ final class EditorDesk {
         boolean selected = model.selection != null;
         if (preview == null) {
             tile("bounds", true, () -> dialog.accept(EditorDialog.Mode.BOUNDS));
+            if (selected) operations.tile("actions/axis", ItemStack.EMPTY, tr("ksu.dialog.center"), false,
+                    () -> dialog.accept(EditorDialog.Mode.CENTER));
             command("copy", selected, StructureAction.COPY);
             command("cut", selected, StructureAction.CUT);
             command("paste", model.hasClipboard, StructureAction.PASTE);
@@ -227,7 +229,8 @@ final class EditorDesk {
             String axis = "XYZ".substring(preview.axis, preview.axis + 1);
             operations.row(tr("ksu.preview.axis", axis), "actions/axis", ItemStack.EMPTY, tr("ksu.preview.axisTip"),
                     false, () -> preview.axis = (preview.axis + 1) % 3);
-            String coords = preview.origin.getX() + " " + preview.origin.getY() + " " + preview.origin.getZ();
+            BlockPos center = preview.center();
+            String coords = center.getX() + " " + center.getY() + " " + center.getZ();
             operations.row(coords, "actions/bounds", ItemStack.EMPTY, tr("ksu.preview.positionTip", coords),
                     false, () -> dialog.accept(EditorDialog.Mode.POSITION));
             tile("left", true, () -> model.orient(preview.orientation.rotate(preview.axis, -1)));

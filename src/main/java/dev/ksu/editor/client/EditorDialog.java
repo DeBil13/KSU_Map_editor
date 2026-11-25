@@ -21,7 +21,7 @@ import org.lwjgl.input.Keyboard;
 
 /** Local modal. Mouse and keyboard stay here until the user accepts or cancels. */
 final class EditorDialog extends Gui {
-    enum Mode { BOUNDS, POSITION, KNOT, OPEN, SAVE }
+    enum Mode { CENTER, BOUNDS, POSITION, KNOT, OPEN, SAVE }
     private static final int ROW = 13, VISIBLE = 6;
     private final Minecraft mc = Minecraft.getMinecraft();
     private final FontRenderer font = mc.fontRenderer;
@@ -60,7 +60,7 @@ final class EditorDialog extends Gui {
         } else if (coordinates()) {
             Box box = model.selection;
             for (int row = 0; row < fields.length / 3; row++) {
-                BlockPos point = mode == Mode.POSITION ? model.placement.origin : box == null ? fallback : row == 0 ? box.min : box.max;
+                BlockPos point = mode == Mode.POSITION ? model.placement.center() : mode == Mode.CENTER ? box.centerCell() : box == null ? fallback : row == 0 ? box.min : box.max;
                 fields[3 * row].setText(Integer.toString(point.getX()));
                 fields[3 * row + 1].setText(Integer.toString(point.getY()));
                 fields[3 * row + 2].setText(Integer.toString(point.getZ()));
@@ -73,7 +73,7 @@ final class EditorDialog extends Gui {
     }
 
     private static String tr(String key) { return EditorDesk.tr(key); }
-    private boolean coordinates() { return mode == Mode.POSITION || mode == Mode.BOUNDS || mode == Mode.KNOT; }
+    private boolean coordinates() { return mode == Mode.CENTER || mode == Mode.POSITION || mode == Mode.BOUNDS || mode == Mode.KNOT; }
     private int height() { return mode == Mode.OPEN ? 184 : mode == Mode.BOUNDS ? 112 : coordinates() ? 94 : 82; }
 
     void layout(int w, int h) {
@@ -191,7 +191,8 @@ final class EditorDialog extends Gui {
             switch (mode) {
                 case BOUNDS: model.bounds(point(0), point(3)); break;
                 case KNOT: model.draft().positionSelected(knotPosition()); break;
-                case POSITION: model.placement.origin = point(0); break;
+                case POSITION: model.placement.centerAt(point(0)); break;
+                case CENTER: model.centerSelection(point(0)); break;
                 case OPEN: model.structure(StructureAction.IMPORT, library.load(fields[0].getText(), blocksOnly)); break;
                 case SAVE: model.note("ksu.files.saved", library.save(fields[0].getText(), export)); break;
             }

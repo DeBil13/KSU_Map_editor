@@ -110,10 +110,10 @@ public final class EditorService {
                 return;
             }
 
-            if (r.action == EditRequest.Action.RESIZE) {
+            if (r.action == EditRequest.Action.RESIZE || r.action == EditRequest.Action.CENTER) {
                 if (s.selection == null) throw new EditFailure(Result.NO_SELECTION);
-                if (r.face == null) throw new EditFailure(Result.INVALID);
-                Box resized = s.selection.resizeFace(r.face, r.faceOffset);
+                if (r.action == EditRequest.Action.RESIZE && r.face == null) throw new EditFailure(Result.INVALID);
+                Box resized = r.action == EditRequest.Action.CENTER ? s.selection.centeredAt(r.a) : s.selection.resizeFace(r.face, r.faceOffset);
                 ChangeSet.checkLocation(player, resized.min);
                 ChangeSet.checkLocation(player, resized.max);
                 if (resized.exceedsVolume(ServerRules.current().get(Limits.VOLUME))) throw new EditFailure(Result.LIMIT);

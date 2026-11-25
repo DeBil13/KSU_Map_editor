@@ -161,7 +161,7 @@ final class EditorModel {
         if (pending) return false;
         if (hit == null) { note("ksu.hint.miss"); return false; }
         if (placement != null) {
-            if (placement.canMove()) placement.origin = hit.getBlockPos().offset(hit.sideHit);
+            if (placement.canMove()) placement.centerAt(hit.getBlockPos().offset(hit.sideHit));
             return false;
         }
         if (pick != Pick.NONE) { sample(pick, hit); return false; }
@@ -280,6 +280,13 @@ final class EditorModel {
         if (pending || placement == null || !placement.canMove()) return;
         try { placement.change(candidate); }
         catch (IllegalArgumentException e) { note("ksu.result.orientation"); }
+    }
+
+    void centerSelection(BlockPos center) {
+        if (pending || placement != null || selection == null) return;
+        EditRequest request = new EditRequest(EditRequest.Action.CENTER, token);
+        request.a = center;
+        submit(request);
     }
 
     void resizeFace(net.minecraft.util.EnumFacing face, int offset) {
