@@ -42,7 +42,7 @@ public final class ClientProxy extends CommonProxy {
     @Override public void receivePart(INetHandler connection, EditTransfer part) {
         Minecraft mc = Minecraft.getMinecraft();
         mc.addScheduledTask(() -> {
-            EditorScreen screen = current();
+            EditorScreen screen = session();
             if (screen == null || connection != mc.getConnection() || part.kind != EditTransfer.Kind.REPLY
                     || part.session != screen.model.token) return;
             ByteBuf bytes = screen.downloads.append(part, screen.model.limits);
@@ -59,7 +59,7 @@ public final class ClientProxy extends CommonProxy {
         Minecraft mc = Minecraft.getMinecraft();
         mc.addScheduledTask(() -> {
             if (connection != mc.getConnection() || mc.player == null) return;
-            EditorScreen screen = current();
+            EditorScreen screen = session();
             if (reply.result == EditorReply.Result.OPENED) {
                 if (opening == connection && screen == null && mc.currentScreen == null && mc.player.dimension == reply.dimension) {
                     mc.displayGuiScreen(new EditorScreen(reply));
@@ -76,6 +76,11 @@ public final class ClientProxy extends CommonProxy {
                 else screen.reply(reply);
             }
         });
+    }
+
+    private static EditorScreen session() {
+        net.minecraft.client.gui.GuiScreen screen = Minecraft.getMinecraft().currentScreen;
+        return screen instanceof BlockInventory.Picker ? ((BlockInventory.Picker) screen).owner() : current();
     }
 
     private static EditorScreen current() {
