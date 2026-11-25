@@ -79,9 +79,8 @@ final class EditOperations {
     }
 
     private static IBlockState material(EntityPlayerMP player, EditRequest r) {
-        WorldServer world = player.getServerWorld();
         IBlockState fill = Block.BLOCK_STATE_IDS.getByValue(r.material);
-        if (!LineMaterial.canPlace(fill, world, r.a)) throw new EditFailure(Result.MATERIAL);
+        if (!ServerRules.current().blocks.material(fill)) throw new EditFailure(Result.MATERIAL);
         return fill;
     }
 

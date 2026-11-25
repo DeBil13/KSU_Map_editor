@@ -30,6 +30,7 @@ final class ChangeSet {
         WorldServer world = player.getServerWorld();
         IBlockState before = world.getBlockState(pos);
         if (before == after) return;
+        if (!ServerRules.current().blocks.editable(after)) throw new EditFailure(Result.MATERIAL);
         ensureMutable(player, pos, before);
         if (ServerRules.current().exceeds(Limits.BLOCKS, (long) changes.size() + 1)) throw new EditFailure(Result.LIMIT);
         changes.add(new Change(pos, before, after));
@@ -37,7 +38,7 @@ final class ChangeSet {
 
     private static void ensureMutable(EntityPlayerMP player, BlockPos pos, IBlockState state) {
         WorldServer world = player.getServerWorld();
-        if (!world.isBlockModifiable(player, pos) || state.getBlockHardness(world, pos) < 0
+        if (!world.isBlockModifiable(player, pos) || !ServerRules.current().blocks.editable(state)
                 || state.getBlock().hasTileEntity(state) || world.getTileEntity(pos) != null)
             throw new EditFailure(Result.PROTECTED);
     }

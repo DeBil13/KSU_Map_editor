@@ -12,7 +12,12 @@ public final class Limits {
     public static final Limits UNLIMITED = new Limits(Collections.emptyMap());
     private final Map<String, Long> values;
 
-    public Limits(Map<String, Long> configured) {
+    public final BlockPolicy blocks;
+
+    public Limits(Map<String, Long> configured) { this(configured, BlockPolicy.DEFAULT); }
+
+    public Limits(Map<String, Long> configured, BlockPolicy blocks) {
+        this.blocks = blocks;
         for (long value : configured.values())
             if (value < 0) throw new IllegalArgumentException("Expected a nonnegative limit");
         values = Collections.unmodifiableMap(new HashMap<>(configured));
@@ -42,11 +47,11 @@ public final class Limits {
 
     public int maximum(Tool tool, ToolParameter.IntRange field) { return bound(key(tool, field), field.max); }
 
-    public void write(ByteBuf buf) { for (String key : keys()) buf.writeLong(get(key)); }
+    public void write(ByteBuf buf) { for (String key : keys()) buf.writeLong(get(key)); blocks.write(buf); }
 
     public static Limits read(ByteBuf buf) {
         Map<String, Long> values = new HashMap<>();
         for (String key : keys()) values.put(key, buf.readLong());
-        return new Limits(values);
+        return new Limits(values, BlockPolicy.read(buf));
     }
 }

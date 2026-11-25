@@ -33,7 +33,16 @@ public final class ServerRules {
                     throw new IllegalArgumentException(path + ": " + key + " must be a nonnegative integer, got " + text, e);
                 }
             }
-            current = new Limits(values);
+            Configuration config = new Configuration(legacy);
+            config.load();
+            String mode = config.getString("mode", "blocks", "blacklist", "blacklist or whitelist");
+            if (!mode.equals("blacklist") && !mode.equals("whitelist"))
+                throw new IllegalArgumentException("blocks.mode must be blacklist or whitelist");
+            String[] entries = config.getStringList(mode, "blocks", new String[0], "One namespace:block or namespace:* per line");
+            config.getStringList(mode.equals("blacklist") ? "whitelist" : "blacklist", "blocks", new String[0],
+                    "One namespace:block or namespace:* per line");
+            if (config.hasChanged()) config.save();
+            current = new Limits(values, new dev.ksu.editor.tool.BlockPolicy(mode.equals("whitelist"), java.util.Arrays.asList(entries)));
         } catch (IOException e) { throw new UncheckedIOException("Cannot load " + path, e); }
     }
 

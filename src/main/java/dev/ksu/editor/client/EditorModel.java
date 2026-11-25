@@ -125,8 +125,7 @@ final class EditorModel {
             if (mask == Mask.OFF) mask = Mask.ONLY;
             note("ksu.picked.mask", maskBlock.getLocalizedName());
         } else if (kind == Pick.MATERIAL) {
-            Minecraft mc = Minecraft.getMinecraft();
-            if (!LineMaterial.canPlace(state, mc.world, mc.player.getPosition())) {
+            if (!limits.blocks.material(state)) {
                 note("ksu.result.material");
                 return;
             }

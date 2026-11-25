@@ -35,7 +35,7 @@ public final class TerrainStroke {
             IBlockState soil = world.getBlockState(surface);
             if (!mask.accepts(Block.getIdFromBlock(soil.getBlock()), maskBlock)) return;
             int delta = level ? Math.max(-maxChange, Math.min(maxChange, target - surface.getY())) : step;
-            if (delta > 0 && !LineMaterial.canPlace(soil, world, surface)) return;
+            if (!limits.blocks.material(soil)) return;
             long layers = Math.abs(delta);
             if (!legacy) layers = Math.min(layers, top - anchor.getY() + 1);
             for (int i = 0; i < layers; i++) {

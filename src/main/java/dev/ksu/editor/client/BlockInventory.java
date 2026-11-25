@@ -1,7 +1,7 @@
 package dev.ksu.editor.client;
 
 import dev.ksu.editor.client.EditorModel.Pick;
-import dev.ksu.editor.tool.LineMaterial;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -105,7 +105,7 @@ final class BlockInventory extends Gui {
     }
 
     private boolean selectable(IBlockState state) {
-        return state != null && (purpose == Pick.MASK || LineMaterial.canPlace(state, mc.world, mc.player.getPosition()));
+        return state != null && (purpose == Pick.MASK || model.limits.blocks.material(state));
     }
 
     private ItemStack slot(int index) {

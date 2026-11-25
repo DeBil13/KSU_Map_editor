@@ -5,7 +5,7 @@ import dev.ksu.editor.network.EditorReply.Result;
 import dev.ksu.editor.structure.*;
 import dev.ksu.editor.tool.Box;
 import dev.ksu.editor.tool.Limits;
-import dev.ksu.editor.tool.LineMaterial;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.block.state.IBlockState;
@@ -42,6 +42,7 @@ final class StructureSession {
             }
             ChangeSet.checkLocation(player, pos);
             IBlockState state = world.getBlockState(pos);
+            if (!ServerRules.current().blocks.editable(state)) throw new EditFailure(Result.MATERIAL);
             if (state.getBlock().hasTileEntity(state) || world.getTileEntity(pos) != null)
                 throw new EditFailure(Result.BLOCK_DATA);
             try { blocks[i] = StructureData.encode(state); }
@@ -63,6 +64,7 @@ final class StructureSession {
                 IBlockState state;
                 try { state = StructureData.decode(imported.code(i)); }
                 catch (RuntimeException invalid) { throw new EditFailure(Result.INVALID); }
+                if (!ServerRules.current().blocks.editable(state)) throw new EditFailure(Result.MATERIAL);
                 if (state.getBlock().hasTileEntity(state)) throw new EditFailure(Result.BLOCK_DATA);
             }
             data = imported;
@@ -107,7 +109,7 @@ final class StructureSession {
                     if (oriented.skipped(i)) continue;
                     ChangeSet.checkLocation(player, dest);
                     IBlockState state = StructureData.decode(oriented.code(i));
-                    if (state.getBlock().hasTileEntity(state) || !LineMaterial.hasUsableHardness(state, player.world, dest))
+                    if (!ServerRules.current().blocks.editable(state))
                         throw new EditFailure(Result.PROTECTED);
                     // Destinations win in the overlap. Each world position enters history only once.
                     desired.put(dest, state);
