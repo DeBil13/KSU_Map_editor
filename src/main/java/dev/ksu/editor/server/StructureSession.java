@@ -122,7 +122,7 @@ final class StructureSession {
             }
             ChangeSet change = new ChangeSet();
             for (Map.Entry<BlockPos, BlockSnapshot> entry : desired.entrySet())
-                change.add(player, null, entry.getKey(), entry.getValue().state, entry.getValue().tag);
+                change.put(player, entry.getKey(), entry.getValue());
             return change;
         }
     }

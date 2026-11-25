@@ -18,6 +18,33 @@ import static dev.ksu.editor.tool.ToolParameters.*;
 public class ServerLimitsTest {
     @Rule public final TemporaryFolder temp = new TemporaryFolder();
 
+    @Test public void serverSelectsTheConfiguredBlockListAndDistributesIt() throws Exception {
+        net.minecraft.init.Bootstrap.register();
+        File legacy = new File(temp.getRoot(), "ksueditor.cfg");
+        Path policy = temp.getRoot().toPath().resolve("ksu-editor-blocks.properties");
+        ServerRules.load(legacy);
+        assertTrue(Files.isRegularFile(policy));
+        Files.write(policy, Arrays.asList("mode=whitelist", "whitelist=minecraft:glass_pane, example:*",
+                "blacklist=minecraft:glass_pane"), StandardCharsets.UTF_8);
+        try {
+            ServerRules.load(legacy);
+            ByteBuf buf = Unpooled.buffer();
+            try {
+                ServerRules.current().write(buf);
+                BlockPolicy synced = Limits.read(buf).blocks;
+                assertTrue(synced.allows(net.minecraft.init.Blocks.GLASS_PANE));
+                assertFalse(synced.allows(net.minecraft.init.Blocks.STONE));
+            } finally { buf.release(); }
+            Files.write(policy, Arrays.asList("mode=blacklist", "blacklist=minecraft:chest"), StandardCharsets.UTF_8);
+            ServerRules.load(legacy);
+            assertFalse(ServerRules.current().blocks.allows(net.minecraft.init.Blocks.CHEST));
+            assertTrue(ServerRules.current().blocks.allows(net.minecraft.init.Blocks.GLASS_PANE));
+        } finally {
+            Files.delete(policy);
+            ServerRules.load(legacy);
+        }
+    }
+
     @Test public void firstStartInstallsTheCompleteTemplateAndEveryToolIsUnlimited() throws Exception {
         File legacy = new File(temp.getRoot(), "ksueditor.cfg");
         ServerRules.load(legacy);

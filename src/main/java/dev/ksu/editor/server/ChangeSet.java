@@ -14,7 +14,6 @@ import net.minecraft.world.WorldServer;
 final class ChangeSet {
     private final List<Change> changes = new ArrayList<>();
 
-
     static void checkLocation(EntityPlayerMP player, BlockPos pos) {
         WorldServer world = player.getServerWorld();
         double reach = ServerRules.reach();
@@ -25,20 +24,22 @@ final class ChangeSet {
     }
 
     void add(EntityPlayerMP player, Box clip, BlockPos pos, IBlockState after) {
-        add(player, clip, pos, after, null);
-    }
-
-    void add(EntityPlayerMP player, Box clip, BlockPos pos, IBlockState after, net.minecraft.nbt.NBTTagCompound tile) {
         if (clip != null && !clip.contains(pos)) return;
         checkLocation(player, pos);
-        WorldServer world = player.getServerWorld();
-        BlockSnapshot before = BlockSnapshot.capture(world, pos);
-        BlockSnapshot desired = new BlockSnapshot(after, tile);
-        if (before.same(desired) || before.state == after && tile == null) return;
-        if (!ServerRules.current().blocks.editable(after)) throw new EditFailure(Result.MATERIAL);
+        if (player.world.getBlockState(pos) == after) return;
+        record(player, pos, new BlockSnapshot(after, null));
+    }
+
+    void put(EntityPlayerMP player, BlockPos pos, BlockSnapshot desired) {
+        checkLocation(player, pos);
+        record(player, pos, desired);
+    }
+
+    private void record(EntityPlayerMP player, BlockPos pos, BlockSnapshot desired) {
+        BlockSnapshot before = BlockSnapshot.capture(player.getServerWorld(), pos);
+        if (before.same(desired)) return;
+        if (!ServerRules.current().blocks.editable(desired.state)) throw new EditFailure(Result.MATERIAL);
         ensureMutable(player, pos, before.state);
-        before.validate(player, pos);
-        desired.validate(player, pos);
         if (ServerRules.current().exceeds(Limits.BLOCKS, (long) changes.size() + 1)) throw new EditFailure(Result.LIMIT);
         changes.add(new Change(pos, before, desired));
     }
@@ -60,6 +61,9 @@ final class ChangeSet {
             BlockSnapshot desired = forward ? c.after : c.before;
             if (!expected.same(BlockSnapshot.capture(world, c.pos))) throw new EditFailure(Result.CONFLICT);
             ensureMutable(player, c.pos, expected.state);
+            net.minecraft.tileentity.TileEntity current = world.getTileEntity(c.pos);
+            if (current != null) BlockSnapshot.checkAccess(player, current);
+            desired.validate(player, c.pos);
             if (!ServerRules.current().blocks.editable(desired.state)) throw new EditFailure(Result.MATERIAL);
         }
 
