@@ -22,6 +22,7 @@ final class WorldOverlay {
     private final FloatBuffer vector = BufferUtils.createFloatBuffer(3);
     private Vec3d origin;
     private final StructureGhost ghost = new StructureGhost();
+    final SelectionHandles handles = new SelectionHandles();
     final PathAxes axes = new PathAxes();
     PathAxes.Axis highlightedAxis;
     private final ToolPreviews previews = new ToolPreviews();
@@ -81,6 +82,13 @@ final class WorldOverlay {
         hover = pointing ? pick(x, y) : null;
         if (pointing) inspected = hover == null ? null : hover.getBlockPos();
         EditorModel m = screen.model;
+        if (handles.dragging()) {
+            if (!Display.isActive() || m.tool != Tool.SELECT) handles.cancel();
+            else {
+                handles.drag(this, x, y);
+                if (!EditorKeys.held(EditorKeys.APPLY)) handles.release(m);
+            }
+        }
         if (m.editingPath()) {
             if (!Display.isActive()) m.cancelPathDrag();
             else if (screen.pathInput.held()) screen.pathInput.drag(x, y, pointing);
@@ -94,7 +102,7 @@ final class WorldOverlay {
         GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
         GlStateManager.depthMask(false);
         GlStateManager.glLineWidth(2);
-        if (m.selection != null) outline(m.selection, origin, 0.25f, 0.84f, 0.76f);
+        if (m.selection != null) outline(handles.displayed(m.selection), origin, 0.25f, 0.84f, 0.76f);
         if (m.placement != null) {
             Placement p = m.placement;
             ghost.draw(p, origin);

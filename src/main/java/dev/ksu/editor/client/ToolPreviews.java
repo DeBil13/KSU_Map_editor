@@ -15,6 +15,7 @@ final class ToolPreviews {
     }
 
     private final EnumMap<Tool, Renderer> renderers = new EnumMap<>(Tool.class);
+    private final SelectionHighlight selected = new SelectionHighlight();
     private final TerrainPreview terrain = new TerrainPreview();
     private final BlockPreview blocks = new BlockPreview();
     private final QuickLinePreview quick = new QuickLinePreview();
@@ -25,7 +26,7 @@ final class ToolPreviews {
             if (tool.brush && tool.parameters.contains(ToolParameters.RADIUS)) register(tool, (screen, target, camera, scale) -> terrain.draw(screen.model, blocks, target, camera));
             if (tool.path != null) register(tool, this::path);
         }
-        register(Tool.SELECT, ToolPreviews::selection);
+        register(Tool.SELECT, this::selection);
         register(Tool.LINE, (screen, target, camera, scale) -> {
             if (screen.model.pathActive()) path(screen, target, camera, scale);
             else quick.draw(screen.model, blocks, target, camera);
@@ -50,11 +51,18 @@ final class ToolPreviews {
         PathOverlay.draw(m, preview, blocks, camera, scale, screen.worldOverlay.axes, screen.worldOverlay.highlightedAxis);
     }
 
-    private static void selection(EditorScreen screen, BlockPos target, Vec3d camera, float scale) {
-        BlockPos anchor = screen.model.anchor;
-        if (anchor == null) return;
-        if (target != null) WorldOverlay.outline(BrushShape.of(screen.model.settings()).selection(anchor, target), camera, 1f, .78f, .39f);
-        WorldOverlay.outline(new Box(anchor, anchor), camera, 1f, .65f, .28f);
+    private void selection(EditorScreen screen, BlockPos target, Vec3d camera, float scale) {
+        EditorModel model = screen.model;
+        SelectionHandles handles = screen.worldOverlay.handles;
+        if (model.anchor != null && target != null) {
+            Box draft = BrushShape.of(model.settings()).selection(model.anchor, target);
+            selected.draw(draft, target, camera);
+            WorldOverlay.outline(draft, camera, 1f, .78f, .39f);
+        } else if (model.selection != null) {
+            selected.draw(handles.displayed(model.selection), target, camera);
+            handles.draw(screen, camera, scale);
+        }
+        if (model.anchor != null) WorldOverlay.outline(new Box(model.anchor, model.anchor), camera, 1f, .65f, .28f);
     }
 
 }

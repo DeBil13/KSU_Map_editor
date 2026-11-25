@@ -272,6 +272,14 @@ final class EditorModel {
         catch (IllegalArgumentException e) { note("ksu.result.orientation"); }
     }
 
+    void resizeFace(net.minecraft.util.EnumFacing face, int offset) {
+        if (pending || selection == null || placement != null || offset == 0) return;
+        EditRequest request = new EditRequest(EditRequest.Action.RESIZE, token);
+        request.face = face;
+        request.faceOffset = offset;
+        submit(request);
+    }
+
     void bounds(BlockPos a, BlockPos b) {
         if (pending || placement != null) return;
         EditRequest r = new EditRequest(EditRequest.Action.APPLY, token);

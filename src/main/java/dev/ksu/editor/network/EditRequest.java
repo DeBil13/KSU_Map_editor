@@ -27,7 +27,7 @@ import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 
 /** Gestures and bounded structure snapshots. The server plans every world write. */
 public final class EditRequest implements IMessage {
-    public enum Action { OPEN, CLOSE, APPLY, CLEAR, UNDO, REDO, VIEW, STRUCTURE }
+    public enum Action { OPEN, CLOSE, APPLY, CLEAR, UNDO, REDO, VIEW, STRUCTURE, RESIZE }
 
     public Action action;
     public long session;
@@ -41,6 +41,8 @@ public final class EditRequest implements IMessage {
     public int viewDistance, material;
     public Set<Integer> maskBlocks = Collections.emptySet();
     public StructureAction operation;
+    public net.minecraft.util.EnumFacing face;
+    public int faceOffset;
     public int stage;
     public Orientation orientation = Orientation.IDENTITY;
     public StructureData data;
@@ -89,6 +91,7 @@ public final class EditRequest implements IMessage {
             }
             if (operation == StructureAction.IMPORT) data.write(buf);
         }
+        if (action == Action.RESIZE) buf.writeByte(face.getIndex()).writeInt(faceOffset);
         if (action == Action.VIEW) buf.writeLong(a.toLong()).writeByte(viewDistance);
         if (action == Action.APPLY) {
             buf.writeByte(settings.tool.ordinal()).writeLong(a.toLong()).writeLong(b.toLong())
@@ -128,6 +131,11 @@ public final class EditRequest implements IMessage {
             } catch (IllegalArgumentException | IndexOutOfBoundsException malformed) {
                 operation = null;
             }
+        }
+        if (action == Action.RESIZE && buf.readableBytes() == 5) {
+            int index = buf.readUnsignedByte();
+            if (index < net.minecraft.util.EnumFacing.VALUES.length) face = net.minecraft.util.EnumFacing.VALUES[index];
+            faceOffset = buf.readInt();
         }
         if (action == Action.VIEW) {
             a = BlockPos.fromLong(buf.readLong());

@@ -110,6 +110,17 @@ public final class EditorService {
                 return;
             }
 
+            if (r.action == EditRequest.Action.RESIZE) {
+                if (s.selection == null) throw new EditFailure(Result.NO_SELECTION);
+                if (r.face == null) throw new EditFailure(Result.INVALID);
+                Box resized = s.selection.resizeFace(r.face, r.faceOffset);
+                ChangeSet.checkLocation(player, resized.min);
+                ChangeSet.checkLocation(player, resized.max);
+                if (resized.exceedsVolume(ServerRules.current().get(Limits.VOLUME))) throw new EditFailure(Result.LIMIT);
+                s.selection = resized;
+                send(player, s, Result.SELECTED, s.id, 0);
+                return;
+            }
             if (r.settings == null) throw new EditFailure(Result.INVALID);
             if (!r.settings.allowedBy(ServerRules.current())) throw new EditFailure(Result.LIMIT);
             ChangeSet.checkLocation(player, r.a);

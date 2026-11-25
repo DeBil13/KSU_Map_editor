@@ -174,7 +174,7 @@ final class EditorScreen extends GuiScreen {
         boolean placingOnAxis = model.pathActive() && model.pick == EditorModel.Pick.NONE && !camera.looking
                 && worldOverlay.highlightedAxis != null && EditorKeys.PATH_EXTEND.getKeyModifier() == KeyModifier.SHIFT && isShiftKeyDown();
         camera.tick(model.preferences.speed(), numberField == null && dialog == null
-                && !model.editingPath() && !placingOnAxis);
+                && !worldOverlay.handles.dragging() && !model.editingPath() && !placingOnAxis);
         if (numberField != null) {
             if (numberIsCurrent()) numberField.updateCursorCounter();
             else closeNumber();
@@ -353,7 +353,13 @@ final class EditorScreen extends GuiScreen {
 
     @Override protected void mouseReleased(int x, int y, int button) {
         if (button == 0) desk.release();
-        if (button - 100 == EditorKeys.APPLY.getKeyCode()) brushRepeat.stop();
+        if (button - 100 == EditorKeys.APPLY.getKeyCode()) {
+            brushRepeat.stop();
+            if (worldOverlay.handles.dragging()) {
+                worldOverlay.handles.drag(worldOverlay, Mouse.getEventX(), Mouse.getEventY());
+                worldOverlay.handles.release(model);
+            }
+        }
         if (model.editingPath() && pathInput.releasedBy(button - 100)) pathInput.release(Mouse.getEventX(), Mouse.getEventY(), inView(x, y));
         if (button - 100 == EditorKeys.LOOK.getKeyCode()) camera.endLook();
     }
@@ -373,11 +379,12 @@ final class EditorScreen extends GuiScreen {
         if (dialog != null) { dialog.key(ch, code); return; }
         if (numberField != null) { numberKey(ch, code); return; }
         if (code == Keyboard.KEY_ESCAPE) {
-            if (!model.escape()) mc.displayGuiScreen(null);
+            if (!worldOverlay.handles.cancel() && !model.escape()) mc.displayGuiScreen(null);
         } else if (!Keyboard.isRepeatEvent()) dispatch(code == 0 ? ch + 256 : code, ch, false);
     }
 
     private void dispatch(int code, char typed, boolean mouseEvent) {
+        if (worldOverlay.handles.dragging()) return;
         if (EditorKeys.OPEN.isActiveAndMatches(code)) { mc.displayGuiScreen(null); return; }
         if (EditorKeys.PANELS.isActiveAndMatches(code)) { desk.visible = !desk.visible; return; }
         if (EditorKeys.CONFIRM.isActiveAndMatches(code)
@@ -420,6 +427,8 @@ final class EditorScreen extends GuiScreen {
             if (!camera.looking && !model.draft().extruding()) pathInput.beginReorder(x, y, (double) mc.displayWidth / width);
             return;
         }
+        if (!camera.looking && EditorKeys.APPLY.isActiveAndMatches(code)
+                && worldOverlay.handles.begin(model, worldOverlay, x, y, (double) mc.displayWidth / width)) return;
         RayTraceResult hit = worldOverlay.pick(x, y);
         boolean apply = EditorKeys.APPLY.isActiveAndMatches(code);
         if (model.pathActive() && model.pick == EditorModel.Pick.NONE) {
@@ -444,6 +453,7 @@ final class EditorScreen extends GuiScreen {
 
     @Override public void onGuiClosed() {
         if (picker != null) return;
+        worldOverlay.handles.cancel();
         downloads.clear();
         model.cancelPathDrag();
         brushRepeat.stop();
