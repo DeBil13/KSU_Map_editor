@@ -83,7 +83,7 @@ final class WorldOverlay {
         if (pointing) inspected = hover == null ? null : hover.getBlockPos();
         EditorModel m = screen.model;
         if (handles.dragging()) {
-            if (!Display.isActive() || m.tool != Tool.SELECT) handles.cancel();
+            if (!Display.isActive() || m.placement == null && m.tool != Tool.SELECT) handles.cancel();
             else {
                 handles.drag(this, x, y);
                 if (!EditorKeys.held(EditorKeys.APPLY)) handles.release(m);
@@ -118,6 +118,7 @@ final class WorldOverlay {
         highlightedAxis = m.editingPath() ? screen.pathInput.activeAxis() : pointing && !look ? axes.pick(x, y) : null;
         if (m.placement == null && target != null) outline(new Box(target, target), origin, 1f, .78f, .39f);
         previews.draw(screen, target, origin, scale);
+        handles.drawAxes(m, this, origin, scale, x, y);
         GlStateManager.glLineWidth(1);
         GlStateManager.depthMask(true);
         GlStateManager.enableTexture2D();

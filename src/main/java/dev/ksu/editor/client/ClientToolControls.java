@@ -8,6 +8,14 @@ import java.util.function.Consumer;
 abstract class ClientToolControls {
     private static final EnumMap<Tool, ClientToolControls> TOOLS = new EnumMap<>(Tool.class);
     static {
+        TOOLS.put(Tool.SELECT, new ClientToolControls() {
+            void populate(FloatingPanel panel, EditorModel m, Consumer<EditorDialog.Mode> dialog) {
+                panel.row(EditorDesk.tr(m.moveRegion ? "ksu.region.move" : "ksu.region.size"), "actions/axis",
+                        net.minecraft.item.ItemStack.EMPTY, EditorDesk.tr("ksu.region.tip", EditorKeys.EXTRUDE.getDisplayName()),
+                        m.moveRegion, () -> m.moveRegion = !m.moveRegion);
+            }
+            long revision(EditorModel m) { return m.moveRegion ? 1 : 0; }
+        });
         PathControls paths = new PathControls();
         for (Tool tool : Tool.values()) if (tool.path != null) TOOLS.put(tool, paths);
     }

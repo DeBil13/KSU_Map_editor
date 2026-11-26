@@ -271,3 +271,6 @@ ksu.param.fill_only=Размещение
 ksu.param.fill_only.false=С заменой
 ksu.param.fill_only.true=С заполнением
 ksu.param.fill_only.tip=С заменой — записать все ячейки постройки, включая воздух. С заполнением — размещать только в воздухе.
+ksu.region.move=Смещение XYZ
+ksu.region.size=Размер области
+ksu.region.tip=Переключить стрелки граней и оси смещения (%s). Потяните ось, чтобы сдвинуть область по блокам.

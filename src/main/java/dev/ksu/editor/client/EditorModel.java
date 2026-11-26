@@ -32,6 +32,7 @@ final class EditorModel {
     Set<Integer> maskBlocks = Collections.emptySet();
     IBlockState material = Blocks.STONE.getDefaultState();
     Box selection;
+    boolean moveRegion;
     Placement placement;
     private final EnumMap<Tool, PathDraft> drafts = new EnumMap<>(Tool.class);
     final PathPreview stroke = new PathPreview();

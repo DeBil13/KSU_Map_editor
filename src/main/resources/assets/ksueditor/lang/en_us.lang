@@ -271,3 +271,6 @@ ksu.param.fill_only=Placement
 ksu.param.fill_only.false=Replace
 ksu.param.fill_only.true=Fill empty space
 ksu.param.fill_only.tip=Replace writes every cell including air. Fill places blocks only in empty destinations.
+ksu.region.move=Move XYZ
+ksu.region.size=Resize region
+ksu.region.tip=Switch face handles and translation axes (%s). Drag an axis to move in whole blocks.

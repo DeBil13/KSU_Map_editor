@@ -6,20 +6,27 @@ import net.minecraft.client.renderer.*;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.math.BlockPos;
 import org.lwjgl.opengl.GL11;
 
 /** All six handles are anchored to the current faces, including during a drag. */
 final class SelectionHandles {
     private EnumFacing hovered, active;
     private Box original, preview;
+    private final PathAxes moveAxes = new PathAxes();
+    private PathAxes.Axis moveAxis, hoverAxis;
+    private Placement movingPlacement;
     private double start;
     private int displacement;
 
-    boolean dragging() { return active != null; }
-    Box displayed(Box selection) { return dragging() ? preview : selection; }
+    boolean dragging() { return active != null || moveAxis != null; }
+    Box displayed(Box selection) { return dragging() && movingPlacement == null ? preview : selection; }
 
     boolean cancel() {
         boolean captured = dragging();
+        if (movingPlacement != null) movingPlacement.origin = original.min;
+        movingPlacement = null;
+        moveAxis = null;
         active = hovered = null;
         original = preview = null;
         return captured;
@@ -30,7 +37,42 @@ final class SelectionHandles {
                 && m.pick == EditorModel.Pick.NONE && m.placement == null;
     }
 
+    private static Box movable(EditorModel m) {
+        if (m.pending || m.pick != EditorModel.Pick.NONE) return null;
+        if (m.placement != null) return m.placement.canMove() ? m.placement.shape.bounds(m.placement.origin) : null;
+        return m.tool == Tool.SELECT && m.moveRegion && m.anchor == null ? m.selection : null;
+    }
+
+    void drawAxes(EditorModel m, WorldOverlay view, Vec3d camera, double scale, int x, int y) {
+        Box box = movable(m);
+        if (box != null && dragging()) box = preview;
+        Vec3d pivot = box == null ? null : new Vec3d(box.centerCell()).add(.5, .5, .5);
+        moveAxes.update(view, pivot, scale);
+        hoverAxis = moveAxis == null ? moveAxes.pick(x, y) : moveAxis;
+        if (pivot != null) {
+            GlStateManager.disableDepth();
+            moveAxes.draw(camera, 1, hoverAxis);
+            GlStateManager.enableDepth();
+        }
+    }
+
+    void labels(net.minecraft.client.gui.FontRenderer font, int width, int height) {
+        moveAxes.labels(font, width, height, hoverAxis);
+    }
+
     boolean begin(EditorModel m, WorldOverlay view, int x, int y, double scale) {
+        Box box = movable(m);
+        if (box != null) {
+            moveAxes.update(view, new Vec3d(box.centerCell()).add(.5, .5, .5), scale);
+            moveAxis = moveAxes.pick(x, y);
+            if (moveAxis == null) return false;
+            original = preview = box;
+            movingPlacement = m.placement;
+            displacement = 0;
+            start = offset(view, x, y);
+            if (!Double.isFinite(start)) { cancel(); return false; }
+            return true;
+        }
         if (!enabled(m)) return false;
         hovered = geometry(view, m.selection, x, y, scale, null);
         if (hovered == null) return false;
@@ -43,6 +85,8 @@ final class SelectionHandles {
     }
 
     private double offset(WorldOverlay view, int x, int y) {
+        if (moveAxis != null) return moveAxis.offset(new Vec3d(original.centerCell()).add(.5,.5,.5),
+                view.unproject(x,y,0), view.unproject(x,y,.9f));
         return PathAxes.Axis.values()[active.getAxis().ordinal()].offset(original.faceCenter(active),
                 view.unproject(x, y, 0), view.unproject(x, y, .9f));
     }
@@ -53,17 +97,29 @@ final class SelectionHandles {
         int rounded = (int) Math.round(Math.max(-60000000, Math.min(60000000, delta)));
         if (rounded != displacement) {
             displacement = rounded;
-            preview = original.resizeFace(active, displacement);
+            if (moveAxis == null) preview = original.resizeFace(active, displacement);
+            else {
+                int floor = moveAxis == PathAxes.Axis.Y ? 0 : -30000000;
+                int ceiling = moveAxis == PathAxes.Axis.Y ? 255 : 29999999;
+                int deltaBlocks = Math.max(floor - (int) moveAxis.component(new Vec3d(original.min)),
+                        Math.min(ceiling - (int) moveAxis.component(new Vec3d(original.max)), displacement));
+                preview = original.centeredAt(original.centerCell().add(new BlockPos(moveAxis.unit.scale(deltaBlocks))));
+                if (movingPlacement != null) movingPlacement.origin = preview.min;
+            }
         }
     }
 
     void release(EditorModel m) {
-        if (dragging() && original == m.selection && enabled(m)) m.resizeFace(active, displacement);
+        if (moveAxis != null) {
+            if (movingPlacement == null && original == m.selection && !preview.min.equals(original.min))
+                m.centerSelection(preview.centerCell());
+            movingPlacement = null; // Keep the staged position until the normal placement confirmation.
+        } else if (active != null && original == m.selection && enabled(m)) m.resizeFace(active, displacement);
         cancel();
     }
 
     void draw(EditorScreen screen, Vec3d camera, double scale) {
-        if (!enabled(screen.model)) { cancel(); return; }
+        if (!enabled(screen.model) || screen.model.moveRegion) return;
         Box box = displayed(screen.model.selection);
         WorldOverlay view = screen.worldOverlay;
         hovered = geometry(view, box, org.lwjgl.input.Mouse.getX(), org.lwjgl.input.Mouse.getY(), scale, null);

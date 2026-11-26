@@ -233,6 +233,7 @@ final class EditorScreen extends GuiScreen {
         if (model.pathActive() && model.draft().extruding())
             ExtrusionGizmo.draw(model, worldOverlay, fontRenderer, width, height, mx, my);
         else if (model.pathActive()) worldOverlay.axes.labels(fontRenderer, width, height, worldOverlay.highlightedAxis);
+        worldOverlay.handles.labels(fontRenderer, width, height);
         if (model.pathActive()) pathInput.orderLabels(fontRenderer, width, height);
         String tip = desk.draw(mx, my);
         if (camera.looking) {
@@ -409,6 +410,14 @@ final class EditorScreen extends GuiScreen {
                 || code == Keyboard.KEY_NUMPADENTER && EditorKeys.CONFIRM.isSetToDefaultValue()) {
             if (model.placement != null) { model.structure(StructureAction.CONFIRM, null); return; }
             if (model.pathActive()) { model.applyPath(); return; }
+        }
+        if (model.tool == Tool.SELECT && !model.pending && model.placement == null && EditorKeys.EXTRUDE.isActiveAndMatches(code)) {
+            model.moveRegion = !model.moveRegion;
+            return;
+        }
+        if (!model.pending && EditorKeys.PATH_POSITION.isActiveAndMatches(code)) {
+            if (model.placement != null && model.placement.canMove()) { openDialog(EditorDialog.Mode.POSITION, null); return; }
+            if (model.tool == Tool.SELECT && model.selection != null && model.placement == null) { openDialog(EditorDialog.Mode.CENTER, null); return; }
         }
         if (model.pathActive() && !model.pending) {
             if (EditorKeys.EXTRUDE.isActiveAndMatches(code)) {
