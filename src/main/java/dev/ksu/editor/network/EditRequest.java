@@ -12,6 +12,7 @@ import dev.ksu.editor.structure.*;
 import dev.ksu.editor.tool.Tool;
 import dev.ksu.editor.tool.ToolParameter;
 import dev.ksu.editor.tool.ToolSettings;
+import dev.ksu.editor.tool.brush.BrushDab;
 import io.netty.buffer.ByteBuf;
 import java.util.ArrayList;
 import java.util.List;
@@ -43,6 +44,7 @@ public final class EditRequest implements IMessage {
     public StructureAction operation;
     public net.minecraft.util.EnumFacing face;
     public int faceOffset;
+    public BrushDab dab;
     public boolean fillOnly;
     public int stage;
     public Orientation orientation = Orientation.IDENTITY;

@@ -6,6 +6,9 @@ import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
 import net.minecraft.network.PacketBuffer;
+import net.minecraft.item.ItemBlockSpecial;
+import net.minecraft.item.ItemBlock;
+import net.minecraft.item.Item;
 
 /** Registry names survive changes to a modpack's numeric block IDs. */
 public final class BlockPolicy {
@@ -31,6 +34,12 @@ public final class BlockPolicy {
         String name = block.getRegistryName().toString();
         boolean listed = entries.contains(name) || entries.contains(block.getRegistryName().getNamespace() + ":*");
         return listed == whitelist;
+    }
+
+    public boolean allowsItem(Item item) {
+        if (item instanceof ItemBlock) return allows(((ItemBlock)item).getBlock());
+        if (item instanceof ItemBlockSpecial) return allows(((ItemBlockSpecial)item).getBlock());
+        return true;
     }
 
     public boolean material(IBlockState state) {
