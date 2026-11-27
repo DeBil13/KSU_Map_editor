@@ -14,6 +14,8 @@ import net.minecraft.world.WorldServer;
 final class ChangeSet {
     private final List<Change> changes = new ArrayList<>();
 
+    private BrushWorldChanges brushChanges;
+
     static void checkLocation(EntityPlayerMP player, BlockPos pos) {
         WorldServer world = player.getServerWorld();
         double reach = ServerRules.reach();
@@ -50,7 +52,12 @@ final class ChangeSet {
             throw new EditFailure(Result.PROTECTED);
     }
 
-    int size() { return changes.size(); }
+    void include(BrushWorldChanges extra) {
+        brushChanges = extra;
+        if (ServerRules.current().exceeds(Limits.BLOCKS,(long)changes.size()+extra.size())) throw new EditFailure(Result.LIMIT);
+    }
+
+    int size() { return changes.size() + (brushChanges == null ? 0 : brushChanges.size()); }
 
     void apply(EntityPlayerMP player, boolean forward) {
         WorldServer world = player.getServerWorld();
@@ -78,6 +85,7 @@ final class ChangeSet {
                 if (forward) c.after = BlockSnapshot.capture(world, c.pos);
                 else c.before = BlockSnapshot.capture(world, c.pos);
             }
+            if (brushChanges != null) brushChanges.apply(player,forward);
         } catch (RuntimeException failure) {
             for (int i = applied - 1; i >= 0; i--) {
                 Change c = changes.get(i);
