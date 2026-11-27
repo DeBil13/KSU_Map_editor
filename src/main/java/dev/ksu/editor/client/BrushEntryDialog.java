@@ -13,6 +13,8 @@ import static dev.ksu.editor.client.EditorDesk.tr;
 final class BrushEntryDialog extends DeskDialog {
     private final FontRenderer font = Minecraft.getMinecraft().fontRenderer;
     private final BrushWorkspace library;
+    private final BrushAssets openedAssets;
+    private final int entry;
     private final BrushAssets.Stamp stamp;
     private final Runnable close;
     private final GuiTextField[] fields;
@@ -20,12 +22,14 @@ final class BrushEntryDialog extends DeskDialog {
     private final String[] labels;
     private final String title;
     private boolean rotate, surface;
-    private int left, top, focus;
+    private int focus;
     private String error = "";
 
     BrushEntryDialog(EditorModel m, Runnable close) {
         this.close = close;
         library = m.brush;
+        openedAssets = library.assets;
+        entry = library.editingStamp ? library.stampIndex : library.materialIndex;
         stamp = library.editingStamp ? library.assets.stamps.get(library.stampIndex) : null;
         int[] values;
         if (stamp == null) {
@@ -53,17 +57,27 @@ final class BrushEntryDialog extends DeskDialog {
     }
 
     private void focus(int i) {
+        input = true;
         focus = i;
         for (int j=0; j<fields.length; j++) fields[j].setFocused(i == j);
         fields[i].setCursorPositionEnd();
         fields[i].setSelectionPos(0);
     }
 
-    private int height() { return 56 + fields.length*18 + (stamp == null ? 0 : 32); }
+    boolean current() {
+        return openedAssets == library.assets && (stamp == null ? library.materialIndex : library.stampIndex) == entry;
+    }
 
-    void layout(int width, int height) {
-        left = (width-230)/2; top = (height-height())/2;
-        for (int i=0; i<fields.length; i++) { fields[i].x = left+149; fields[i].y = top+20+i*18; }
+    int panelWidth() { return 177; }
+    int panelHeight() { return 56 + fields.length*18 + (stamp == null ? 0 : 32); }
+
+    void focusInput(boolean active) {
+        super.focusInput(active);
+        fields[focus].setFocused(active);
+    }
+
+    void positionFields() {
+        for (int i=0; i<fields.length; i++) { fields[i].x = left+99; fields[i].y = top+20+i*18; }
     }
 
     void tick() { fields[focus].updateCursorCounter(); }
@@ -102,15 +116,15 @@ final class BrushEntryDialog extends DeskDialog {
     }
 
     void click(int x, int y, int button) {
-        if (button != 0 || x < left || x >= left+230) return;
-        if (y >= top && y < top+14 && x >= left+213) { close.run(); return; }
-        if (y >= top+height()-19 && y < top+height()-3 && x >= left+148) { accept(); return; }
+        if (button != 0 || x < left || x >= left+177) return;
+        if (y >= top && y < top+14 && x >= left+162) { close.run(); return; }
+        if (y >= top+panelHeight()-19 && y < top+panelHeight()-3 && x >= left+101) { accept(); return; }
         for (int i=0; i<fields.length; i++) {
             GuiTextField f = fields[i];
             int sign = NumberButtons.direction(f,x,y);
             if (sign != 0) { step(i,sign); return; }
             if (x >= f.x && x < f.x+f.width && y >= f.y && y < f.y+f.height) {
-                if (focus != i) focus(i); else f.mouseClicked(x,y,button);
+                if (!input || focus != i) focus(i); else f.mouseClicked(x,y,button);
                 return;
             }
         }
@@ -122,13 +136,12 @@ final class BrushEntryDialog extends DeskDialog {
     }
 
     String draw(int x, int y, int width, int height) {
-        drawRect(0,0,width,height,0x62000000);
-        drawRect(left,top,left+230,top+height(),EditorArt.PANEL);
-        drawRect(left,top,left+230,top+14,EditorArt.TAB);
-        font.drawString(font.trimStringToWidth(title,201),left+6,top+3,EditorArt.TEXT);
-        EditorArt.icon("actions/exit",left+216,top+1,12,true);
+        drawRect(left,top,left+177,top+panelHeight(),EditorArt.PANEL);
+        drawRect(left,top,left+177,top+14,EditorArt.TAB);
+        font.drawString(font.trimStringToWidth(title,154),left+6,top+3,EditorArt.TEXT);
+        EditorArt.icon("actions/exit",left+163,top+1,12,true);
         for (int i=0; i<fields.length; i++) {
-            font.drawString(tr("ksu.brush.entry."+labels[i]),left+7,fields[i].y+3,EditorArt.TEXT);
+            font.drawString(font.trimStringToWidth(tr("ksu.brush.entry."+labels[i]),74),left+7,fields[i].y+3,EditorArt.TEXT);
             fields[i].drawTextBox();
             NumberButtons.draw(fields[i],font,x,y);
         }
@@ -137,15 +150,18 @@ final class BrushEntryDialog extends DeskDialog {
             toggle(row,"ksu.brush.entry.rotate",rotate);
             toggle(row+16,"ksu.brush.entry.surface",surface);
         }
-        int bottom = top+height();
+        int bottom = top+panelHeight();
         font.drawString(error,left+6,bottom-31,0xffff9292);
-        drawRect(left+148,bottom-19,left+224,bottom-3,EditorArt.TAB);
-        font.drawString(tr("ksu.dialog.ok"),left+155,bottom-15,EditorArt.TEXT);
+        drawRect(left+101,bottom-19,left+173,bottom-3,EditorArt.TAB);
+        font.drawString(tr("ksu.dialog.ok"),left+106,bottom-15,EditorArt.TEXT);
+        for (int i=0; i<fields.length; i++)
+            if (contains(x,y) && y >= fields[i].y && y < fields[i].y+fields[i].height && x < left+84)
+                return tr("ksu.brush.entry."+labels[i]);
         return "";
     }
 
     private void toggle(int row, String key, boolean on) {
-        drawRect(left+5,row,left+225,row+14,on ? EditorArt.ACTIVE : EditorArt.SLOT);
+        drawRect(left+5,row,left+172,row+14,on ? EditorArt.ACTIVE : EditorArt.SLOT);
         EditorArt.icon(on ? "actions/confirm" : "actions/closed",left+7,row+1,12,true);
         font.drawString(tr(key),left+24,row+3,EditorArt.TEXT);
     }

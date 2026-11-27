@@ -23,7 +23,7 @@ import net.minecraft.util.math.Vec3d;
 import org.lwjgl.input.Keyboard;
 import dev.ksu.editor.tool.brush.BrushAssets;
 
-/** Local modal. Mouse and keyboard stay here until the user accepts or cancels. */
+/** File pickers and coordinate drafts share a movable window and explicit confirmation. */
 final class EditorDialog extends DeskDialog {
     enum Mode { CENTER, BOUNDS, POSITION, KNOT, OPEN, SAVE, BRUSH_MODE, BRUSH_SHAPE, BRUSH_FILE, BRUSH_MATERIAL, BRUSH_ENTRY, BRUSH_ITEM, BRUSH_BIOME, PALETTE_OPEN, PALETTE_SAVE }
     private static final int ROW = 13, VISIBLE = 6;
@@ -35,16 +35,22 @@ final class EditorDialog extends DeskDialog {
     private final StructureData export;
     private final int width;
     private final Mode mode;
+    private final Box region;
+    private final BlockPos placementOrigin;
+    private final long draftRevision;
     private final GuiTextField[] fields;
     private List<String> files = Collections.emptyList();
-    private int x, y, focused, first;
+    private int focused, first;
     private boolean blocksOnly;
     private String error = "";
 
     EditorDialog(Mode mode, EditorModel model, BlockPos fallback, StructureData export, Runnable close) {
         this.mode = mode;
-        width = coordinates() ? 284 : 218;
+        width = coordinates() ? 146 : 200;
         this.model = model;
+        region = model.selection;
+        placementOrigin = model.placement == null ? null : model.placement.origin;
+        draftRevision = model.pathActive() ? model.draft().revision : -1;
         this.export = export;
         this.close = close;
         library = new SchematicLibrary(mc.gameDir.toPath(), model.limits);
@@ -84,25 +90,40 @@ final class EditorDialog extends DeskDialog {
             if (current != null) fields[0].setText(Biome.REGISTRY.getNameForObject(current).toString());
         } else fields[0].setText("selection.schematic");
         focus(0);
+        if (words()) focusInput(false);
     }
 
     private static String tr(String key) { return EditorDesk.tr(key); }
     private boolean coordinates() { return mode == Mode.CENTER || mode == Mode.POSITION || mode == Mode.BOUNDS || mode == Mode.KNOT; }
+    boolean current() {
+        if (mode == Mode.KNOT) return model.pathActive() && model.draft().revision == draftRevision;
+        if (mode == Mode.POSITION) return model.placement != null && model.placement.origin.equals(placementOrigin);
+        if (mode == Mode.CENTER || mode == Mode.BOUNDS) return model.selection == region;
+        return true;
+    }
     private boolean fileList() { return mode == Mode.OPEN || mode == Mode.BRUSH_FILE; }
     private boolean palette() { return mode == Mode.PALETTE_OPEN || mode == Mode.PALETTE_SAVE; }
     private boolean browsing() { return fileList() || mode == Mode.BRUSH_BIOME || palette(); }
-    private int height() { return browsing() ? 184 : mode == Mode.BOUNDS ? 112 : coordinates() ? 94 : 82; }
+    int panelWidth() { return width; }
+    int panelHeight() { return browsing() ? 184 : coordinates() ? 55 + fields.length*18 : 82; }
+    boolean takesKey(char ch,int code) {
+        return super.takesKey(ch,code) || input && mode == Mode.KNOT && (ch == 'e' || ch == 'E');
+    }
+    boolean words() { return !coordinates(); }
+    void focusInput(boolean active) {
+        super.focusInput(active);
+        fields[focused].setFocused(active);
+    }
 
-    void layout(int w, int h) {
-        x = (w - width) / 2;
-        y = (h - height()) / 2;
+    void positionFields() {
         for (int i = 0; i < fields.length; i++) {
-            fields[i].x = x + (coordinates() ? 34 + (i % 3) * 85 : 8);
-            fields[i].y = y + 36 + i / 3 * 18;
+            fields[i].x = left + (coordinates() ? 49 : 8);
+            fields[i].y = top + (coordinates() ? 18+i*18 : 36);
         }
     }
 
     private void focus(int index) {
+        input = true;
         focused = index;
         for (int i = 0; i < fields.length; i++) fields[i].setFocused(i == index);
         fields[index].setCursorPositionEnd();
@@ -117,7 +138,7 @@ final class EditorDialog extends DeskDialog {
         if (code == Keyboard.KEY_TAB) { focus(Math.floorMod(focused + (GuiScreen.isShiftKeyDown() ? -1 : 1), fields.length)); return; }
         GuiTextField field = fields[focused];
         if (coordinates() && (code == Keyboard.KEY_UP || code == Keyboard.KEY_DOWN)) {
-            int step = (code == Keyboard.KEY_UP ? 1 : -1) * (GuiScreen.isShiftKeyDown() ? 16 : 1);
+            int step = (code == Keyboard.KEY_UP ? 1 : -1) * (GuiScreen.isShiftKeyDown() ? 16 : NumberButtons.step());
             try {
                 if (mode == Mode.KNOT) {
                     double grid = PathTool.snapStep(model.settings());
@@ -157,16 +178,16 @@ final class EditorDialog extends DeskDialog {
 
     void click(int mx, int my, int button) {
         if (button != 0) return;
-        int dx = mx - x, dy = my - y;
-        if (dx < 0 || dx >= width || dy < 0 || dy >= height()) return;
+        int dx = mx - left, dy = my - top;
+        if (dx < 0 || dx >= width || dy < 0 || dy >= panelHeight()) return;
         if (dy < 14 && dx >= width - 15) { close.run(); return; }
-        if (dy >= height() - 20 && dy < height() - 4 && dx >= width - 86 && dx < width - 8) { accept(); return; }
+        if (dy >= panelHeight() - 20 && dy < panelHeight() - 4 && dx >= width - 86 && dx < width - 8) { accept(); return; }
         for (int i = 0; i < fields.length; i++) {
             GuiTextField field = fields[i];
             int sign = coordinates() ? NumberButtons.direction(field, mx, my) : 0;
             if (sign != 0) { stepField(i, sign * NumberButtons.step()); return; }
             if (mx >= field.x && mx < field.x + field.width && my >= field.y && my < field.y + field.height) {
-                if (focused != i) focus(i);
+                if (!input || focused != i) focus(i);
                 else field.mouseClicked(mx, my, button);
                 return;
             }
@@ -178,7 +199,7 @@ final class EditorDialog extends DeskDialog {
         }
         if (browsing() && dy >= 71 && dy < 71 + VISIBLE * ROW) {
             int index = first + (dy - 71) / ROW;
-            if (index < files.size()) { fields[0].setText(files.get(index)); error = ""; }
+            if (index < files.size()) { fields[0].setText(files.get(index)); focus(0); error = ""; }
         }
     }
 
@@ -239,17 +260,17 @@ final class EditorDialog extends DeskDialog {
     }
 
     String draw(int mx, int my, int w, int h) {
-        drawRect(0, 0, w, h, 0x62000000);
-        drawRect(x - 1, y - 1, x + width + 1, y + height() + 1, EditorArt.RULE);
-        drawRect(x, y, x + width, y + height(), 0xff191c22);
+        int x = left, y = top;
+        drawRect(x - 1, y - 1, x + width + 1, y + panelHeight() + 1, EditorArt.RULE);
+        drawRect(x, y, x + width, y + panelHeight(), 0xff191c22);
         drawRect(x, y, x + width, y + 14, EditorArt.TAB);
         font.drawString(tr("ksu.dialog." + mode.name().toLowerCase(Locale.ROOT)), x + 6, y + 3, EditorArt.TEXT);
         EditorArt.icon("actions/exit", x + width - 14, y + 1, 12, true);
         if (coordinates()) {
-            for (int i = 0; i < 3; i++) font.drawString("XYZ".substring(i, i + 1), fields[i].x, y + 22, EditorArt.MUTED);
-            if (mode == Mode.BOUNDS) {
-                font.drawString("A", x + 7, y + 38, EditorArt.TEXT);
-                font.drawString("B", x + 7, y + 56, EditorArt.TEXT);
+            for (int i=0; i<fields.length; i++) {
+                String axis = "XYZ".substring(i%3,i%3+1);
+                String label = mode == Mode.BOUNDS ? (i < 3 ? "A " : "B ") + axis : axis;
+                font.drawString(label,x+6,fields[i].y+3,EditorArt.TEXT);
             }
         } else font.drawString(palette() ? tr("ksu.brush.paletteName") : mode == Mode.BRUSH_BIOME ? tr("ksu.brush.biomeId") : "schematics/", x + 8, y + 22, EditorArt.MUTED);
         for (GuiTextField field : fields) {
@@ -271,7 +292,7 @@ final class EditorDialog extends DeskDialog {
                 font.drawString(font.trimStringToWidth(name, width - 23), x + 11, top + 2, EditorArt.TEXT);
             }
         }
-        int bottom = y + height();
+        int bottom = y + panelHeight();
         font.drawString(font.trimStringToWidth(error, width - 12), x + 7, bottom - 32, 0xffff9292);
         drawRect(x + width - 86, bottom - 20, x + width - 8, bottom - 4, EditorArt.TAB);
         EditorArt.icon("actions/confirm", x + width - 84, bottom - 18, 12, true);

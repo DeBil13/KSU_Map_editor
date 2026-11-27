@@ -17,6 +17,7 @@ final class EditorKeys {
     };
 
     static final KeyBinding OPEN = register("open", KeyConflictContext.UNIVERSAL, KeyModifier.NONE, Keyboard.KEY_F8);
+    static final KeyBinding CONTEXT = bind("context", Keyboard.KEY_F);
     static final KeyBinding APPLY = bind("apply", -100);
     static final KeyBinding LOOK = bind("look", -99);
     static final KeyBinding PANELS = bind("panels", Keyboard.KEY_TAB);

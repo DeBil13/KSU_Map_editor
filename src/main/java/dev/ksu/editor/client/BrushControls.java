@@ -1,4 +1,5 @@
 package dev.ksu.editor.client;
+import net.minecraft.util.math.RayTraceResult;
 
 import dev.ksu.editor.tool.ToolParameter;
 import dev.ksu.editor.tool.brush.BrushAssets;
@@ -11,6 +12,12 @@ import static dev.ksu.editor.client.BrushWorkspace.Page;
 import java.util.Locale;
 
 final class BrushControls extends ClientToolControls {
+    @Override void blockActions(WorldContext menu,EditorModel m,RayTraceResult hit) {
+        menu.add("ksu.key.height",() -> m.sample(EditorModel.Pick.HEIGHT,hit));
+        menu.add("ksu.brush.sampleBiome",() -> m.sample(EditorModel.Pick.BIOME,hit));
+        menu.add("ksu.context.pivot",() -> m.sample(EditorModel.Pick.PIVOT,hit));
+    }
+
     @Override void header(FloatingPanel p, EditorModel m, Consumer<EditorDialog.Mode> dialog) {
         for (Page page : Page.values()) {
             if (page == Page.RESOURCES && !BrushOptions.stamps(m.settings()) && !BrushOptions.mode(m.settings(),"paint")
@@ -78,11 +85,13 @@ final class BrushControls extends ClientToolControls {
         int index = stamps ? b.stampIndex : b.materialIndex;
         BrushAssets.Material material = stamps ? null : b.assets.materials.get(index);
         String name = stamps ? b.stampNames.get(index) : EditorModel.stateName(material.state);
+        Runnable edit = () -> {
+            b.editingStamp = stamps;
+            dialog.accept(EditorDialog.Mode.BRUSH_ENTRY);
+        };
         p.row((index+1)+"/"+size+" "+name, stamps ? "actions/import" : null,
-                stamps ? ItemStack.EMPTY : EditorArt.stack(material.state),name+" · "+tr("ksu.dialog.brush_entry"),false,() -> {
-                    b.editingStamp = stamps;
-                    dialog.accept(EditorDialog.Mode.BRUSH_ENTRY);
-                });
+                stamps ? ItemStack.EMPTY : EditorArt.stack(material.state),name+" · "+tr("ksu.dialog.brush_entry"),false,edit);
+        p.context(close -> WorldContext.resource(b,stamps,name,index,edit,close));
         p.tile("actions/previous",ItemStack.EMPTY,tr("ksu.brush.previous"),false,size <= 1 ? null : () -> {
             if (stamps) b.stampIndex = (index+size-1)%size; else b.materialIndex = (index+size-1)%size;
         });

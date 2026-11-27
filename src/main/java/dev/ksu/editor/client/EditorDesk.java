@@ -51,7 +51,7 @@ final class EditorDesk {
         layout = new Configuration(new File(Loader.instance().getConfigDir(), "ksu-editor-layout.cfg"));
         layout.load();
         tools = panel("tools", false, false);
-        options = panel("options", false, false);
+        options = panel("options", true, false);
         mask = panel("mask", true, true);
         target = panel("target", true, false);
         palette = panel("palette", true, false);
@@ -63,7 +63,8 @@ final class EditorDesk {
     }
 
     private FloatingPanel panel(String id, boolean right, boolean folded) {
-        FloatingPanel p = new FloatingPanel(id, right ? 88 : 82, right, folded, layout);
+        int width = id.equals("tools") ? 29 : id.equals("options") ? 116 : 91;
+        FloatingPanel p = new FloatingPanel(id, width, right, folded, layout);
         windows.add(p);
         return p;
     }
@@ -124,6 +125,7 @@ final class EditorDesk {
             if (!model.limits.blocks.material(state)) continue;
             palette.tile(null, EditorArt.stack(state), tr("ksu.ui.reuse", EditorModel.stateName(state)),
                     model.material == state, () -> model.useBlock(Pick.MATERIAL, state));
+            palette.context(close -> WorldContext.material(model,state,close));
         }
         // Keep a visible strip of inventory slots even on a fresh installation.
         for (int i = recent.size(); i < Math.min(5, (palette.w - 4) / 15); i++)
@@ -144,13 +146,12 @@ final class EditorDesk {
                     });
         }
         int left = dock(tools, false, FloatingPanel.MARGIN);
-        left = dock(options, false, left);
-        dock(operations, false, left);
-        // Give the mask picker its own space above the short material panels.
-        int right = dock(mask, true, FloatingPanel.MARGIN);
-        right = dock(target, true, right);
-        right = dock(palette, true, right);
-        dock(active, true, right);
+        left = dock(operations,false,left);
+        left = dock(mask,false,left);
+        dock(target,false,left);
+        int right = dock(options,true,FloatingPanel.MARGIN);
+        right = dock(active,true,right);
+        dock(palette,true,right);
         dock(manager, true, viewH - FloatingPanel.FOOTER);
     }
 
@@ -158,7 +159,13 @@ final class EditorDesk {
         ToolSettings settings = model.settings();
         displayedSettings = settings;
         displayedRevision = settings.revision();
-        options.begin(tr("ksu.ui.options"));
+        options.begin(tr(model.tool.key()));
+        if (model.tool == Tool.SELECT) options.tile("actions/panels",ItemStack.EMPTY,tr("ksu.ui.operations"),operations.open,
+                () -> toggleWindow(operations));
+        options.tile("actions/mask",ItemStack.EMPTY,tr("ksu.ui.mask")+" · "+model.maskBlocks.size(),model.mask != Mask.OFF,
+                () -> toggleWindow(mask));
+        options.tile(null,EditorArt.stack(model.material),tr("ksu.ui.pickMaterial",EditorModel.stateName(model.material),
+                EditorKeys.INVENTORY.getDisplayName()),false,() -> inventory.accept(Pick.MATERIAL));
         ClientToolControls controls = ClientToolControls.active(model);
         if (controls != null) controls.header(options, model, dialog);
         for (ToolParameter<?> p : settings.tool.parameters) {
@@ -197,6 +204,24 @@ final class EditorDesk {
         visible = true;
         if (manager.open) { manager.folded = false; front(manager); }
         refresh(viewW, viewH);
+    }
+
+    private void toggleWindow(FloatingPanel panel) {
+        panel.open = !panel.open;
+        if (panel.open) { panel.folded = false; front(panel); }
+    }
+
+    boolean scroll(int x,int y,int direction) {
+        FloatingPanel p = at(x,y);
+        if (p == null) return false;
+        p.scroll(direction);
+        return true;
+    }
+
+    void showInspector() {
+        options.open = visible = true;
+        options.folded = false;
+        front(options);
     }
 
     void showOperations() {
@@ -299,7 +324,7 @@ final class EditorDesk {
         if (dragging == null) return;
         if (resizing) {
             int left = dragging.x, top = dragging.y;
-            dragging.w = MathHelper.clamp(x - left + 2, FloatingPanel.MIN_WIDTH,
+            dragging.w = MathHelper.clamp(x - left + 2, dragging.minimumWidth(),
                     Math.min(FloatingPanel.MAX_WIDTH, viewW - 2 * FloatingPanel.MARGIN));
             dragging.move(left, top, viewW, viewH);
         } else dragging.move(x - offsetX, y - offsetY, viewW, viewH);

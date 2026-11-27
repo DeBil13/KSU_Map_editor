@@ -16,23 +16,28 @@ final class FloatingPanel extends Gui {
     int x, y, w, h;
     boolean folded, floating, open;
     private double u, v;
-    private int cursor, gridCount, lastScreenHeight;
+    private int cursor, gridCount, lastScreenHeight, scroll, maxScroll;
     private String title;
     private final List<Cell> cells = new ArrayList<>();
 
     FloatingPanel(String id, int width, boolean right, boolean folded, Configuration cfg) {
         this.id = id;
-        open = cfg.getBoolean("open", id, !"windows".equals(id), "");
+        open = cfg.getBoolean("open", id, "tools".equals(id) || "options".equals(id), "");
         boolean legacy = cfg.hasKey(id, "x") && !cfg.hasKey(id, "floating");
-        w = cfg.getInt("width", id, width, MIN_WIDTH, MAX_WIDTH, "");
+        w = cfg.getInt("width", id, width, minimumWidth(), MAX_WIDTH, "");
         u = cfg.getFloat("x", id, right ? 1 : 0, 0, 1, "");
         v = cfg.getFloat("y", id, 0, 0, 1, "");
         this.folded = cfg.getBoolean("folded", id, folded, "");
         // 0.1.0 saved even untouched panels. Re-dock its defaults and keep custom positions and sizes.
         boolean oldDefault = u == ("tools".equals(id) ? 0 : 1) && v == ("mask".equals(id) ? 1 : 0);
         floating = cfg.getBoolean("floating", id, legacy && !oldDefault, "");
+        if (!floating && (id.equals("tools") || id.equals("options")) && w == 82) w = width;
         if (legacy && w == ("tools".equals(id) ? 90 : 112)) w = width;
     }
+
+    int minimumWidth() { return "tools".equals(id) ? 29 : MIN_WIDTH; }
+
+    void scroll(int direction) { scroll = MathHelper.clamp(scroll+direction*ROW,0,maxScroll); }
 
     void save(Configuration cfg) {
         cfg.get(id, "open", open).set(open);
@@ -71,13 +76,14 @@ final class FloatingPanel extends Gui {
 
     void stepper(String label, String value, Runnable edit, Runnable less, Runnable more, String tip) {
         finishGrid();
-        int textCell = w - PAD * 2 - ROW * 2;
-        FontRenderer font = Minecraft.getMinecraft().fontRenderer;
-        String prefix = font.trimStringToWidth(label, Math.max(0, textCell - 3 - font.getStringWidth("  " + value)));
-        String text = prefix.isEmpty() ? value : prefix + "  " + value;
-        add(PAD, cursor, textCell, ROW - 1, text, null, ItemStack.EMPTY, tip, false, edit);
-        add(w - PAD - ROW * 2, cursor, ROW - 1, ROW - 1, "", "actions/minus", ItemStack.EMPTY, tip, false, less);
-        add(w - PAD - ROW, cursor, ROW - 1, ROW - 1, "", "actions/plus", ItemStack.EMPTY, tip, false, more);
+        int available = w-2*PAD-2*ROW;
+        int valueWidth = Math.max(14,available/2);
+        int labelWidth = available-valueWidth;
+        add(PAD,cursor,labelWidth,ROW-1,label,null,ItemStack.EMPTY,tip,false,edit);
+        int minus = PAD+labelWidth;
+        add(minus,cursor,ROW-1,ROW-1,"","actions/minus",ItemStack.EMPTY,tip,false,less);
+        add(minus+ROW,cursor,valueWidth,ROW-1,value,null,ItemStack.EMPTY,tip,false,edit);
+        add(w-PAD-ROW,cursor,ROW-1,ROW-1,"","actions/plus",ItemStack.EMPTY,tip,false,more);
         cursor += ROW;
     }
 
@@ -89,6 +95,10 @@ final class FloatingPanel extends Gui {
     void layout(int width, int height, boolean right, int dockY) {
         finishGrid();
         int nextHeight = folded ? HEADER : cursor + 1;
+        int available = Math.max(HEADER+ROW+2,height-FOOTER-2*MARGIN);
+        maxScroll = Math.max(0,nextHeight-available);
+        scroll = Math.min(scroll,maxScroll);
+        nextHeight = Math.min(nextHeight,available);
         if (floating && nextHeight != h && lastScreenHeight == height) {
             int travel = height - FOOTER - nextHeight - 2 * MARGIN;
             v = MathHelper.clamp((y - MARGIN) / (double) Math.max(1, travel), 0, 1);
@@ -127,9 +137,22 @@ final class FloatingPanel extends Gui {
         if (c != null && c.action != null) c.action.run();
     }
 
+    void context(java.util.function.Function<Runnable,WorldContext> factory) {
+        cells.get(cells.size()-1).context = factory;
+    }
+
+    WorldContext contextAt(int mx,int my,Runnable close) {
+        Cell c = cell(mx,my);
+        return c == null || c.context == null ? null : c.context.apply(close);
+    }
+
     private Cell cell(int mx, int my) {
-        if (!folded) for (Cell c : cells) if (c.contains(mx - x, my - y)) return c;
+        if (!folded) for (Cell c : cells) if (visibleCell(c) && c.contains(mx-x,my-y+scroll)) return c;
         return null;
+    }
+
+    private boolean visibleCell(Cell c) {
+        return c.top-scroll >= HEADER && c.top+c.h-scroll <= h;
     }
 
     void draw(int mx, int my, boolean onTopAtMouse) {
@@ -143,9 +166,15 @@ final class FloatingPanel extends Gui {
         EditorArt.icon(folded ? "actions/expand" : "actions/collapse", x + w - 22, y, 10, true);
         EditorArt.icon("actions/exit", x + w - 11, y, 10, true);
         if (folded) return;
+        if (maxScroll > 0) {
+            int bar = Math.max(5,(h-HEADER)*(h-HEADER)/(h-HEADER+maxScroll));
+            int barY = y+HEADER+(h-HEADER-bar)*scroll/maxScroll;
+            drawRect(x+w-2,barY,x+w,barY+bar,EditorArt.ACCENT);
+        }
         for (Cell c : cells) {
-            int left = x + c.left, top = y + c.top;
-            boolean hovered = onTopAtMouse && c.contains(mx - x, my - y) && c.action != null;
+            if (!visibleCell(c)) continue;
+            int left = x + c.left, top = y + c.top-scroll;
+            boolean hovered = onTopAtMouse && c.contains(mx - x, my - y+scroll) && c.action != null;
             if (c.action != null || c.text.isEmpty())
                 drawRect(left, top, left + c.w, top + c.h, hovered ? EditorArt.HOVER : c.selected ? EditorArt.ACTIVE
                         : c.icon != null ? EditorArt.TILE : EditorArt.SLOT);
@@ -167,6 +196,7 @@ final class FloatingPanel extends Gui {
 
     private static final class Cell {
         final int left, top, w, h;
+        java.util.function.Function<Runnable,WorldContext> context;
         final String text, icon, tip;
         final ItemStack stack;
         final boolean selected;

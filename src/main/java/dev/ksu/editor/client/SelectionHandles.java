@@ -129,6 +129,10 @@ final class SelectionHandles {
     }
 
     /** Draw and hit-test the same projected shafts. Ignore handles pointing straight into the camera. */
+    EnumFacing faceAt(EditorModel m,WorldOverlay view,int x,int y,double scale) {
+        return enabled(m) && !m.moveRegion ? geometry(view,m.selection,x,y,scale,null) : null;
+    }
+
     private EnumFacing geometry(WorldOverlay view, Box box, int x, int y, double scale, Vec3d camera) {
         EnumFacing closest = null;
         double best = 5 * scale;

@@ -13,17 +13,24 @@ final class BrushChoiceDialog extends DeskDialog {
     private final EditorModel model;
     private final ToolParameter.Choice parameter;
     private final Runnable close;
-    private int left, top, selected;
+    private int selected;
 
     BrushChoiceDialog(EditorModel model, ToolParameter.Choice parameter, Runnable close) {
         this.model = model;
         this.parameter = parameter;
         this.close = close;
+        input = true;
         selected = parameter.choices.indexOf(model.settings().get(parameter));
     }
     private int rows() { return (parameter.choices.size()+1)/2; }
-    void layout(int width, int height) { left = (width-2*CELL)/2; top = (height-18-rows()*ROW)/2; }
+    int panelWidth() { return 2*CELL; }
+    int panelHeight() { return 18+rows()*ROW; }
     void tick() {}
+    boolean takesKey(char ch,int code) {
+        return code == Keyboard.KEY_ESCAPE || input && (code == Keyboard.KEY_RETURN || code == Keyboard.KEY_NUMPADENTER
+                || code == Keyboard.KEY_UP || code == Keyboard.KEY_DOWN || code == Keyboard.KEY_LEFT || code == Keyboard.KEY_RIGHT);
+    }
+
     private void choose() { model.setParameter(parameter,parameter.choices.get(selected)); close.run(); }
     void key(char typed, int code) {
         if (code == Keyboard.KEY_ESCAPE) { close.run(); return; }
@@ -44,7 +51,6 @@ final class BrushChoiceDialog extends DeskDialog {
         if (i >= 0) { selected = i; choose(); }
     }
     String draw(int x,int y,int width,int height) {
-        drawRect(0,0,width,height,0x62000000);
         drawRect(left,top,left+2*CELL,top+18+rows()*ROW,EditorArt.PANEL);
         drawRect(left,top,left+2*CELL,top+14,EditorArt.TAB);
         font.drawString(tr(parameter.key()),left+5,top+3,EditorArt.TEXT);

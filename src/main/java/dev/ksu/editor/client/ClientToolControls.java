@@ -1,4 +1,5 @@
 package dev.ksu.editor.client;
+import net.minecraft.util.math.RayTraceResult;
 
 import dev.ksu.editor.tool.Tool;
 import java.util.EnumMap;
@@ -10,14 +11,7 @@ import net.minecraft.item.ItemStack;
 abstract class ClientToolControls {
     private static final EnumMap<Tool, ClientToolControls> TOOLS = new EnumMap<>(Tool.class);
     static {
-        TOOLS.put(Tool.SELECT, new ClientToolControls() {
-            void populate(FloatingPanel panel, EditorModel m, Consumer<EditorDialog.Mode> dialog) {
-                panel.row(EditorDesk.tr(m.moveRegion ? "ksu.region.move" : "ksu.region.size"), "actions/axis",
-                        ItemStack.EMPTY, EditorDesk.tr("ksu.region.tip", EditorKeys.EXTRUDE.getDisplayName()),
-                        m.moveRegion, () -> m.moveRegion = !m.moveRegion);
-            }
-            long revision(EditorModel m) { return m.moveRegion ? 1 : 0; }
-        });
+        TOOLS.put(Tool.SELECT,new SelectionControls());
         TOOLS.put(Tool.BRUSH, new BrushControls());
         PathControls paths = new PathControls();
         for (Tool tool : Tool.values()) if (tool.path != null) TOOLS.put(tool, paths);
@@ -28,6 +22,8 @@ abstract class ClientToolControls {
         return TOOLS.get(model.tool);
     }
 
+    boolean context(WorldContext menu,EditorScreen screen,int x,int y,double scale,RayTraceResult hit) { return false; }
+    void blockActions(WorldContext menu,EditorModel model,RayTraceResult hit) {}
     void header(FloatingPanel panel, EditorModel model, Consumer<EditorDialog.Mode> dialog) {}
     boolean shows(ToolParameter<?> parameter, EditorModel model) { return true; }
 
