@@ -213,6 +213,49 @@ final class PathInput {
         return best;
     }
 
+    Runnable insertAt(int x,int y,double scale) {
+        PathDraft draft = model.draft();
+        PathSegment best = null;
+        double bestT = 0, bestDist = 49*scale*scale, bestDepth = 1;
+        int count = draft.knots.size()-(draft.closed ? 0 : 1);
+        for (int i=0; i<count; i++) {
+            PathSegment segment = new PathSegment(draft,i,model.tool.path.tangents);
+            int steps = segment.curved ? 32 : 1;
+            Vec3d prev = view.project(segment.a.point);
+            for (int j=1; j<=steps; j++) {
+                Vec3d next = view.project(segment.at((double)j/steps));
+                if (prev != null && next != null && prev.z >= 0 && prev.z < 1 && next.z >= 0 && next.z < 1) {
+                    double dx = next.x-prev.x, dy = next.y-prev.y, length = dx*dx+dy*dy;
+                    if (length > 0) {
+                        double t = Math.max(0,Math.min(1,((x-prev.x)*dx+(y-prev.y)*dy)/length));
+                        double depth = prev.z+(next.z-prev.z)*t;
+                        double ex = prev.x+dx*t-x, ey = prev.y+dy*t-y, distance = ex*ex+ey*ey;
+                        if (distance < bestDist || distance == bestDist && depth < bestDepth) {
+                            Vec3d world = view.unproject((int)Math.round(prev.x+dx*t),(int)Math.round(prev.y+dy*t),(float)depth);
+                            Vec3d from = segment.at((j-1.0)/steps), chord = segment.at((double)j/steps).subtract(from);
+                            if (world != null && chord.lengthSquared() > 0)
+                                t = Math.max(0,Math.min(1,world.subtract(from).dotProduct(chord)/chord.lengthSquared()));
+                            bestDist = distance;
+                            bestDepth = depth;
+                            best = segment;
+                            bestT = (j-1+t)/steps;
+                        }
+                    }
+                }
+                prev = next;
+            }
+        }
+        if (best == null || bestT <= 0 || bestT >= 1) return null;
+        PathSegment target = best;
+        double fraction = bestT;
+        return () -> draft.insert(target,fraction,model.settings());
+    }
+
+    int knotIndexAt(int x,int y,double scale) {
+        Target hit = knotAt(x,y,7*scale);
+        return hit == null ? -1 : hit.index;
+    }
+
     private Target knotAt(int x, int y, double radius) {
         PathDraft d = model.draft();
         Target best = null;

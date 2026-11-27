@@ -1,4 +1,5 @@
 package dev.ksu.editor.client;
+import dev.ksu.editor.tool.PathTool;
 
 import dev.ksu.editor.tool.BezierPath;
 import dev.ksu.editor.tool.BezierPath.Knot;
@@ -149,6 +150,12 @@ final class PathDraft {
         endDrag();
     }
 
+    void reorderSelected(int destination) {
+        if (selected < 0 || editing()) return;
+        beginExisting(selected);
+        finishReorder(destination);
+    }
+
     void finishReorder(int destination) {
         if (!editing()) return;
         if (destination < 0 || destination >= points.size() || destination == editing) {
@@ -178,6 +185,24 @@ final class PathDraft {
         Vec3d p = points.get(selected).point;
         replace(points.get(editing).handles(automatic ? null : Vec3d.ZERO, automatic ? null : Vec3d.ZERO));
         finish();
+    }
+
+    void insert(PathSegment segment,double fraction,ToolSettings settings) {
+        if (editing() || fraction <= 0 || fraction >= 1 || points.get(segment.start) != segment.a
+                || points.get(segment.end) != segment.b) return;
+        Knot[] split = segment.split(fraction,settings);
+        if (!PathTool.inWorld(split[1].point)) return;
+        int index = segment.start+1, previous = selected;
+        Change edit = forward -> {
+            if (!forward) points.remove(index);
+            points.set(segment.start,forward ? split[0] : segment.a);
+            points.set(segment.end,forward ? split[2] : segment.b);
+            if (forward) points.add(index,split[1]);
+            selected = forward ? index : previous;
+            revision++;
+        };
+        edit.replay(true);
+        record(edit);
     }
 
     void remove() {
