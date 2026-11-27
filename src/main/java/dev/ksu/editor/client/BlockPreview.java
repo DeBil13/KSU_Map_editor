@@ -1,7 +1,10 @@
 package dev.ksu.editor.client;
 
 import dev.ksu.editor.tool.Mask;
+import dev.ksu.editor.tool.brush.BrushPlan;
 import java.util.HashSet;
+import net.minecraft.init.Blocks;
+import net.minecraft.world.biome.Biome;
 import java.util.Set;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
@@ -12,6 +15,7 @@ import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.*;
 import net.minecraft.world.World;
 import org.lwjgl.opengl.GL11;
+import net.minecraft.entity.Entity;
 
 /** Cached exposed faces for any tool that previews a single material in world cells. */
 final class BlockPreview {
@@ -38,7 +42,58 @@ final class BlockPreview {
         catch (IllegalArgumentException incompatibleVariant) { return state.getMaterial().getMaterialMapColor().colorValue; }
     }
 
-    void clear() { cached = null; mesh = null; }
+    private BrushPlan cachedPlan;
+    private BufferBuilder.State brushMesh;
+
+    void clear() {
+        cached = null;
+        mesh = null;
+        cachedPlan = null;
+        brushMesh = null;
+    }
+
+    void draw(BrushPlan plan, BlockPos anchor, Vec3d camera) {
+        World world = Minecraft.getMinecraft().world;
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(anchor.getX()-camera.x, anchor.getY()-camera.y, anchor.getZ()-camera.z);
+        GlStateManager.enablePolygonOffset();
+        GlStateManager.doPolygonOffset(-1,-2);
+        Tessellator tess = Tessellator.getInstance();
+        BufferBuilder buf = tess.getBuffer();
+        if (!plan.blocks.isEmpty() || !plan.biomes.isEmpty()) {
+            buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+            if (cachedPlan == plan) buf.setVertexState(brushMesh);
+            else {
+                plan.blocks.forEach((pos,cell) -> {
+                    boolean remove = cell.state.getBlock() == Blocks.AIR;
+                    int color = remove ? 0xec523c : previewColor(cell.state,world,pos);
+                    BlockPos local = pos.subtract(anchor);
+                    for (EnumFacing face : EnumFacing.VALUES) {
+                        BrushPlan.Cell neighbor = plan.blocks.get(pos.offset(face));
+                        if (neighbor != null && (neighbor.state.getBlock() == Blocks.AIR) == remove) continue;
+                        VoxelFace.emit(buf,local,face,color >> 16 & 255,color >> 8 & 255,color & 255,140);
+                    }
+                });
+                plan.biomes.forEach((pos,id) -> {
+                    int color = Biome.getBiome(id).getGrassColorAtPos(pos);
+                    VoxelFace.emit(buf,pos.subtract(anchor),EnumFacing.UP,color >> 16 & 255,color >> 8 & 255,color & 255,170);
+                });
+                brushMesh = buf.getVertexState();
+                cachedPlan = plan;
+            }
+            tess.draw();
+        }
+        GlStateManager.disablePolygonOffset();
+        GlStateManager.doPolygonOffset(0,0);
+        GlStateManager.popMatrix();
+        for (Entity entity : plan.removed.values()) {
+            AxisAlignedBB box = entity.getEntityBoundingBox().offset(-camera.x,-camera.y,-camera.z);
+            RenderGlobal.renderFilledBox(box,1,.29f,.22f,.20f);
+            RenderGlobal.drawSelectionBoundingBox(box,1,.29f,.22f,.8f);
+        }
+        for (BrushPlan.Drop drop : plan.drops)
+            RenderGlobal.renderFilledBox(new AxisAlignedBB(drop.pos).shrink(.27).offset(-camera.x,-camera.y,-camera.z),1,.78f,.25f,.5f);
+    }
 
     void draw(Set<BlockPos> cells, IBlockState fill, Mask filter, Set<Integer> maskBlocks, boolean fillOnly, BlockPos anchor, Vec3d camera) {
         if (cells.isEmpty() || fill == null) { clear(); return; }

@@ -5,6 +5,7 @@ import dev.ksu.editor.network.*;
 import io.netty.buffer.ByteBuf;
 import dev.ksu.editor.network.EditorReply.Result;
 import dev.ksu.editor.tool.*;
+import dev.ksu.editor.tool.brush.*;
 import dev.ksu.editor.structure.*;
 import java.util.*;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -14,6 +15,7 @@ import net.minecraftforge.fml.common.gameevent.PlayerEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.event.entity.EntityTravelToDimensionEvent;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
+import net.minecraft.block.Block;
 
 public final class EditorService {
     public static final EditorService INSTANCE = new EditorService();
@@ -133,13 +135,40 @@ public final class EditorService {
                 send(player, s, Result.SELECTED, s.id, 0);
                 return;
             }
-            ChangeSet changes = EditOperations.plan(player, s.selection, r);
+            ChangeSet changes = tool == Tool.BRUSH ? brush(player,s,r) : EditOperations.plan(player, s.selection, r);
             if (changes.size() == 0) throw new EditFailure(Result.NO_CHANGE);
             s.apply(player, changes);
             send(player, s, Result.CHANGED, s.id, changes.size());
         } catch (EditFailure e) {
             send(player, s, e.reason, s.id, 0);
         }
+    }
+
+    private ChangeSet brush(EntityPlayerMP player, Session session, EditRequest r) {
+        if (r.dab == null || r.mask == null) throw new EditFailure(Result.INVALID);
+        if (r.dab.upload != null) {
+            session.assets = r.dab.upload;
+            session.assetRevision = r.dab.revision;
+        }
+        if (r.dab.revision != session.assetRevision) throw new EditFailure(Result.STALE);
+        if (BrushOptions.mode(r.settings,"paint") && session.assets.materials.isEmpty()
+                && !ServerRules.current().blocks.material(Block.BLOCK_STATE_IDS.getByValue(r.material)))
+            throw new EditFailure(Result.MATERIAL);
+        try {
+            BrushPlan plan = BrushPlanner.plan(player.getServerWorld(),session.selection,r,ServerRules.current(),
+                    session.assets,pos -> ChangeSet.checkLocation(player,pos));
+            ChangeSet edit = new ChangeSet();
+            plan.blocks.forEach((pos,cell) -> {
+                if (cell.fromStructure) edit.put(player,pos,new BlockSnapshot(cell.state,cell.tile));
+                else edit.add(player,null,pos,cell.state);
+            });
+            if (!plan.biomes.isEmpty() || !plan.removed.isEmpty() || !plan.drops.isEmpty())
+                edit.include(new BrushWorldChanges(player.getServerWorld(),plan));
+            return edit;
+        } catch (PathTool.Rejected e) {
+            throw new EditFailure(e.reason == PathTool.Problem.RANGE ? Result.RANGE : Result.LIMIT);
+        } catch (BrushPlanner.Restricted e) { throw new EditFailure(Result.MATERIAL); }
+        catch (IllegalArgumentException e) { throw new EditFailure(Result.INVALID); }
     }
 
     private void structure(EntityPlayerMP player, Session s, EditRequest r) {
@@ -149,7 +178,7 @@ public final class EditorService {
             case COPY:
                 structures.clipboard = StructureSession.capture(player, s.selection);
                 structures.clipboardRegion = s.selection;
-                send(player, s, Result.COPIED, s.id, structures.clipboard.size());
+                send(player, s, Result.COPIED, s.id, structures.clipboard.size(), structures.clipboard);
                 return;
             case EXPORT:
                 StructureData export = StructureSession.capture(player, s.selection);
@@ -243,6 +272,8 @@ public final class EditorService {
         final Deque<ChangeSet> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
         final CameraChunks chunks;
         final EditTransfer.Inbox uploads = new EditTransfer.Inbox();
+        BrushAssets assets = BrushAssets.EMPTY;
+        long assetRevision = -1;
         final StructureSession structures = new StructureSession();
         long nextEdit;
         Box selection;

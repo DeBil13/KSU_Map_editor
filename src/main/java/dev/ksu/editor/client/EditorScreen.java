@@ -17,6 +17,7 @@ import org.lwjgl.input.Keyboard;
 import net.minecraftforge.client.settings.KeyModifier;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.Display;
+import dev.ksu.editor.tool.brush.BrushOptions;
 
 final class EditorScreen extends GuiScreen {
     private enum Footer {
@@ -34,7 +35,7 @@ final class EditorScreen extends GuiScreen {
     EditorCamera camera;
     BlockInventory picker;
     private EditorModel.Pick inventoryOnRelease;
-    private EditorDialog dialog;
+    private DeskDialog dialog;
     private GuiTextField numberField;
     private ToolSettings numberOwner;
     private ToolParameter.IntRange numberParameter;
@@ -70,6 +71,10 @@ final class EditorScreen extends GuiScreen {
 
     private void openDialog(EditorDialog.Mode mode, StructureData data) {
         if (model.pending || dialog != null || numberField != null) return;
+        if (mode == EditorDialog.Mode.BRUSH_ITEM || mode == EditorDialog.Mode.BRUSH_MATERIAL) {
+            inventoryOnRelease = mode == EditorDialog.Mode.BRUSH_ITEM ? EditorModel.Pick.ITEM : EditorModel.Pick.PALETTE;
+            return;
+        }
         if (mode == EditorDialog.Mode.KNOT && (!model.pathActive() || model.draft().selected < 0 || model.editingPath())) return;
         brushRepeat.stop();
         model.cancelPathDrag();
@@ -77,7 +82,12 @@ final class EditorScreen extends GuiScreen {
         desk.release();
         lastTip = "";
         BlockPos fallback = worldOverlay.inspected == null ? mc.player.getPosition() : worldOverlay.inspected;
-        dialog = new EditorDialog(mode, model, fallback, data, this::closeDialog);
+        switch (mode) {
+            case BRUSH_ENTRY: dialog = new BrushEntryDialog(model,this::closeDialog); break;
+            case BRUSH_MODE: dialog = new BrushChoiceDialog(model,BrushOptions.MODE,this::closeDialog); break;
+            case BRUSH_SHAPE: dialog = new BrushChoiceDialog(model,BrushOptions.FORM,this::closeDialog); break;
+            default: dialog = new EditorDialog(mode,model,fallback,data,this::closeDialog);
+        }
         dialog.layout(width, height);
         previousRepeat = Keyboard.areRepeatEventsEnabled();
         Keyboard.enableRepeatEvents(true);

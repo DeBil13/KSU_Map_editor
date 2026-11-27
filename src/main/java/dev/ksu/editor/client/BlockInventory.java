@@ -37,6 +37,14 @@ final class BlockInventory {
 
     private void choose(Slot slot) {
         if (slot == null || !slot.isEnabled()) return;
+        if (purpose == EditorModel.Pick.ITEM) {
+            ItemStack item = slot.getStack();
+            if (item.isEmpty()) return;
+            if (editor.model.limits.blocks.allowsItem(item.getItem())) editor.model.brush.stamp(item.getDisplayName(),null,item);
+            else editor.model.note("ksu.result.material");
+            back();
+            return;
+        }
         IBlockState state = stateOf(slot.getStack());
         if (state == null) return;
         editor.model.useBlock(purpose, state);

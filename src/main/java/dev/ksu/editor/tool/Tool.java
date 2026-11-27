@@ -7,12 +7,11 @@ import java.util.List;
 import java.util.HashSet;
 import java.util.Set;
 import static dev.ksu.editor.tool.ToolParameters.*;
+import dev.ksu.editor.tool.brush.BrushOptions;
 
 public enum Tool {
     SELECT("select", true, false, null),
-    RAISE("raise", false, true, RADIUS, STEP),
-    LOWER("lower", false, true, RADIUS, STEP),
-    LEVEL("level", false, true, RADIUS, HEIGHT_SOURCE, HEIGHT),
+    BRUSH("brush", false, true, RADIUS, BrushOptions.OPTIONS),
     LINE("line", true, LineStroke.INSTANCE, LineStroke.OPTIONS),
     PEN("pen", false, PenStroke.INSTANCE, PenStroke.OPTIONS);
 
@@ -40,7 +39,7 @@ public enum Tool {
         List<ToolParameter<?>> fields = new ArrayList<>();
         if (wheel != null) fields.add(wheel);
         Collections.addAll(fields, rest);
-        fields.add(BrushShape.PARAMETER);
+        if (!brush) fields.add(BrushShape.PARAMETER);
         fields.add(FILL_ONLY);
         Set<String> ids = new HashSet<>();
         for (ToolParameter<?> field : fields)

@@ -11,17 +11,21 @@ import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
-import net.minecraft.client.gui.Gui;
+import net.minecraft.world.biome.Biome;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.item.ItemStack;
+import java.util.ArrayList;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import org.lwjgl.input.Keyboard;
+import dev.ksu.editor.tool.brush.BrushAssets;
 
 /** Local modal. Mouse and keyboard stay here until the user accepts or cancels. */
-final class EditorDialog extends Gui {
-    enum Mode { CENTER, BOUNDS, POSITION, KNOT, OPEN, SAVE }
+final class EditorDialog extends DeskDialog {
+    enum Mode { CENTER, BOUNDS, POSITION, KNOT, OPEN, SAVE, BRUSH_MODE, BRUSH_SHAPE, BRUSH_FILE, BRUSH_MATERIAL, BRUSH_ENTRY, BRUSH_ITEM, BRUSH_BIOME, PALETTE_OPEN, PALETTE_SAVE }
     private static final int ROW = 13, VISIBLE = 6;
     private final Minecraft mc = Minecraft.getMinecraft();
     private final FontRenderer font = mc.fontRenderer;
@@ -65,16 +69,29 @@ final class EditorDialog extends Gui {
                 fields[3 * row + 1].setText(Integer.toString(point.getY()));
                 fields[3 * row + 2].setText(Integer.toString(point.getZ()));
             }
-        } else if (mode == Mode.OPEN) {
+        } else if (fileList()) {
             try { files = library.list(); }
             catch (IOException ex) { error = tr("ksu.fs.io"); }
+        } else if (palette()) {
+            files = model.preferences.brushPaletteNames();
+        } else if (mode == Mode.BRUSH_BIOME) {
+            files = new ArrayList<>();
+            for (Biome biome : Biome.REGISTRY) {
+                if (Biome.getIdForBiome(biome) < 255) files.add(Biome.REGISTRY.getNameForObject(biome).toString());
+            }
+            Collections.sort(files);
+            Biome current = Biome.getBiome(model.brush.biome);
+            if (current != null) fields[0].setText(Biome.REGISTRY.getNameForObject(current).toString());
         } else fields[0].setText("selection.schematic");
         focus(0);
     }
 
     private static String tr(String key) { return EditorDesk.tr(key); }
     private boolean coordinates() { return mode == Mode.CENTER || mode == Mode.POSITION || mode == Mode.BOUNDS || mode == Mode.KNOT; }
-    private int height() { return mode == Mode.OPEN ? 184 : mode == Mode.BOUNDS ? 112 : coordinates() ? 94 : 82; }
+    private boolean fileList() { return mode == Mode.OPEN || mode == Mode.BRUSH_FILE; }
+    private boolean palette() { return mode == Mode.PALETTE_OPEN || mode == Mode.PALETTE_SAVE; }
+    private boolean browsing() { return fileList() || mode == Mode.BRUSH_BIOME || palette(); }
+    private int height() { return browsing() ? 184 : mode == Mode.BOUNDS ? 112 : coordinates() ? 94 : 82; }
 
     void layout(int w, int h) {
         x = (w - width) / 2;
@@ -135,7 +152,7 @@ final class EditorDialog extends Gui {
     }
 
     void scroll(int delta) {
-        if (mode == Mode.OPEN) first = MathHelper.clamp(first + delta, 0, Math.max(0, files.size() - VISIBLE));
+        if (browsing()) first = MathHelper.clamp(first + delta, 0, Math.max(0, files.size() - VISIBLE));
     }
 
     void click(int mx, int my, int button) {
@@ -154,12 +171,12 @@ final class EditorDialog extends Gui {
                 return;
             }
         }
-        if (mode == Mode.OPEN && dy >= 52 && dy < 67) {
+        if (fileList() && dy >= 52 && dy < 67) {
             blocksOnly = !blocksOnly;
             error = "";
             return;
         }
-        if (mode == Mode.OPEN && dy >= 71 && dy < 71 + VISIBLE * ROW) {
+        if (browsing() && dy >= 71 && dy < 71 + VISIBLE * ROW) {
             int index = first + (dy - 71) / ROW;
             if (index < files.size()) { fields[0].setText(files.get(index)); error = ""; }
         }
@@ -194,6 +211,25 @@ final class EditorDialog extends Gui {
                 case POSITION: model.placement.centerAt(point(0)); break;
                 case CENTER: model.centerSelection(point(0)); break;
                 case OPEN: model.structure(StructureAction.IMPORT, library.load(fields[0].getText(), blocksOnly)); break;
+                case PALETTE_OPEN:
+                    if (!files.contains(fields[0].getText())) { error = tr("ksu.brush.choosePalette"); return; }
+                    List<BrushAssets.Material> materials =
+                            model.preferences.brushPalette(fields[0].getText(),model.limits);
+                    if (materials.isEmpty()) { error = tr("ksu.brush.noAllowedMaterials"); return; }
+                    model.brush.usePalette(materials);
+                    break;
+                case PALETTE_SAVE:
+                    if (!model.preferences.saveBrushPalette(fields[0].getText().trim(),model.brush.assets.materials)) {
+                        error = tr("ksu.brush.paletteNameError"); return;
+                    }
+                    break;
+                case BRUSH_FILE:
+                    model.brush.stamp(fields[0].getText(), library.load(fields[0].getText(), blocksOnly), ItemStack.EMPTY);
+                    break;
+                case BRUSH_BIOME:
+                    if (!files.contains(fields[0].getText())) { error = tr("ksu.brush.invalidBiome"); return; }
+                    model.brush.biome = Biome.getIdForBiome(Biome.REGISTRY.getObject(new ResourceLocation(fields[0].getText())));
+                    break;
                 case SAVE: model.note("ksu.files.saved", library.save(fields[0].getText(), export)); break;
             }
             close.run();
@@ -215,16 +251,18 @@ final class EditorDialog extends Gui {
                 font.drawString("A", x + 7, y + 38, EditorArt.TEXT);
                 font.drawString("B", x + 7, y + 56, EditorArt.TEXT);
             }
-        } else font.drawString("schematics/", x + 8, y + 22, EditorArt.MUTED);
+        } else font.drawString(palette() ? tr("ksu.brush.paletteName") : mode == Mode.BRUSH_BIOME ? tr("ksu.brush.biomeId") : "schematics/", x + 8, y + 22, EditorArt.MUTED);
         for (GuiTextField field : fields) {
             field.drawTextBox();
             if (coordinates()) NumberButtons.draw(field, font, mx, my);
         }
-        if (mode == Mode.OPEN) {
+        if (fileList()) {
             drawRect(x + 8, y + 52, x + width - 8, y + 67, blocksOnly ? EditorArt.ACTIVE : EditorArt.SLOT);
             EditorArt.icon(blocksOnly ? "actions/confirm" : "actions/closed", x + 10, y + 53, 12, true);
             font.drawString(tr("ksu.files.blocksOnly"), x + 26, y + 55, EditorArt.TEXT);
-            if (files.isEmpty()) font.drawString(tr("ksu.files.empty"), x + 8, y + 74, EditorArt.MUTED);
+        }
+        if (browsing()) {
+            if (files.isEmpty()) font.drawString(tr(palette() ? "ksu.brush.noPalettes" : "ksu.files.empty"), x + 8, y + 74, EditorArt.MUTED);
             for (int i = 0; i < VISIBLE && first + i < files.size(); i++) {
                 String name = files.get(first + i);
                 int top = y + 71 + i * ROW;
@@ -238,7 +276,7 @@ final class EditorDialog extends Gui {
         drawRect(x + width - 86, bottom - 20, x + width - 8, bottom - 4, EditorArt.TAB);
         EditorArt.icon("actions/confirm", x + width - 84, bottom - 18, 12, true);
         font.drawString(tr("ksu.dialog.ok"), x + width - 68, bottom - 16, EditorArt.TEXT);
-        if (mode == Mode.OPEN && my >= y + 52 && my < y + 67 && mx >= x + 8 && mx < x + width - 8)
+        if (fileList() && my >= y + 52 && my < y + 67 && mx >= x + 8 && mx < x + width - 8)
             return tr("ksu.files.blocksOnlyTip");
         return error;
     }

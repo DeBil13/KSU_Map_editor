@@ -23,9 +23,6 @@ final class EditOperations {
     static {
         PLANNERS.put(Tool.PEN, EditOperations::path);
         PLANNERS.put(Tool.LINE, EditOperations::line);
-        PLANNERS.put(Tool.RAISE, EditOperations::terrain);
-        PLANNERS.put(Tool.LOWER, EditOperations::terrain);
-        PLANNERS.put(Tool.LEVEL, EditOperations::terrain);
     }
 
     static ChangeSet plan(EntityPlayerMP player, Box clip, EditRequest r) {
@@ -93,11 +90,6 @@ final class EditOperations {
 
     private static boolean accepts(EditRequest r, IBlockState before) {
         return r.mask.accepts(Block.getIdFromBlock(before.getBlock()), r.maskBlocks);
-    }
-
-    private static void terrain(EntityPlayerMP player, Box clip, EditRequest r, ChangeSet out) {
-        TerrainStroke.visit(player.getServerWorld(), r.settings, ServerRules.current(), r.a, clip, r.mask, r.maskBlocks,
-                pos -> ChangeSet.checkLocation(player, pos), (pos, state) -> out.add(player, clip, pos, state));
     }
 
     private EditOperations() {}

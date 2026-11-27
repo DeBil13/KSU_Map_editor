@@ -159,8 +159,10 @@ final class EditorDesk {
         displayedSettings = settings;
         displayedRevision = settings.revision();
         options.begin(tr("ksu.ui.options"));
+        ClientToolControls controls = ClientToolControls.active(model);
+        if (controls != null) controls.header(options, model, dialog);
         for (ToolParameter<?> p : settings.tool.parameters) {
-            if (!p.visible(settings)) continue;
+            if (!p.visible(settings) || controls != null && !controls.shows(p, model)) continue;
             if (settings.tool.path != null && settings.tool.path.editsNodes(settings) && settings.tool.path.isSectionParameter(p)) continue;
             String tip = tr(p.key() + ".tip");
             if (p instanceof ToolParameter.IntRange) {
@@ -181,7 +183,6 @@ final class EditorDesk {
                         () -> model.setParameter(choice, choice.next(value)));
             }
         }
-        ClientToolControls controls = ClientToolControls.active(model);
         if (controls != null) controls.populate(options, model, dialog);
         displayedControls = controls == null ? -1 : controls.revision(model);
         // The clip applies to every tool independently of its settings.

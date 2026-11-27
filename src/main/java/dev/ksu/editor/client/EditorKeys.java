@@ -50,7 +50,7 @@ final class EditorKeys {
 
     static void init() {
         for (Tool t : Tool.values()) {
-            int key = t.ordinal() < 9 ? Keyboard.KEY_1 + t.ordinal() : Keyboard.KEY_NONE;
+            int key = t == Tool.LINE ? Keyboard.KEY_5 : t == Tool.PEN ? Keyboard.KEY_6 : Keyboard.KEY_1 + t.ordinal();
             TOOLS.put(t, bind("tool." + t.id, key));
         }
     }

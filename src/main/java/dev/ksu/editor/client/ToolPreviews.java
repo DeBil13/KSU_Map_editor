@@ -3,7 +3,6 @@ package dev.ksu.editor.client;
 import dev.ksu.editor.tool.shape.BrushShape;
 import dev.ksu.editor.tool.Box;
 import dev.ksu.editor.tool.Tool;
-import dev.ksu.editor.tool.ToolParameters;
 import java.util.EnumMap;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
@@ -16,16 +15,16 @@ final class ToolPreviews {
 
     private final EnumMap<Tool, Renderer> renderers = new EnumMap<>(Tool.class);
     private final SelectionHighlight selected = new SelectionHighlight();
-    private final TerrainPreview terrain = new TerrainPreview();
+    private final BrushPreview brush = new BrushPreview();
     private final BlockPreview blocks = new BlockPreview();
     private final QuickLinePreview quick = new QuickLinePreview();
     private final PathPreview aiming = new PathPreview();
 
     ToolPreviews() {
         for (Tool tool : Tool.values()) {
-            if (tool.brush && tool.parameters.contains(ToolParameters.RADIUS)) register(tool, (screen, target, camera, scale) -> terrain.draw(screen.model, blocks, target, camera));
             if (tool.path != null) register(tool, this::path);
         }
+        register(Tool.BRUSH, (screen, target, camera, scale) -> brush.draw(screen, blocks, target, camera));
         register(Tool.SELECT, this::selection);
         register(Tool.LINE, (screen, target, camera, scale) -> {
             if (screen.model.pathActive()) path(screen, target, camera, scale);

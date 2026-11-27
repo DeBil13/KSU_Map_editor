@@ -1,6 +1,6 @@
 package dev.ksu.editor.tool;
 
-import java.util.Arrays;
+import static dev.ksu.editor.tool.brush.BrushOptions.*;
 import dev.ksu.editor.tool.shape.BrushShape;
 import org.junit.Test;
 import static dev.ksu.editor.tool.ToolParameters.*;
@@ -8,8 +8,12 @@ import static org.junit.Assert.*;
 
 public class ToolSettingsTest {
     @Test public void sharedDeclarationsHaveIndependentValuesAndBoundedSteps() {
-        ToolSettings raise = new ToolSettings(Tool.RAISE), lower = new ToolSettings(Tool.LOWER);
-        assertEquals(Arrays.asList(RADIUS, STEP, BrushShape.PARAMETER, FILL_ONLY), raise.tool.parameters);
+        ToolSettings raise = new ToolSettings(Tool.BRUSH), lower = new ToolSettings(Tool.BRUSH);
+        raise.set(MODE, "raise");
+        lower.set(MODE, "lower");
+        assertSame(RADIUS,raise.tool.wheel);
+        assertTrue(raise.tool.parameters.contains(FORM));
+        assertFalse(raise.tool.parameters.contains(BrushShape.PARAMETER));
         raise.adjust(raise.tool.wheel, Integer.MAX_VALUE);
         lower.set(STEP, 4);
         assertEquals(Integer.valueOf(RADIUS.max), raise.get(RADIUS));
@@ -24,7 +28,9 @@ public class ToolSettingsTest {
     }
 
     @Test public void dependentHeightReactsImmediatelyAndRetainsItsValueWhenHidden() {
-        ToolSettings level = new ToolSettings(Tool.LEVEL);
+        ToolSettings level = new ToolSettings(Tool.BRUSH);
+        assertFalse(HEIGHT.visible(level));
+        level.set(MODE, "level");
         assertTrue(HEIGHT.visible(level));
         assertFalse(level.ready());
         level.set(HEIGHT_SOURCE, CURSOR);

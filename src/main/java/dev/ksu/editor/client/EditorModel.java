@@ -3,6 +3,7 @@ package dev.ksu.editor.client;
 import dev.ksu.editor.network.*;
 import dev.ksu.editor.tool.*;
 import dev.ksu.editor.structure.*;
+import dev.ksu.editor.tool.brush.BrushOptions;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Collections;
@@ -17,13 +18,15 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.BlockPos;
 import static dev.ksu.editor.tool.ToolParameters.*;
 import net.minecraft.util.math.RayTraceResult;
+import net.minecraft.world.biome.Biome;
 
 final class EditorModel {
-    enum Pick { NONE, MATERIAL, MASK, HEIGHT }
+    enum Pick { NONE, MATERIAL, MASK, HEIGHT, PALETTE, ITEM, BIOME, PIVOT }
 
     final long token;
     final int dimension;
     final Limits limits;
+    final BrushWorkspace brush;
     final EditorPreferences preferences;
     private IBlockState submittedMaterial;
     Tool tool = Tool.SELECT;
@@ -46,6 +49,7 @@ final class EditorModel {
 
     EditorModel(EditorReply opened) {
         token = opened.session;
+        brush = new BrushWorkspace(token);
         dimension = opened.dimension;
         limits = opened.limits;
         preferences = new EditorPreferences(limits);
@@ -68,6 +72,11 @@ final class EditorModel {
         submittedDraft = null;
         submittedMaterial = null;
         pending = false;
+        brush.reply(reply.result);
+        if (reply.result == EditorReply.Result.COPIED) brush.clipboard = reply.data;
+        if (placement != null && reply.stage == 0 && (placement.kind == StructureAction.CUT || placement.kind == StructureAction.IMPORT)
+                && (reply.result == EditorReply.Result.CHANGED || reply.result == EditorReply.Result.NO_CHANGE))
+            brush.clipboard = placement.original;
         selection = reply.selection;
         hasClipboard = reply.clipboard;
         if (reply.result == EditorReply.Result.STAGED) {
@@ -116,11 +125,17 @@ final class EditorModel {
         if (hit == null) { note("ksu.hint.miss"); return; }
         IBlockState state = Minecraft.getMinecraft().world.getBlockState(hit.getBlockPos());
         switch (kind) {
-            case MATERIAL: case MASK:
+            case PIVOT: brush.pivot = hit.getBlockPos(); break;
+            case BIOME:
+                int biome = Biome.getIdForBiome(Minecraft.getMinecraft().world.getBiome(hit.getBlockPos()));
+                if (biome >= 0 && biome < 255) brush.biome = biome;
+                else note("ksu.brush.invalidBiome");
+                break;
+            case PALETTE: case MATERIAL: case MASK:
                 useBlock(kind, state);
                 break;
             case HEIGHT:
-                ToolSettings leveling = preferences.settings(Tool.LEVEL);
+                ToolSettings leveling = preferences.settings(Tool.BRUSH);
                 leveling.set(HEIGHT_SOURCE, FIXED);
                 leveling.set(HEIGHT, Math.min(leveling.maximum(HEIGHT), hit.getBlockPos().getY()));
                 note("ksu.picked.height", leveling.get(HEIGHT));
@@ -140,11 +155,12 @@ final class EditorModel {
             maskBlocks = Collections.unmodifiableSet(next);
             if (added && mask == Mask.OFF) mask = Mask.ONLY;
             note(added ? "ksu.mask.added" : "ksu.mask.removed", state.getBlock().getLocalizedName());
-        } else if (kind == Pick.MATERIAL) {
+        } else if (kind == Pick.MATERIAL || kind == Pick.PALETTE) {
             if (!limits.blocks.material(state)) {
                 note("ksu.result.material");
                 return;
             }
+            if (kind == Pick.PALETTE) { brush.material(state); return; }
             material = state;
             preferences.remember(state);
             note("ksu.picked.material", stateName(state));
@@ -174,6 +190,19 @@ final class EditorModel {
             return false;
         }
         BlockPos target = target(hit);
+        if (tool == Tool.BRUSH) {
+            if (BrushOptions.stamps(settings()) && brush.assets.stamps.isEmpty()) {
+                note("ksu.brush.needStamp");
+                return false;
+            }
+            if (BrushOptions.mode(settings(), "scatter")
+                    && settings().get(BrushOptions.SELECTION_SCOPE) && selection == null) {
+                note("ksu.ui.noSelection");
+                return false;
+            }
+            submit(brush.request(this, target, hit.sideHit, true));
+            return true;
+        }
         if (tool == Tool.LINE && material == null) { note("ksu.result.material"); return false; }
         if (tool.twoPoints && anchor == null) {
             anchor = target;

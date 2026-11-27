@@ -65,36 +65,37 @@ public class EditorPreferencesTest {
     @Test public void toolOptionsKeepIndependentValuesAcrossEditorSessions() throws Exception {
         File file = temp.newFile("options.cfg");
         EditorPreferences preferences = new EditorPreferences(file);
-        preferences.settings(Tool.RAISE).set(RADIUS, 8);
-        preferences.settings(Tool.LOWER).set(STEP, 6);
-        preferences.settings(Tool.LEVEL).set(HEIGHT, 0);
-        preferences.settings(Tool.LEVEL).set(HEIGHT_SOURCE, CURSOR);
+        preferences.settings(Tool.BRUSH).set(RADIUS, 8);
+        preferences.settings(Tool.BRUSH).set(STEP, 6);
+        preferences.settings(Tool.BRUSH).set(HEIGHT, 0);
+        preferences.settings(Tool.BRUSH).set(dev.ksu.editor.tool.brush.BrushOptions.MODE, "level");
+        preferences.settings(Tool.BRUSH).set(HEIGHT_SOURCE, CURSOR);
         preferences.settings(Tool.LINE).set(ADJACENT, false);
         preferences.save();
 
         EditorPreferences restored = new EditorPreferences(file);
-        assertEquals(Integer.valueOf(8), restored.settings(Tool.RAISE).get(RADIUS));
-        assertEquals(Integer.valueOf(3), restored.settings(Tool.LOWER).get(RADIUS));
-        assertEquals(Integer.valueOf(6), restored.settings(Tool.LOWER).get(STEP));
-        assertFalse(HEIGHT.visible(restored.settings(Tool.LEVEL)));
-        assertEquals(Integer.valueOf(0), restored.settings(Tool.LEVEL).get(HEIGHT));
+        assertEquals(Integer.valueOf(8), restored.settings(Tool.BRUSH).get(RADIUS));
+        assertEquals("level", restored.settings(Tool.BRUSH).get(dev.ksu.editor.tool.brush.BrushOptions.MODE));
+        assertEquals(Integer.valueOf(6), restored.settings(Tool.BRUSH).get(STEP));
+        assertFalse(HEIGHT.visible(restored.settings(Tool.BRUSH)));
+        assertEquals(Integer.valueOf(0), restored.settings(Tool.BRUSH).get(HEIGHT));
         assertFalse(restored.settings(Tool.LINE).get(ADJACENT));
     }
 
     @Test public void smallerServerClampsThePanelAndPreservesThePreferredValueOnDisk() throws Exception {
         File file = temp.newFile("limits.cfg");
         EditorPreferences first = new EditorPreferences(file);
-        first.settings(Tool.RAISE).set(RADIUS, 74);
+        first.settings(Tool.BRUSH).set(RADIUS, 74);
         first.save();
-        Limits rules = new Limits(Collections.singletonMap("tools.raise.radius", 2L));
+        Limits rules = new Limits(Collections.singletonMap("tools.brush.radius", 2L));
         EditorPreferences restricted = new EditorPreferences(file, rules);
-        assertEquals(Integer.valueOf(2), restricted.settings(Tool.RAISE).get(RADIUS));
-        assertEquals(2, restricted.settings(Tool.RAISE).maximum(RADIUS));
-        assertEquals(Integer.valueOf(3), restricted.settings(Tool.LOWER).get(RADIUS));
-        assertThrows(IllegalArgumentException.class, () -> restricted.settings(Tool.RAISE).set(RADIUS, 3));
-        assertFalse(first.settings(Tool.RAISE).allowedBy(rules));
+        assertEquals(Integer.valueOf(2), restricted.settings(Tool.BRUSH).get(RADIUS));
+        assertEquals(2, restricted.settings(Tool.BRUSH).maximum(RADIUS));
+        assertEquals(Integer.valueOf(1), restricted.settings(Tool.LINE).get(DIAMETER));
+        assertThrows(IllegalArgumentException.class, () -> restricted.settings(Tool.BRUSH).set(RADIUS, 3));
+        assertFalse(first.settings(Tool.BRUSH).allowedBy(rules));
         restricted.save();
-        assertEquals(Integer.valueOf(74), new EditorPreferences(file).settings(Tool.RAISE).get(RADIUS));
+        assertEquals(Integer.valueOf(74), new EditorPreferences(file).settings(Tool.BRUSH).get(RADIUS));
     }
 
     @Test public void existingForgeRadiusIsMigratedOnce() throws Exception {
@@ -121,10 +122,25 @@ public class EditorPreferencesTest {
         cfg.save();
 
         EditorPreferences restored = new EditorPreferences(file);
-        assertEquals(RADIUS.initial, restored.settings(Tool.RAISE).get(RADIUS));
-        assertEquals(Integer.valueOf(5), restored.settings(Tool.RAISE).get(STEP));
-        assertEquals(FIXED, restored.settings(Tool.LEVEL).get(HEIGHT_SOURCE));
-        assertNull(restored.settings(Tool.LEVEL).get(HEIGHT));
+        assertEquals(RADIUS.initial, restored.settings(Tool.BRUSH).get(RADIUS));
+        assertEquals(Integer.valueOf(5), restored.settings(Tool.BRUSH).get(STEP));
+        assertEquals(FIXED, restored.settings(Tool.BRUSH).get(HEIGHT_SOURCE));
+        assertNull(restored.settings(Tool.BRUSH).get(HEIGHT));
+    }
+
+    @Test public void namedBrushPalettesRoundTripVariantsWeightsAndRussianNames() throws Exception {
+        Bootstrap.register();
+        File file = temp.newFile("palettes.cfg");
+        EditorPreferences first = new EditorPreferences(file);
+        dev.ksu.editor.tool.brush.BrushAssets.Material material =
+                new dev.ksu.editor.tool.brush.BrushAssets.Material(Blocks.WOOL.getStateFromMeta(14),35);
+        assertTrue(first.saveBrushPalette("Кирпич 2",Collections.singletonList(material)));
+        assertFalse(first.saveBrushPalette("bad\"name",Collections.singletonList(material)));
+        EditorPreferences restored = new EditorPreferences(file);
+        assertEquals(Collections.singletonList("Кирпич 2"),restored.brushPaletteNames());
+        dev.ksu.editor.tool.brush.BrushAssets.Material saved = restored.brushPalette("Кирпич 2",Limits.UNLIMITED).get(0);
+        assertSame(material.state,saved.state);
+        assertEquals(35,saved.weight);
     }
 
     @Test public void inventoryResolvesBlockVariantsAndPlacementOnlyMetadata() {

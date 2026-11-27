@@ -34,6 +34,8 @@ public class ServerLimitsTest {
                 BlockPolicy synced = Limits.read(buf).blocks;
                 assertTrue(synced.allows(net.minecraft.init.Blocks.GLASS_PANE));
                 assertFalse(synced.allows(net.minecraft.init.Blocks.STONE));
+                assertFalse(synced.allowsItem(net.minecraft.item.Item.getItemFromBlock(net.minecraft.init.Blocks.STONE)));
+                assertTrue(synced.allowsItem(net.minecraft.init.Items.APPLE));
             } finally { buf.release(); }
             Files.write(policy, Arrays.asList("mode=blacklist", "blacklist=minecraft:chest"), StandardCharsets.UTF_8);
             ServerRules.load(legacy);
@@ -53,13 +55,12 @@ public class ServerLimitsTest {
         try (Reader in = Files.newBufferedReader(config, StandardCharsets.UTF_8)) { installed.load(in); }
         assertEquals(new HashSet<>(Limits.keys()), installed.stringPropertyNames());
         for (String key : Limits.keys()) assertEquals(0, ServerRules.current().get(key));
-        assertEquals(255, ServerRules.current().maximum(Tool.LEVEL, HEIGHT));
+        assertEquals(255, ServerRules.current().maximum(Tool.BRUSH, HEIGHT));
         Files.write(config, Arrays.asList("tools.raise.radius=15","tools.lower.radius=3","line.maxLength=5000000000",
                 "edit.historySteps=1024","editor.editRadius=123456789"), StandardCharsets.UTF_8);
         ServerRules.load(legacy);
         Limits saved = ServerRules.current();
-        assertEquals(15, saved.maximum(Tool.RAISE, RADIUS));
-        assertEquals(3, saved.maximum(Tool.LOWER, RADIUS));
+        assertEquals(3, saved.maximum(Tool.BRUSH, RADIUS));
         assertEquals(5000000000L, saved.get(Limits.LINE));
         assertEquals(0, saved.get(Limits.BLOCKS));
         EditorReply opened = new EditorReply(EditorReply.Result.OPENED, 42, 0);

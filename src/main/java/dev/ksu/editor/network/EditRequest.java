@@ -12,7 +12,6 @@ import dev.ksu.editor.structure.*;
 import dev.ksu.editor.tool.Tool;
 import dev.ksu.editor.tool.ToolParameter;
 import dev.ksu.editor.tool.ToolSettings;
-import dev.ksu.editor.tool.brush.BrushDab;
 import io.netty.buffer.ByteBuf;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +24,7 @@ import net.minecraft.network.PacketBuffer;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
+import dev.ksu.editor.tool.brush.BrushDab;
 
 /** Gestures and bounded structure snapshots. The server plans every world write. */
 public final class EditRequest implements IMessage {
@@ -59,6 +59,7 @@ public final class EditRequest implements IMessage {
 
     public EditTransfer.Kind transferKind() {
         if (action == Action.STRUCTURE && operation == StructureAction.IMPORT) return EditTransfer.Kind.IMPORT;
+        if (action == Action.APPLY && settings != null && settings.tool == Tool.BRUSH) return EditTransfer.Kind.BRUSH;
         if (action == Action.APPLY && settings != null && profile != null) return EditTransfer.Kind.PROFILE;
         if (action == Action.APPLY && settings != null && settings.tool == Tool.PEN) return EditTransfer.Kind.PEN;
         if (action == Action.APPLY && settings != null && settings.tool == Tool.LINE && LineStroke.INSTANCE.editsNodes(settings))
@@ -103,6 +104,7 @@ public final class EditRequest implements IMessage {
                 .writeInt(material).writeByte(mask.ordinal()).writeInt(maskBlocks.size());
             for (int id : maskBlocks) buf.writeInt(id);
             PacketBuffer packet = new PacketBuffer(buf);
+            if (settings.tool == Tool.BRUSH) dab.write(packet);
             if (profile != null) {
                 packet.writeVarInt(-1);
                 profile.write(packet);
@@ -169,6 +171,7 @@ public final class EditRequest implements IMessage {
                 }
                 maskBlocks = Collections.unmodifiableSet(ids);
                 PacketBuffer packet = new PacketBuffer(buf);
+                if (tool == Tool.BRUSH) dab = BrushDab.read(packet,limits);
                 profile = null;
                 if (tool.path != null) {
                     int offset = packet.readerIndex();

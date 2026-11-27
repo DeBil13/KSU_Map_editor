@@ -35,8 +35,23 @@ public final class ServerRules {
                     throw new IllegalArgumentException(path + ": " + key + " must be a nonnegative integer, got " + text, e);
                 }
             }
+            migrateBrushLimit(properties, values, "radius", "raise", "lower", "level");
+            migrateBrushLimit(properties, values, "step", "raise", "lower");
+            migrateBrushLimit(properties, values, "height", "level");
             current = new Limits(values, loadBlocks(path.resolveSibling("ksu-editor-blocks.properties")));
         } catch (IOException e) { throw new UncheckedIOException("Cannot load " + path, e); }
+    }
+
+    private static void migrateBrushLimit(Properties config, Map<String,Long> values, String field, String... legacy) {
+        String key = "tools.brush." + field;
+        if (config.containsKey(key)) return;
+        long bound = 0;
+        for (String tool : legacy) {
+            long old = Long.parseLong(config.getProperty("tools." + tool + "." + field,"0").trim());
+            if (old < 0) throw new IllegalArgumentException("negative legacy " + field);
+            if (old > 0 && (bound == 0 || old < bound)) bound = old;
+        }
+        values.put(key,bound);
     }
 
     private static BlockPolicy loadBlocks(Path path) throws IOException {

@@ -34,6 +34,11 @@ public class BrushShapeTest {
     @Test public void everyToolRemembersItsOwnShapeAndLocalSectionsUseTheSameStamp() {
         for (Tool tool : Tool.values()) {
             ToolSettings s = new ToolSettings(tool);
+            if (tool == Tool.BRUSH) {
+                dev.ksu.editor.tool.ToolParameter.Choice form = dev.ksu.editor.tool.brush.BrushOptions.FORM;
+                for (String value : form.choices) { s.set(form,value); assertEquals(value,s.snapshot().get(form)); }
+                continue;
+            }
             for (BrushShape shape : BrushShape.values()) {
                 s.set(BrushShape.PARAMETER, shape.name().toLowerCase(Locale.ROOT));
                 assertSame(shape, BrushShape.of(s.snapshot()));

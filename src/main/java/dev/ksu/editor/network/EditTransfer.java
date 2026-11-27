@@ -8,7 +8,7 @@ import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 
 /** A logical edit can span multiple vanilla custom payloads. Only complete edits reach the planner. */
 public final class EditTransfer implements IMessage {
-    public enum Kind { PEN, IMPORT, REPLY, LINE, PROFILE }
+    public enum Kind { PEN, IMPORT, REPLY, LINE, PROFILE, BRUSH }
     // This is a transport frame size, independent of every tool limit.
     public static final int FRAME = 24 * 1024;
     public Kind kind;
@@ -68,7 +68,9 @@ public final class EditTransfer implements IMessage {
                     int bytesPerCell = part.kind == Kind.PROFILE ? 37 : part.kind == Kind.LINE ? 24 : part.kind == Kind.PEN ? 8 : 3;
                     // Masks contain up to one ID per registered block in classic 1.12.
                     // Tile NBT is variable length, so structure volume is checked in StructureData.read.
-                    boolean structure = part.kind == Kind.IMPORT || part.kind == Kind.REPLY;
+                    if (part.kind == Kind.BRUSH && limits.exceeds(Limits.ASSET_BYTES, Math.max(0L, part.total-32768L)))
+                        throw new IllegalArgumentException("brush transfer size");
+                    boolean structure = part.kind == Kind.BRUSH || part.kind == Kind.IMPORT || part.kind == Kind.REPLY;
                     long minimumCells = structure ? 0 : Math.max(0L, part.total - 1024L - 4096L * 4) / bytesPerCell;
                     if (part.kind == Kind.IMPORT) {
                         ByteBuf header = Unpooled.wrappedBuffer(part.data);

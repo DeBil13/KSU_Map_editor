@@ -2,6 +2,7 @@ package dev.ksu.editor.client;
 
 import dev.ksu.editor.tool.Limits;
 import dev.ksu.editor.tool.Tool;
+import dev.ksu.editor.tool.brush.BrushAssets;
 import dev.ksu.editor.tool.ToolParameter;
 import dev.ksu.editor.tool.ToolSettings;
 import java.io.File;
@@ -15,6 +16,7 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.MathHelper;
 import net.minecraftforge.common.config.Configuration;
 import net.minecraftforge.fml.common.Loader;
+import dev.ksu.editor.tool.ToolParameters;
 
 /** Client-local preferences shared by worlds, with registry names that survive ID remapping. */
 final class EditorPreferences {
@@ -38,7 +40,10 @@ final class EditorPreferences {
             ToolSettings settings = new ToolSettings(tool, limits);
             tools.put(tool, settings);
             for (ToolParameter<?> p : tool.parameters) {
-                String text = config.get("tools." + tool.id, p.id, settings.preferred(p)).getString();
+                String fallback = settings.preferred(p);
+                String legacy = p == ToolParameters.HEIGHT || p == ToolParameters.HEIGHT_SOURCE ? "tools.level" : "tools.raise";
+                if (tool.brush && config.hasKey(legacy,p.id)) fallback = config.get(legacy,p.id,fallback).getString();
+                String text = config.get("tools." + tool.id, p.id, fallback).getString();
                 try { settings.restore(p, text); }
                 catch (IllegalArgumentException malformed) { /* Keep this field's default. */ }
             }
@@ -72,6 +77,42 @@ final class EditorPreferences {
         recent.remove(stored);
         recent.add(0, stored);
         if (recent.size() > PALETTE_SIZE) recent.remove(PALETTE_SIZE);
+    }
+
+    private static final String BRUSH_PALETTES = "brushpalettes";
+
+    List<String> brushPaletteNames() {
+        List<String> names = new ArrayList<>(config.getCategory(BRUSH_PALETTES).keySet());
+        names.sort(String.CASE_INSENSITIVE_ORDER);
+        return names;
+    }
+
+    boolean saveBrushPalette(String name, List<BrushAssets.Material> materials) {
+        if (name.isEmpty() || name.length() > 48 || !name.codePoints().allMatch(c ->
+                Character.isLetterOrDigit(c) || c == ' ' || c == '_' || c == '-')) return false;
+        String[] values = new String[materials.size()];
+        for (int i=0; i<values.length; i++) {
+            BrushAssets.Material m = materials.get(i);
+            Block block = m.state.getBlock();
+            values[i] = block.getRegistryName()+"#"+block.getMetaFromState(m.state)+"@"+m.weight;
+        }
+        config.get(BRUSH_PALETTES,name,new String[0]).set(values);
+        config.save();
+        return true;
+    }
+
+    List<BrushAssets.Material> brushPalette(String name, Limits rules) {
+        List<BrushAssets.Material> entries = new ArrayList<>();
+        if (!config.hasKey(BRUSH_PALETTES,name)) return entries;
+        for (String line : config.get(BRUSH_PALETTES,name,new String[0]).getStringList()) {
+            int split = line.lastIndexOf('@');
+            if (split < 1) continue;
+            IBlockState state = decode(line.substring(0,split));
+            if (!rules.blocks.material(state)) continue;
+            try { entries.add(new BrushAssets.Material(state,Integer.parseInt(line.substring(split+1)))); }
+            catch (IllegalArgumentException malformed) { /* Other entries remain usable. */ }
+        }
+        return entries;
     }
 
     void save() {
