@@ -55,6 +55,13 @@ public class BrushTest {
         assertTrue(new BrushFootprint("sphere",8).depth(4) > new BrushFootprint("cone",8).depth(4));
     }
 
+    @Test public void cleaningMobsPreservesPlacedArmorStands() {
+        net.minecraft.entity.Entity stand = new net.minecraft.entity.item.EntityArmorStand(null);
+        assertFalse(BrushPlanner.inGroup(stand,"mobs"));
+        assertTrue(BrushPlanner.inGroup(stand,"other"));
+        assertTrue(BrushPlanner.inGroup(stand,"all"));
+    }
+
     @Test public void weightedEntriesSkipZeroAndIndependentStampIntensitiesLeaveEmptySites() {
         BrushAssets.Material stone = new BrushAssets.Material(Blocks.STONE.getDefaultState(),0);
         BrushAssets.Material dirt = new BrushAssets.Material(Blocks.DIRT.getDefaultState(),25);

@@ -7,7 +7,7 @@ import java.util.function.Consumer;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityList;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
@@ -196,9 +196,7 @@ public final class BrushPlanner {
             for (Entity entity : world.loadedEntityList) {
                 sample();
                 if (!editableEntity(entity)) continue;
-                if (group.equals("mobs") && !(entity instanceof EntityLivingBase)
-                        || group.equals("items") && !(entity instanceof EntityItem)
-                        || group.equals("other") && (entity instanceof EntityItem || entity instanceof EntityLivingBase)) continue;
+                if (!inGroup(entity,group)) continue;
                 BlockPos at = new BlockPos(entity.posX,entity.posY,entity.posZ);
                 if (clip != null && !clip.contains(at)) continue;
                 double d = footprint.distance(at.getX()-center.getX(),at.getZ()-center.getZ());
@@ -212,6 +210,13 @@ public final class BrushPlanner {
                 plan.checkSize(limits);
             }
         }
+    }
+
+    static boolean inGroup(Entity entity, String group) {
+        if (group.equals("all")) return true;
+        if (entity instanceof EntityItem) return group.equals("items");
+        if (entity instanceof EntityLiving) return group.equals("mobs");
+        return group.equals("other");
     }
 
     public static boolean editableEntity(Entity e) {
