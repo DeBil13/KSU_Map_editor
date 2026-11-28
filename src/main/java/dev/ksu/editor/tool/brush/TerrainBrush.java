@@ -1,6 +1,8 @@
 package dev.ksu.editor.tool.brush;
 
 import dev.ksu.editor.tool.Limits;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.HashSet;
 import java.util.Set;
 import net.minecraft.block.material.Material;
@@ -14,23 +16,25 @@ import static dev.ksu.editor.tool.ToolParameters.*;
 final class TerrainBrush {
     private final BrushPlanner brush;
     private final Set<BlockPos> transferred = new HashSet<>();
+    private final Map<BlockPos,Integer> neighbors = new HashMap<>();
     TerrainBrush(BrushPlanner brush) { this.brush = brush; }
 
     void face(BlockPos point, double distance) {
         EnumFacing face = brush.dab.face;
         int depth = brush.footprint.depth(distance);
-        int search = Math.min(brush.limits.bound(Limits.SEARCH, brush.footprint.radius), brush.footprint.radius);
-        BlockPos skin = skin(point,face,search);
-        if (skin == null) return;
+
         boolean paint = brush.mode.equals("paint");
         boolean outward = brush.mode.equals("extrude") || paint && brush.settings.get(FILL_ONLY);
-        int length = paint ? depth : layers(distance);
+        int search = brush.limits.bound(Limits.SEARCH, depth);
+        BlockPos skin = skin(point,face,search,outward);
+        if (skin == null) return;
+        int length = paint ? (int)Math.min(Integer.MAX_VALUE, 2L * depth - 1) : layers(distance);
         EnumFacing direction = outward ? face : face.getOpposite();
         IBlockState soil = brush.surface.state(skin);
         for (int i=0; i<length; i++) {
             BlockPos dest = skin.offset(direction, outward ? i + 1 : i);
-            if (dest.getY() < 0 || dest.getY() > 255) break;
-            IBlockState before = brush.surface.state(dest);
+            if (dest.getY() < 0 || dest.getY() > 255 || !brush.region.contains(dest)) break;
+            brush.read(dest);
             boolean air = brush.world.isAirBlock(dest);
             if (outward != air) break;
             IBlockState fill = paint ? brush.material(dest) : outward ? soil : Blocks.AIR.getDefaultState();
@@ -39,15 +43,15 @@ final class TerrainBrush {
         }
     }
 
-    private BlockPos skin(BlockPos point, EnumFacing normal, int search) {
+    private BlockPos skin(BlockPos point, EnumFacing normal, int search, boolean outward) {
         if (normal.getAxis() == EnumFacing.Axis.Y) search = Math.min(search,255);
         for (long offset=0; offset<=search; offset++) {
             int d = (int)offset;
             BlockPos near = point.offset(normal,d);
-            if (exposed(near,normal)) return near;
+            if (brush.region.contains(outward ? near.offset(normal) : near) && exposed(near,normal)) return near;
             if (d != 0) {
                 near = point.offset(normal.getOpposite(),d);
-                if (exposed(near,normal)) return near;
+                if (brush.region.contains(outward ? near.offset(normal) : near) && exposed(near,normal)) return near;
             }
         }
         return null;
@@ -66,6 +70,14 @@ final class TerrainBrush {
     private int layers(double distance) {
         int step = brush.settings.get(STEP);
         return brush.footprint.flat ? step : Math.min(step,brush.footprint.depth(distance));
+    }
+
+    int height(BlockPos point, double distance) {
+        int y = brush.region.center.getY();
+        boolean canAdd = !(brush.mode.equals("lower") || brush.mode.equals("biome") || brush.mode.equals("melt"));
+        int min = (int)Math.max(0, (long)y + brush.region.low(distance) - (canAdd ? 1 : 0));
+        int max = (int)Math.min(255, (long)y + brush.region.high(distance));
+        return brush.surface.height(point,min,max);
     }
 
     void column(BlockPos ground, double distance) {
@@ -90,15 +102,34 @@ final class TerrainBrush {
                 int limit = Math.min(step,brush.limits.bound(Limits.LEVEL_STEP,255));
                 delta = clamp(target-ground.getY(),limit);
                 break;
+            case "smooth": delta = clamp(smoothedHeight(ground) - ground.getY(), step); break;
             default: delta = relief(ground,step);
         }
         for (int i=0; i<Math.abs(delta); i++) {
             BlockPos pos = delta > 0 ? ground.up(i+1) : ground.down(i);
-            if (pos.getY() < 0 || pos.getY() > 255) break;
+            if (pos.getY() < 0 || pos.getY() > 255 || !brush.region.contains(pos)) break;
             IBlockState before = brush.surface.state(pos);
             if (BrushSurface.ground(before) == (delta > 0)) break;
             brush.block(pos,delta > 0 ? soil : Blocks.AIR.getDefaultState(),null,false,ground,ground);
         }
+    }
+
+    private int smoothedHeight(BlockPos ground) {
+        int span = Math.min(brush.settings.get(BrushOptions.SMOOTHING), Math.max(1,brush.footprint.radius));
+        double sum = 0, weights = 0;
+        for (long x = -span; x <= span; x++) for (long z = -span; z <= span; z++) {
+            brush.sample();
+            BlockPos near = BrushFootprint.position(ground.getX()+x, brush.request.a.getY(), ground.getZ()+z);
+            int h = neighbors.computeIfAbsent(near, key -> {
+                int reach = Math.min(255,Math.max(1, brush.footprint.radius));
+                return brush.surface.height(key, key.getY()-reach, key.getY()+reach);
+            });
+            if (h < 0) continue;
+            double weight = (span+1.0-Math.abs(x)) * (span+1.0-Math.abs(z));
+            sum += weight * h;
+            weights += weight;
+        }
+        return weights == 0 ? ground.getY() : (int)Math.round(sum/weights);
     }
 
     private int relief(BlockPos ground, int step) {
@@ -127,10 +158,10 @@ final class TerrainBrush {
             BlockPos adjacent = source.offset(dir);
             if (brush.footprint.distance((long)adjacent.getX()-brush.request.a.getX(),
                     (long)adjacent.getZ()-brush.request.a.getZ()) > brush.footprint.radius) continue;
-            int y = brush.surface.height(adjacent);
+            int y = height(adjacent, brush.region.distance(adjacent));
             if (y >= 0 && y < low.getY()-1) low = new BlockPos(adjacent.getX(),y,adjacent.getZ());
         }
-        if (low == source) return;
+        if (low == source || !brush.region.contains(source) || !brush.region.contains(low.up())) return;
         BlockPos dest = low.up();
         brush.copies(source,(from,bits) -> {
             BlockPos to = brush.reflect(dest,bits);

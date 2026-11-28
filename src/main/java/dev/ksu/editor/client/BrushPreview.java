@@ -6,8 +6,7 @@ import dev.ksu.editor.tool.ToolSettings;
 import dev.ksu.editor.tool.brush.BrushAssets;
 import dev.ksu.editor.tool.brush.BrushPlan;
 import dev.ksu.editor.tool.brush.BrushPlanner;
-import dev.ksu.editor.tool.shape.BrushShape;
-import dev.ksu.editor.tool.shape.ShapeVolume;
+import dev.ksu.editor.tool.brush.BrushRegion;
 import java.util.Objects;
 import java.util.Set;
 import net.minecraft.block.state.IBlockState;
@@ -16,7 +15,6 @@ import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
-import static dev.ksu.editor.tool.ToolParameters.RADIUS;
 import static dev.ksu.editor.tool.brush.BrushOptions.*;
 
 /** Reuse a dab until its inputs or observed world change. Planning never mutates the client world. */
@@ -62,13 +60,7 @@ final class BrushPreview {
             WorldOverlay.outline(selection,camera,.95f,.73f,.36f);
             return;
         }
-        // Show the contact plane even for zero strength and filtered-out strokes.
-        int axis = (mode(s,"paint") || mode(s,"extrude") || mode(s,"inset")) ? side.getAxis().ordinal() : 1;
-        long r = s.get(RADIUS);
-        long x = axis == 0 ? 0 : r, y = axis == 1 ? 0 : r, z = axis == 2 ? 0 : r;
-        String form = s.get(FORM);
-        BrushShape shape = form.equals("square") || form.equals("cube") ? BrushShape.CUBE : BrushShape.CYLINDER;
-        ShapeOutline.draw(new ShapeVolume(shape,axis,target.getX()-x,target.getY()-y,target.getZ()-z,
-                target.getX()+x,target.getY()+y,target.getZ()+z), camera,.95f,.73f,.36f);
+        BrushRegion region = new BrushRegion(s,target,side);
+        ShapeOutline.draw(region.outline(), region.coneDirection, camera,.95f,.73f,.36f);
     }
 }

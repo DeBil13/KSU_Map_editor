@@ -11,6 +11,9 @@ public final class BrushOptions {
             "level", "extrude", "inset", "slide", "erode", "melt", "deposit", "biome", "stamp", "scatter", "entities");
     public static final Choice FORM = new Choice("brush_form", "circle", "circle", "square", "sphere", "cylinder", "cone", "cube");
     public static final IntRange STRENGTH = new IntRange("strength", 0, 100, 100);
+    public static final IntRange SMOOTHING = new IntRange("smoothing", 1, 1) {
+        @Override public boolean visible(ToolSettings settings) { return mode(settings, "smooth"); }
+    };
     public static final IntRange FEATHER = new IntRange("feather", 0, 100, 0);
     public static final IntRange MIN_SLOPE = new IntRange("min_slope", 0, 90, 0);
     public static final IntRange MAX_SLOPE = new IntRange("max_slope", 0, 90, 90);
@@ -24,7 +27,7 @@ public final class BrushOptions {
     public static final Toggle SELECTION_SCOPE = new Toggle("scatter_selection", false) {
         @Override public boolean visible(ToolSettings settings) { return mode(settings, "scatter"); }
     };
-    public static final ToolParameter<?>[] OPTIONS = {MODE, STRENGTH, FORM, STEP, HEIGHT_SOURCE, HEIGHT,
+    public static final ToolParameter<?>[] OPTIONS = {MODE, STRENGTH, FORM, STEP, SMOOTHING, HEIGHT_SOURCE, HEIGHT,
             FEATHER, MIN_SLOPE, MAX_SLOPE, MIRROR, ENTITY_GROUP, SPACING, SELECTION_SCOPE};
 
     public static boolean mode(ToolSettings settings, String id) { return id.equals(settings.get(MODE)); }

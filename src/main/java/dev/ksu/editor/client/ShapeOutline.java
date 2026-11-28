@@ -11,6 +11,10 @@ import org.lwjgl.opengl.GL11;
 /** Constant-detail wire outline, including when a voxel preview exceeds the display budget. */
 final class ShapeOutline {
     static void draw(ShapeVolume v, Vec3d camera, float red, float green, float blue) {
+        draw(v, 0, camera, red, green, blue);
+    }
+
+    static void draw(ShapeVolume v, int coneDirection, Vec3d camera, float red, float green, float blue) {
         AxisAlignedBB box = new AxisAlignedBB(v.x0, v.y0, v.z0, v.x1 + 1, v.y1 + 1, v.z1 + 1)
                 .offset(-camera.x, -camera.y, -camera.z);
         if (v.shape == BrushShape.CUBE || v.shape == BrushShape.SQUARE) {
@@ -27,6 +31,7 @@ final class ShapeOutline {
             int sides = v.shape == BrushShape.CYLINDER ? 2 : 1;
             for (int side = 0; side < sides; side++) {
                 double offset = sides == 1 ? 0 : side * 2 - 1;
+                if (coneDirection != 0 && offset == coneDirection) continue;
                 buf.begin(GL11.GL_LINE_LOOP, DefaultVertexFormats.POSITION_COLOR);
                 for (int i = 0; i < 64; i++)
                     vertex(buf, center, radius, axis, offset, i * Math.PI / 32, red, green, blue);
@@ -34,8 +39,13 @@ final class ShapeOutline {
             }
             if (sides == 2) {
                 buf.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
-                for (int i = 0; i < 4; i++) for (int end = -1; end <= 1; end += 2)
-                    vertex(buf, center, radius, axis, end, i * Math.PI / 2, red, green, blue);
+                for (int i = 0; i < 4; i++) for (int end = -1; end <= 1; end += 2) {
+                    if (coneDirection != 0 && end == coneDirection) {
+                        buf.pos(center[0] + (axis == 0 ? end*radius[0] : 0),
+                                center[1] + (axis == 1 ? end*radius[1] : 0),
+                                center[2] + (axis == 2 ? end*radius[2] : 0)).color(red, green, blue, .95f).endVertex();
+                    } else vertex(buf, center, radius, axis, end, i * Math.PI / 2, red, green, blue);
+                }
                 tess.draw();
             }
         }

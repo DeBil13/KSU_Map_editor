@@ -31,13 +31,18 @@ final class BrushSurface {
 
     int height(BlockPos near) { return heights.computeIfAbsent(near, this::find); }
 
-    private int find(BlockPos near) {
-        for (int d = 0; d <= reach; d++) {
+    private int find(BlockPos near) { return height(near, 0, 255); }
+
+    int height(BlockPos near, int min, int max) {
+        min = Math.max(0, min);
+        max = Math.min(255, max);
+        int search = Math.min(reach, Math.max(near.getY()-min, max-near.getY()));
+        for (int d = 0; d <= search; d++) {
             BlockPos p = near.up(d);
-            if (p.getY() <= 255 && exposed(p)) return p.getY();
+            if (p.getY() >= min && p.getY() <= max && exposed(p)) return p.getY();
             if (d != 0) {
                 p = near.down(d);
-                if (p.getY() >= 0 && exposed(p)) return p.getY();
+                if (p.getY() >= min && p.getY() <= max && exposed(p)) return p.getY();
             }
         }
         return -1;

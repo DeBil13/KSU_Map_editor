@@ -33,6 +33,7 @@ public final class BrushPlanner {
     final ToolSettings settings;
     final BrushDab dab;
     final BrushSurface surface;
+    final BrushRegion region;
     final BrushFootprint footprint;
     final String mode;
     private final Consumer<BlockPos> checked;
@@ -52,7 +53,8 @@ public final class BrushPlanner {
         settings = r.settings;
         dab = r.dab;
         mode = settings.get(MODE);
-        footprint = new BrushFootprint(settings.get(FORM), settings.get(RADIUS));
+        region = new BrushRegion(settings,r.a,dab.face);
+        footprint = region.footprint;
         surface = new BrushSurface(world, limits, this::read);
         String mirror = settings.get(MIRROR);
         axes = (mirror.contains("x") ? 1 : 0) | (mirror.contains("y") ? 2 : 0) | (mirror.contains("z") ? 4 : 0);
@@ -102,7 +104,7 @@ public final class BrushPlanner {
             if (!hit(point, distance)) return;
             if (facing) terrain.face(point, distance);
             else {
-                int h = surface.height(point);
+                int h = terrain.height(point, distance);
                 if (h < 0) return;
                 BlockPos ground = new BlockPos(point.getX(), h, point.getZ());
                 if (mode.equals("biome")) biome(ground);
@@ -190,7 +192,6 @@ public final class BrushPlanner {
             if ((bits & ~axes) != 0) continue;
             BlockPos center = reflect(request.a,bits);
             if (center == null) continue;
-            int r = footprint.radius;
             String group = settings.get(ENTITY_GROUP);
             // Iterate tracked entities rather than querying all chunks in a potentially enormous radius.
             for (Entity entity : world.loadedEntityList) {
@@ -199,11 +200,10 @@ public final class BrushPlanner {
                 if (!inGroup(entity,group)) continue;
                 BlockPos at = new BlockPos(entity.posX,entity.posY,entity.posZ);
                 if (clip != null && !clip.contains(at)) continue;
-                double d = footprint.distance(at.getX()-center.getX(),at.getZ()-center.getZ());
-                int dy = at.getY()-center.getY();
-                if (d > r || Math.abs(dy) >= (footprint.flat ? 2 : footprint.depth(d)) || footprint.form.equals("cone") && ((bits & 2) == 0 ? dy < 0 : dy > 0)) continue;
+                if (footprint.distance((long)at.getX()-center.getX(),(long)at.getZ()-center.getZ()) > footprint.radius) continue;
                 BlockPos original = reflect(at,bits);
-                if (original == null || !hit(original,d) || EntityList.getKey(entity) == null) continue;
+                if (original == null || !region.contains(original) || !hit(original,region.distance(original))
+                        || EntityList.getKey(entity) == null) continue;
                 int y = surface.height(at);
                 BlockPos floor = y < 0 ? at : new BlockPos(at.getX(),y,at.getZ());
                 if (filter(floor,floor)) plan.removed.put(entity.getUniqueID(), entity);

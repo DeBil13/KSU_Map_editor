@@ -1,0 +1,97 @@
+package dev.ksu.editor.tool.brush;
+
+import dev.ksu.editor.network.EditRequest;
+import dev.ksu.editor.tool.*;
+import java.util.function.ToIntBiFunction;
+import net.minecraft.block.Block;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.init.Blocks;
+import net.minecraft.init.Bootstrap;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+import net.minecraft.world.WorldProviderSurface;
+import net.minecraft.world.chunk.IChunkProvider;
+import org.junit.BeforeClass;
+import org.junit.Test;
+import static dev.ksu.editor.tool.ToolParameters.*;
+import static dev.ksu.editor.tool.brush.BrushOptions.*;
+import static org.junit.Assert.*;
+
+public class TerrainBrushTest {
+    private static final BlockPos HIT = new BlockPos(0,64,0);
+    @BeforeClass public static void bootstrap() { Bootstrap.register(); }
+
+    private World terrain(ToIntBiFunction<Integer,Integer> height) {
+        return new World(null,null,new WorldProviderSurface(),null,false) {
+            @Override protected IChunkProvider createChunkProvider() { return null; }
+            @Override protected boolean isChunkLoaded(int x, int z, boolean empty) { return true; }
+            @Override public int getHeight() { return 256; }
+            @Override public IBlockState getBlockState(BlockPos p) {
+                return (p.getY() <= height.applyAsInt(p.getX(),p.getZ()) ? Blocks.STONE : Blocks.AIR).getDefaultState();
+            }
+            @Override public boolean isAirBlock(BlockPos p) { return getBlockState(p).getBlock() == Blocks.AIR; }
+        };
+    }
+
+    private EditRequest dab(String form,String mode) {
+        EditRequest r = new EditRequest(EditRequest.Action.APPLY,1);
+        r.a = HIT;
+        r.dab = new BrushDab();
+        r.dab.face = EnumFacing.UP;
+        r.settings = new ToolSettings(Tool.BRUSH);
+        r.settings.set(MODE,mode);
+        r.settings.set(FORM,form);
+        r.settings.set(RADIUS,4);
+        r.settings.set(STEP,8);
+        r.material = Block.BLOCK_STATE_IDS.get(Blocks.DIRT.getDefaultState());
+        return r;
+    }
+
+    private BrushPlan plan(World world, EditRequest r) {
+        return BrushPlanner.plan(world,null,r,Limits.UNLIMITED,BrushAssets.EMPTY,p -> {});
+    }
+
+    @Test public void paintAndSculptOnlyTouchCellsOfTheDisplayedFormAtACliff() {
+        World world = terrain((x,z) -> x == 2 ? 99 : x == -2 ? 62 : 64);
+        for (String form : FORM.choices) for (String operation : new String[]{"paint","raise","lower","smooth","extrude","inset"}) {
+            EditRequest r = dab(form,operation);
+            BrushRegion region = new BrushRegion(r.settings,HIT,r.dab.face);
+            BrushPlan plan = plan(world,r);
+            if (!operation.equals("smooth")) assertFalse(form+" "+operation,plan.blocks.isEmpty());
+            for (BlockPos p : plan.blocks.keySet()) assertTrue(form+" "+operation+" "+p,region.contains(p));
+            assertFalse(plan.blocks.containsKey(new BlockPos(2,99,0)));
+        }
+    }
+
+    @Test public void faceOrientationAndShapeControlTheOutlineAndActualPaintDepth() {
+        World wall = terrain((x,z) -> x <= 0 ? 90 : 30);
+        for (String form : FORM.choices) {
+            EditRequest r = dab(form,"paint");
+            r.dab.face = EnumFacing.EAST;
+            BrushRegion region = new BrushRegion(r.settings,HIT,r.dab.face);
+            BrushPlan plan = plan(wall,r);
+            assertTrue(plan.blocks.containsKey(HIT));
+            assertEquals(!region.footprint.flat,plan.blocks.containsKey(HIT.west(2)));
+            for (BlockPos p : plan.blocks.keySet()) assertTrue(region.contains(p));
+            assertEquals(0,region.outline().axis);
+        }
+    }
+
+    @Test public void flatRaiseAndRadiusZeroStillAddOneCellAboveTheHitLayer() {
+        World floor = terrain((x,z) -> 64);
+        for (String form : FORM.choices) {
+            EditRequest r = dab(form,"raise");
+            r.settings.set(RADIUS,0);
+            assertEquals(java.util.Collections.singleton(HIT.up()),plan(floor,r).blocks.keySet());
+        }
+    }
+
+    @Test public void aWiderSmoothingNeighborhoodReachesBeyondTheNearestTerrace() {
+        World ledge = terrain((x,z) -> Math.abs(x) <= 1 && Math.abs(z) <= 1 ? 64 : 60);
+        EditRequest r = dab("cube","smooth");
+        assertFalse(plan(ledge,r).blocks.containsKey(HIT));
+        r.settings.set(SMOOTHING,3);
+        assertTrue(plan(ledge,r).blocks.containsKey(HIT));
+    }
+}
