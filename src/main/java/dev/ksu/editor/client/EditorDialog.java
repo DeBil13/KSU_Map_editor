@@ -1,6 +1,8 @@
 package dev.ksu.editor.client;
 
 import dev.ksu.editor.structure.SchematicIO;
+import dev.ksu.editor.structure.SchematicImport;
+import java.util.Map;
 import dev.ksu.editor.structure.StructureAction;
 import dev.ksu.editor.structure.StructureData;
 import dev.ksu.editor.tool.Box;
@@ -43,6 +45,9 @@ final class EditorDialog extends DeskDialog {
     private int focused, first;
     private boolean blocksOnly;
     private String error = "";
+    private SchematicImport review;
+    private List<String> missingRows;
+    private int firstMissing;
 
     EditorDialog(Mode mode, EditorModel model, BlockPos fallback, StructureData export, Runnable close) {
         this.mode = mode;
@@ -107,6 +112,7 @@ final class EditorDialog extends DeskDialog {
     int panelWidth() { return width; }
     int panelHeight() { return browsing() ? 184 : coordinates() ? 55 + fields.length*18 : 82; }
     boolean takesKey(char ch,int code) {
+        if (review != null && (code == Keyboard.KEY_RETURN || code == Keyboard.KEY_NUMPADENTER)) return true;
         return super.takesKey(ch,code) || input && mode == Mode.KNOT && (ch == 'e' || ch == 'E');
     }
     boolean words() { return !coordinates(); }
@@ -134,6 +140,7 @@ final class EditorDialog extends DeskDialog {
 
     void key(char typed, int code) {
         if (code == Keyboard.KEY_ESCAPE) { close.run(); return; }
+        if (review != null) return;
         if (code == Keyboard.KEY_RETURN || code == Keyboard.KEY_NUMPADENTER) { accept(); return; }
         if (code == Keyboard.KEY_TAB) { focus(Math.floorMod(focused + (GuiScreen.isShiftKeyDown() ? -1 : 1), fields.length)); return; }
         GuiTextField field = fields[focused];
@@ -173,6 +180,10 @@ final class EditorDialog extends DeskDialog {
     }
 
     void scroll(int delta) {
+        if (review != null) {
+            firstMissing = MathHelper.clamp(firstMissing + delta,0,Math.max(0,missingRows.size()-VISIBLE));
+            return;
+        }
         if (browsing()) first = MathHelper.clamp(first + delta, 0, Math.max(0, files.size() - VISIBLE));
     }
 
@@ -181,6 +192,16 @@ final class EditorDialog extends DeskDialog {
         int dx = mx - left, dy = my - top;
         if (dx < 0 || dx >= width || dy < 0 || dy >= panelHeight()) return;
         if (dy < 14 && dx >= width - 15) { close.run(); return; }
+        if (review != null) {
+            if (dy >= panelHeight()-22 && dy < panelHeight()-5) {
+                if (dx >= 7 && dx < width/2-2) close.run();
+                else if (dx >= width/2+2 && dx < width-7 && !model.pending) {
+                    useImport(review.data);
+                    close.run();
+                }
+            }
+            return;
+        }
         if (dy >= panelHeight() - 20 && dy < panelHeight() - 4 && dx >= width - 86 && dx < width - 8) { accept(); return; }
         for (int i = 0; i < fields.length; i++) {
             GuiTextField field = fields[i];
@@ -231,7 +252,19 @@ final class EditorDialog extends DeskDialog {
                 case KNOT: model.draft().positionSelected(knotPosition()); break;
                 case POSITION: model.placement.centerAt(point(0)); break;
                 case CENTER: model.centerSelection(point(0)); break;
-                case OPEN: model.structure(StructureAction.IMPORT, library.load(fields[0].getText(), blocksOnly)); break;
+                case OPEN:
+                case BRUSH_FILE:
+                    SchematicImport loaded = library.load(fields[0].getText(),blocksOnly);
+                    if (!loaded.missing.isEmpty()) {
+                        review = loaded;
+                        missingRows = new ArrayList<>();
+                        for (Map.Entry<String,Long> entry : loaded.missing.entrySet())
+                            missingRows.add(entry.getKey()+" × "+entry.getValue());
+                        focusInput(false);
+                        return;
+                    }
+                    useImport(loaded.data);
+                    break;
                 case PALETTE_OPEN:
                     if (!files.contains(fields[0].getText())) { error = tr("ksu.brush.choosePalette"); return; }
                     List<BrushAssets.Material> materials =
@@ -243,9 +276,6 @@ final class EditorDialog extends DeskDialog {
                     if (!model.preferences.saveBrushPalette(fields[0].getText().trim(),model.brush.assets.materials)) {
                         error = tr("ksu.brush.paletteNameError"); return;
                     }
-                    break;
-                case BRUSH_FILE:
-                    model.brush.stamp(fields[0].getText(), library.load(fields[0].getText(), blocksOnly), ItemStack.EMPTY);
                     break;
                 case BRUSH_BIOME:
                     if (!files.contains(fields[0].getText())) { error = tr("ksu.brush.invalidBiome"); return; }
@@ -259,6 +289,31 @@ final class EditorDialog extends DeskDialog {
         catch (IOException ex) { error = tr("ksu.fs.io"); }
     }
 
+    private void useImport(StructureData data) {
+        if (mode == Mode.OPEN) model.structure(StructureAction.IMPORT,data);
+        else model.brush.stamp(fields[0].getText(),data,ItemStack.EMPTY);
+    }
+
+    private String drawReview(int mx,int my) {
+        int x = left, y = top;
+        font.drawSplitString(tr("ksu.files.missingTip"),x+8,y+19,width-16,EditorArt.TEXT);
+        String hover = "";
+        for (int i=0; i<VISIBLE && firstMissing+i<missingRows.size(); i++) {
+            int row = y+65+i*ROW;
+            String name = missingRows.get(firstMissing+i);
+            font.drawString(font.trimStringToWidth(name,width-18),x+8,row,EditorArt.MUTED);
+            if (my >= row && my < row+ROW && mx >= x && mx < x+width) hover = name;
+        }
+        font.drawString((firstMissing+1)+"–"+Math.min(firstMissing+VISIBLE,missingRows.size())+" / "+missingRows.size(),
+                x+8,y+145,EditorArt.MUTED);
+        int bottom = y+panelHeight();
+        drawRect(x+7,bottom-22,x+width/2-2,bottom-5,EditorArt.SLOT);
+        drawRect(x+width/2+2,bottom-22,x+width-7,bottom-5,EditorArt.TAB);
+        font.drawString(tr("ksu.files.cancel"),x+13,bottom-18,EditorArt.TEXT);
+        font.drawString(tr("ksu.files.skip"),x+width/2+7,bottom-18,EditorArt.TEXT);
+        return hover;
+    }
+
     String draw(int mx, int my, int w, int h) {
         int x = left, y = top;
         drawRect(x - 1, y - 1, x + width + 1, y + panelHeight() + 1, EditorArt.RULE);
@@ -266,6 +321,7 @@ final class EditorDialog extends DeskDialog {
         drawRect(x, y, x + width, y + 14, EditorArt.TAB);
         font.drawString(tr("ksu.dialog." + mode.name().toLowerCase(Locale.ROOT)), x + 6, y + 3, EditorArt.TEXT);
         EditorArt.icon("actions/exit", x + width - 14, y + 1, 12, true);
+        if (review != null) return drawReview(mx,my);
         if (coordinates()) {
             for (int i=0; i<fields.length; i++) {
                 String axis = "XYZ".substring(i%3,i%3+1);

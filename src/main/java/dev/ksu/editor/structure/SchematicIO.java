@@ -34,14 +34,8 @@ public final class SchematicIO {
     }
 
     public static StructureData read(InputStream file, boolean blocksOnly, Limits limits) throws IOException {
-        try (GZIPInputStream gzip = new GZIPInputStream(file)) {
-            long max = limits.get(Limits.FILE_BYTES);
-            InputStream bounded = max == 0 || max == Long.MAX_VALUE ? gzip : ByteStreams.limit(gzip, max + 1);
-            byte[] raw = ByteStreams.toByteArray(bounded);
-            if (limits.exceeds(Limits.FILE_BYTES, raw.length)) throw new Problem("size");
-            // NBT charges object overhead as well as bytes. Base its allocation guard on actual input received.
-            DataInputStream in = new DataInputStream(new ByteArrayInputStream(raw));
-            NBTTagCompound tag = CompressedStreamTools.read(in, new NBTSizeTracker(1024L + 128L * raw.length));
+        try {
+            NBTTagCompound tag = readRoot(file, limits);
             if (tag.hasKey("Materials") && !"Alpha".equals(tag.getString("Materials"))) throw new Problem("format");
             int x = tag.getShort("Width"), y = tag.getShort("Height"), z = tag.getShort("Length");
             int n;
@@ -108,6 +102,18 @@ public final class SchematicIO {
             throw problem;
         } catch (IOException | RuntimeException malformed) {
             throw new Problem("format");
+        }
+    }
+
+    static NBTTagCompound readRoot(InputStream file, Limits limits) throws IOException {
+        try (GZIPInputStream gzip = new GZIPInputStream(file)) {
+            long max = limits.get(Limits.FILE_BYTES);
+            InputStream bounded = max == 0 || max == Long.MAX_VALUE ? gzip : ByteStreams.limit(gzip, max + 1);
+            byte[] raw = ByteStreams.toByteArray(bounded);
+            if (limits.exceeds(Limits.FILE_BYTES, raw.length)) throw new Problem("size");
+            // NBT charges object overhead as well as bytes. Base its allocation guard on actual input received.
+            DataInputStream in = new DataInputStream(new ByteArrayInputStream(raw));
+            return CompressedStreamTools.read(in, new NBTSizeTracker(1024L + 128L * raw.length));
         }
     }
 

@@ -1,16 +1,20 @@
 package dev.ksu.editor.client;
 
 import dev.ksu.editor.structure.SchematicIO;
+import dev.ksu.editor.structure.SchematicImport;
+import dev.ksu.editor.structure.LitematicIO;
 import dev.ksu.editor.tool.Limits;
 import dev.ksu.editor.structure.StructureData;
 import java.io.*;
 import java.nio.file.*;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
 final class SchematicLibrary {
     private static final String EXTENSION = ".schematic";
+    private static final String LITEMATIC = ".litematic";
     private final Path directory;
 
     private final Limits limits;
@@ -20,12 +24,16 @@ final class SchematicLibrary {
         this.limits = limits;
     }
 
-    private Path file(String input) throws IOException {
+    private Path file(String input, boolean saving) throws IOException {
         String name = input.trim();
-        if (name.toLowerCase(Locale.ROOT).endsWith(EXTENSION)) name = name.substring(0, name.length() - EXTENSION.length());
+        String lower = name.toLowerCase(Locale.ROOT);
+        String extension = lower.endsWith(LITEMATIC) ? LITEMATIC : EXTENSION;
+        if (saving && extension.equals(LITEMATIC)) throw new SchematicIO.Problem("exportFormat");
+        boolean explicit = lower.endsWith(extension);
+        if (explicit) name = name.substring(0, name.length() - extension.length());
         if (name.isEmpty() || name.length() > 120 || name.startsWith(".") || name.endsWith(".")
                 || name.matches(".*[\\p{Cntrl}<>:\"/\\\\|?*].*")) throw new SchematicIO.Problem("name");
-        return directory.resolve(input.trim().toLowerCase(Locale.ROOT).endsWith(EXTENSION) ? input.trim() : name + EXTENSION);
+        return directory.resolve(explicit ? input.trim() : name + extension);
     }
 
     List<String> list() throws IOException {
@@ -34,7 +42,8 @@ final class SchematicLibrary {
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(directory)) {
             for (Path entry : stream) {
                 String name = entry.getFileName().toString();
-                if (name.toLowerCase(Locale.ROOT).endsWith(EXTENSION) && Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS))
+                String lower = name.toLowerCase(Locale.ROOT);
+                if ((lower.endsWith(EXTENSION) || lower.endsWith(LITEMATIC)) && Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS))
                     files.add(name);
             }
         }
@@ -42,15 +51,19 @@ final class SchematicLibrary {
         return files;
     }
 
-    StructureData load(String name, boolean blocksOnly) throws IOException {
-        Path path = file(name);
+    SchematicImport load(String name, boolean blocksOnly) throws IOException {
+        Path path = file(name,false);
         if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw new SchematicIO.Problem("missing");
         if (limits.exceeds(Limits.FILE_BYTES, Files.size(path))) throw new SchematicIO.Problem("size");
-        try (InputStream in = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) { return SchematicIO.read(in, blocksOnly, limits); }
+        try (InputStream in = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+            if (path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(LITEMATIC))
+                return LitematicIO.read(in,blocksOnly,limits);
+            return new SchematicImport(SchematicIO.read(in,blocksOnly,limits), Collections.emptyMap());
+        }
     }
 
     String save(String name, StructureData data) throws IOException {
-        Path target = file(name);
+        Path target = file(name,true);
         Files.createDirectories(directory);
         if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) throw new SchematicIO.Problem("exists");
         Path temp = Files.createTempFile(directory, ".ksu-", ".tmp");

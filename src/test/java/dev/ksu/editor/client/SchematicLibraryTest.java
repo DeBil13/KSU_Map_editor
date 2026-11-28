@@ -19,10 +19,10 @@ public class SchematicLibraryTest {
         StructureData data = new StructureData(1, 1, 1, new char[]{16});
         String file = library.save("Мост", data);
         assertEquals(Collections.singletonList("Мост.schematic"), library.list());
-        assertTrue(data.sameBlocks(library.load(file, false)));
+        assertTrue(data.sameBlocks(library.load(file, false).data));
         try { library.save(file, new StructureData(1, 1, 1, new char[]{0})); fail(); }
         catch (SchematicIO.Problem ex) { assertEquals("exists", ex.key); }
-        assertTrue(data.sameBlocks(library.load(file, false)));
+        assertTrue(data.sameBlocks(library.load(file, false).data));
         try { library.save("../test", data); fail(); }
         catch (SchematicIO.Problem ex) { assertEquals("name", ex.key); }
     }
