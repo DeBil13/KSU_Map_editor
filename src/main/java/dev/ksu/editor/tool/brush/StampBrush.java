@@ -54,17 +54,26 @@ final class StampBrush {
         BlockPos near = BrushFootprint.position((long)p.getX()+BrushNoise.jitter(seed,key,4,s.spreadXZ),p.getY(),
                 (long)p.getZ()+BrushNoise.jitter(seed,key,5,s.spreadXZ));
         int floor = b.surface.height(near);
-        if (s.surface && floor < 0) return;
+        if ((s.surface || b.request.mask != dev.ksu.editor.tool.Mask.OFF) && floor < 0) return;
         long y = (s.surface ? floor+1L : s.height) + BrushNoise.jitter(seed,key,6,s.spreadY);
         if (y < 0 || y > 255) return;
         BlockPos base = new BlockPos(near.getX(),y,near.getZ());
         BlockPos ground = new BlockPos(near.getX(),floor < 0 ? (int)y : floor,near.getZ());
+        // Evaluate the supporting surface once per reflected placement, after horizontal jitter.
+        int allowed = 0;
+        for (int bits=0; bits<=b.axes; bits++) {
+            if ((bits & ~b.axes) != 0) continue;
+            BlockPos support = b.reflect(ground,bits);
+            if (b.filter(support,support)) allowed |= 1 << bits;
+        }
+        if (allowed == 0) return;
+        final int sites = allowed;
         int turn = s.turn ? (int)(BrushNoise.unit(seed,key,7)*4) : 0;
         if (s.item != null) {
             b.copies(base,(dest,bits) -> {
                 b.read(dest);
                 if (b.settings.get(ToolParameters.FILL_ONLY) && !b.world.isAirBlock(dest)) return;
-                if (!b.filter(b.reflect(ground,bits),b.reflect(ground,bits))) return;
+                if ((sites & (1 << bits)) == 0) return;
                 b.plan.drops.add(new BrushPlan.Drop(dest,s,turn*90));
                 b.plan.checkSize(b.limits);
             });
@@ -76,14 +85,18 @@ final class StampBrush {
         BlockPos corner = base.add(-(size[0]-1)/2,0,-(size[2]-1)/2);
         for (int i=0; i<data.size(); i++) {
             b.sample();
-            if (data.skipped(i)) continue;
+            if (data.skipped(i) || data.code(i) == 0 && !b.settings.get(ToolParameters.INCLUDE_AIR)) continue;
             BlockPos local = data.offset(i);
             BlockPos dest = corner.add(turn == 0 ? local : rotation.offset(local,data.width,data.height,data.length));
             if (dest.getY() < 0 || dest.getY() > 255) continue;
             IBlockState state = StructureData.decode(data.code(i));
             try { state = rotation.state(state); }
             catch (RuntimeException unsupported) { continue; }
-            b.block(dest,state,data.tile(i),true,dest,ground);
+            final IBlockState rotated = state;
+            final net.minecraft.nbt.NBTTagCompound tile = data.tile(i);
+            b.copies(dest,(cell,bits) -> {
+                if ((sites & (1 << bits)) != 0) b.placeCell(cell,bits,rotated,tile,true);
+            });
         }
     }
 }

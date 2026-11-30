@@ -154,21 +154,25 @@ public final class BrushPlanner {
         if (state == null || pos.getY() < 0 || pos.getY() > 255) return;
         copies(pos,(dest,bits) -> {
             if (!filter(reflect(sample,bits),reflect(floor,bits))) return;
-            IBlockState before = surface.state(dest);
-            if (settings.get(FILL_ONLY) && !world.isAirBlock(dest)) return;
-            IBlockState oriented = state;
-            if (bits != 0) {
-                Orientation orientation = Orientation.IDENTITY;
-                for (int i = 0; i < 3; i++) if ((bits & (1 << i)) != 0) orientation = orientation.mirror(i);
-                try { oriented = orientation.state(state); }
-                catch (RuntimeException unsupported) { return; }
-            }
-            if (!limits.blocks.editable(before) || !limits.blocks.editable(oriented)) throw new Restricted();
-            // A later overlapping stamp can restore a cell to its original state.
-            if (oriented == before && (!exact || sameTile(dest,tile))) plan.blocks.remove(dest);
-            else plan.blocks.put(dest,new BrushPlan.Cell(oriented,tile,exact));
-            plan.checkSize(limits);
+            placeCell(dest,bits,state,tile,exact);
         });
+    }
+
+    void placeCell(BlockPos dest,int bits,IBlockState state,NBTTagCompound tile,boolean exact) {
+        IBlockState before = surface.state(dest);
+        if (settings.get(FILL_ONLY) && !world.isAirBlock(dest)) return;
+        IBlockState oriented = state;
+        if (bits != 0) {
+            Orientation orientation = Orientation.IDENTITY;
+            for (int i = 0; i < 3; i++) if ((bits & (1 << i)) != 0) orientation = orientation.mirror(i);
+            try { oriented = orientation.state(state); }
+            catch (RuntimeException unsupported) { return; }
+        }
+        if (!limits.blocks.editable(before) || !limits.blocks.editable(oriented)) throw new Restricted();
+        // A later overlapping stamp can restore a cell to its original state.
+        if (oriented == before && (!exact || sameTile(dest,tile))) plan.blocks.remove(dest);
+        else plan.blocks.put(dest,new BrushPlan.Cell(oriented,tile,exact));
+        plan.checkSize(limits);
     }
 
     private boolean sameTile(BlockPos pos, NBTTagCompound expected) {

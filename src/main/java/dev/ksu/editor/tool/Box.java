@@ -22,6 +22,15 @@ public final class Box {
         return min.add((max.getX() - min.getX()) / 2, (max.getY() - min.getY()) / 2, (max.getZ() - min.getZ()) / 2);
     }
 
+    public BlockPos contactCell(EnumFacing normal) {
+        BlockPos center = centerCell();
+        switch (normal.getAxis()) {
+            case X: return new BlockPos(normal == EnumFacing.EAST ? min.getX() : max.getX(),center.getY(),center.getZ());
+            case Y: return new BlockPos(center.getX(),normal == EnumFacing.UP ? min.getY() : max.getY(),center.getZ());
+            default: return new BlockPos(center.getX(),center.getY(),normal == EnumFacing.SOUTH ? min.getZ() : max.getZ());
+        }
+    }
+
     public Box centeredAt(BlockPos target) {
         BlockPos delta = target.subtract(centerCell());
         return new Box(min.add(delta), max.add(delta), volume.shape, volume.axis);

@@ -258,6 +258,13 @@ final class EditorDesk {
         if (preview.canMove()) {
             operations.row(tr("ksu.param.fill_only." + model.structureFillOnly()), "actions/next", ItemStack.EMPTY,
                     tr("ksu.param.fill_only.tip"), model.structureFillOnly(), model::toggleStructureFill);
+            if (!preview.kind.usesSource()) {
+                ToolSettings select = model.preferences.settings(Tool.SELECT);
+                ToolParameter.Toggle air = dev.ksu.editor.tool.ToolParameters.INCLUDE_AIR;
+                boolean value = select.get(air);
+                operations.row(tr(air.key()+"."+value),value ? "actions/confirm" : "actions/closed",ItemStack.EMPTY,
+                        tr(air.key()+".tip"),value,() -> select.set(air,!value));
+            }
             String axis = "XYZ".substring(preview.axis, preview.axis + 1);
             operations.row(tr("ksu.preview.axis", axis), "actions/axis", ItemStack.EMPTY, tr("ksu.preview.axisTip"),
                     false, () -> preview.axis = (preview.axis + 1) % 3);

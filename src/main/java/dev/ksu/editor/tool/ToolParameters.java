@@ -16,6 +16,11 @@ public final class ToolParameters {
     };
     public static final IntRange DIAMETER = new IntRange("diameter", 1, 1);
     public static final Toggle FILL_ONLY = new Toggle("fill_only", false);
+    public static final Toggle INCLUDE_AIR = new Toggle("include_air", false) {
+        @Override public boolean visible(ToolSettings settings) {
+            return settings.tool == Tool.SELECT || BrushOptions.stamps(settings);
+        }
+    };
     public static final Toggle ADJACENT = new Toggle("adjacent", true);
 
     public static final String FIXED = "fixed", CURSOR = "cursor";

@@ -112,7 +112,7 @@ final class StructureSession {
                     orientation.mappedAxis(region.volume.axis));
         }
 
-        ChangeSet plan(EntityPlayerMP player, BlockPos anchor, StructureData oriented, Orientation orientation, boolean fillOnly) {
+        ChangeSet plan(EntityPlayerMP player, BlockPos anchor, StructureData oriented, Orientation orientation, boolean fillOnly, boolean includeAir) {
             ChangeSet change = new ChangeSet();
             Map<BlockPos, BlockSnapshot> desired = new LinkedHashMap<>();
             if (source != null) {
@@ -146,7 +146,7 @@ final class StructureSession {
             if (kind != StructureAction.DELETE) {
                 for (int i = 0; i < oriented.size(); i++) {
                     BlockPos dest = anchor.add(oriented.offset(i));
-                    if (oriented.skipped(i)) continue;
+                    if (oriented.skipped(i) || source == null && !includeAir && oriented.code(i) == 0) continue;
                     ChangeSet.checkLocation(player, dest);
                     if (fillOnly && !player.world.isAirBlock(dest)) continue;
                     IBlockState state = StructureData.decode(oriented.code(i));

@@ -10,7 +10,7 @@ import static dev.ksu.editor.tool.ToolParameters.*;
 import dev.ksu.editor.tool.brush.BrushOptions;
 
 public enum Tool {
-    SELECT("select", true, false, null),
+    SELECT("select", true, false, null, INCLUDE_AIR),
     BRUSH("brush", false, true, RADIUS, BrushOptions.OPTIONS),
     LINE("line", true, LineStroke.INSTANCE, LineStroke.OPTIONS),
     PEN("pen", false, PenStroke.INSTANCE, PenStroke.OPTIONS);

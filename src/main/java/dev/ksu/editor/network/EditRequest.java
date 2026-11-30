@@ -45,7 +45,8 @@ public final class EditRequest implements IMessage {
     public net.minecraft.util.EnumFacing face;
     public int faceOffset;
     public BrushDab dab;
-    public boolean fillOnly;
+    public boolean fillOnly, includeAir;
+    public net.minecraft.util.EnumFacing placementFace = net.minecraft.util.EnumFacing.UP;
     public int stage;
     public Orientation orientation = Orientation.IDENTITY;
     public StructureData data;
@@ -92,7 +93,8 @@ public final class EditRequest implements IMessage {
             if (operation == StructureAction.CONFIRM) {
                 buf.writeLong(a.toLong());
                 orientation.write(buf);
-                buf.writeBoolean(fillOnly);
+                buf.writeBoolean(fillOnly).writeBoolean(includeAir).writeByte(placementFace.getIndex());
+                writeMask(buf);
             }
             if (operation == StructureAction.IMPORT) data.write(buf);
         }
@@ -101,8 +103,8 @@ public final class EditRequest implements IMessage {
         if (action == Action.VIEW) buf.writeLong(a.toLong()).writeByte(viewDistance);
         if (action == Action.APPLY) {
             buf.writeByte(settings.tool.ordinal()).writeLong(a.toLong()).writeLong(b.toLong())
-                .writeInt(material).writeByte(mask.ordinal()).writeInt(maskBlocks.size());
-            for (int id : maskBlocks) buf.writeInt(id);
+                .writeInt(material);
+            writeMask(buf);
             PacketBuffer packet = new PacketBuffer(buf);
             if (settings.tool == Tool.BRUSH) dab.write(packet);
             if (profile != null) {
@@ -134,6 +136,9 @@ public final class EditRequest implements IMessage {
                     a = BlockPos.fromLong(buf.readLong());
                     orientation = Orientation.read(buf);
                     fillOnly = buf.readBoolean();
+                    includeAir = buf.readBoolean();
+                    placementFace = net.minecraft.util.EnumFacing.VALUES[buf.readUnsignedByte()];
+                    readMask(buf);
                 }
                 if (operation == StructureAction.IMPORT) data = StructureData.readImport(buf, limits);
             } catch (IllegalArgumentException | IndexOutOfBoundsException malformed) {
@@ -159,17 +164,7 @@ public final class EditRequest implements IMessage {
                 a = BlockPos.fromLong(buf.readLong());
                 b = BlockPos.fromLong(buf.readLong());
                 material = buf.readInt();
-                code = buf.readUnsignedByte();
-                if (code >= Mask.values().length) return;
-                mask = Mask.values()[code];
-                int count = buf.readInt();
-                if (count < 0 || count > buf.readableBytes() / Integer.BYTES) return;
-                Set<Integer> ids = new LinkedHashSet<>();
-                for (int i = 0; i < count; i++) {
-                    int id = buf.readInt();
-                    if (id < 0 || !ids.add(id)) return;
-                }
-                maskBlocks = Collections.unmodifiableSet(ids);
+                readMask(buf);
                 PacketBuffer packet = new PacketBuffer(buf);
                 if (tool == Tool.BRUSH) dab = BrushDab.read(packet,limits);
                 profile = null;
@@ -284,9 +279,27 @@ public final class EditRequest implements IMessage {
         penPath = path;
     }
 
+    private void writeMask(ByteBuf buf) {
+        buf.writeByte(mask.ordinal()).writeInt(maskBlocks.size());
+        for (int id : maskBlocks) buf.writeInt(id);
+    }
+
+    private void readMask(ByteBuf buf) {
+        int code = buf.readUnsignedByte(), count = buf.readInt();
+        if (code >= Mask.values().length || count < 0 || count > buf.readableBytes()/4)
+            throw new IllegalArgumentException("mask");
+        mask = Mask.values()[code];
+        Set<Integer> ids = new LinkedHashSet<>();
+        for (int i=0; i<count; i++) {
+            int id = buf.readInt();
+            if (id < 0 || !ids.add(id)) throw new IllegalArgumentException("mask block");
+        }
+        maskBlocks = Collections.unmodifiableSet(ids);
+    }
+
     private static ToolSettings readSettings(Tool tool, PacketBuffer packet) {
         int count = packet.readVarInt();
-        if (count < tool.parameters.size() - 2 || count > tool.parameters.size()) return null;
+        if (count < 0 || count > tool.parameters.size()) return null;
         Map<String, ToolParameter<?>> remaining = new HashMap<>();
         for (ToolParameter<?> p : tool.parameters) remaining.put(p.id, p);
         ToolSettings result = new ToolSettings(tool);
@@ -295,6 +308,7 @@ public final class EditRequest implements IMessage {
             if (p == null) return null;
             result.parse(p, packet.readString(ToolParameter.MAX_TOKEN_LENGTH));
         }
+        remaining.remove(dev.ksu.editor.tool.ToolParameters.INCLUDE_AIR.id);
         remaining.remove(BrushShape.PARAMETER.id);
         remaining.remove(dev.ksu.editor.tool.ToolParameters.FILL_ONLY.id);
         return remaining.isEmpty() && !packet.isReadable() && result.ready() ? result : null;

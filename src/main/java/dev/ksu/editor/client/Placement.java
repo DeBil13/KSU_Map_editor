@@ -19,14 +19,11 @@ final class Placement {
         centerAt(adjacent);
     }
 
-    private int offset(EnumFacing.Axis axis, int size) {
-        if (surface == null || surface.getAxis() != axis) return (size-1)/2;
-        return surface.getAxisDirection() == EnumFacing.AxisDirection.POSITIVE ? 0 : size-1;
-    }
+    EnumFacing normal() { return surface == null ? EnumFacing.UP : surface; }
 
     private BlockPos pivotOffset() {
-        return new BlockPos(offset(EnumFacing.Axis.X,shape.width),
-                offset(EnumFacing.Axis.Y,shape.height),offset(EnumFacing.Axis.Z,shape.length));
+        dev.ksu.editor.tool.Box bounds = shape.bounds(BlockPos.ORIGIN);
+        return surface == null ? bounds.centerCell() : bounds.contactCell(surface);
     }
 
     Placement(EditorReply reply) {

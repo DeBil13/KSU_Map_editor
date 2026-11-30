@@ -303,6 +303,10 @@ final class EditorModel {
             r.a = placement.origin;
             r.orientation = placement.orientation;
             r.fillOnly = structureFillOnly();
+            r.includeAir = preferences.settings(Tool.SELECT).get(INCLUDE_AIR);
+            r.placementFace = placement.normal();
+            r.mask = mask;
+            r.maskBlocks = maskBlocks;
         } else {
             cancelPathDrag();
             cancelGesture();

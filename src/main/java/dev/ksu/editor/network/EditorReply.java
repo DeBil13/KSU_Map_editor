@@ -13,7 +13,7 @@ public final class EditorReply implements IMessage {
     public enum Result {
         OPENED, CLOSED, DENIED, SELECTED, CLEARED, CHANGED, UNDONE, REDONE,
         NO_CHANGE, INVALID, LIMIT, RANGE, UNLOADED, PROTECTED, CONFLICT, EMPTY, BUSY, MATERIAL,
-        NO_SELECTION, NO_CLIP, BLOCK_DATA, STALE, ORIENTATION, STAGED, COPIED, EXPORT_READY, CANCELLED;
+        NO_SELECTION, NO_CLIP, BLOCK_DATA, STALE, ORIENTATION, STAGED, COPIED, EXPORT_READY, CANCELLED, MASKED;
         public String key() { return "ksu.result." + name().toLowerCase(Locale.ROOT); }
     }
 

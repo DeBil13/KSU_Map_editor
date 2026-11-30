@@ -105,8 +105,12 @@ final class WorldOverlay {
         if (m.selection != null) outline(handles.displayed(m.selection), origin, 0.25f, 0.84f, 0.76f);
         if (m.placement != null) {
             Placement p = m.placement;
-            ghost.draw(p, origin, m.structureFillOnly());
-            if (p.canMove()) outline(p.shape.bounds(p.origin), origin, 0.42f, 1f, 0.53f);
+            boolean allowed = p.kind.usesSource() || m.mask == dev.ksu.editor.tool.Mask.OFF || m.mask.accepts(
+                    net.minecraft.block.Block.getIdFromBlock(mc.world.getBlockState(p.shape.bounds(p.origin)
+                            .contactCell(p.normal()).offset(p.normal().getOpposite())).getBlock()),m.maskBlocks);
+            if (allowed) ghost.draw(p, origin, m.structureFillOnly(),
+                    m.preferences.settings(Tool.SELECT).get(dev.ksu.editor.tool.ToolParameters.INCLUDE_AIR));
+            if (p.canMove() && allowed) outline(p.shape.bounds(p.origin), origin, 0.42f, 1f, 0.53f);
             else outline(p.shape.bounds(p.origin), origin, 1f, 0.31f, 0.28f);
             if (target != null && p.canMove()) {
                 BlockPos at = hover.getBlockPos().offset(hover.sideHit);

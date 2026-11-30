@@ -389,3 +389,7 @@ ksu.files.missingTip=These block IDs or states are unavailable. Skip them to kee
 ksu.files.cancel=Cancel
 ksu.files.skip=Skip missing
 ksu.ui.scale=UI scale: %s×
+ksu.param.include_air.true=Include air
+ksu.param.include_air.false=Include air
+ksu.param.include_air.tip=Schematic air clears existing blocks in replace mode.
+ksu.result.masked=The placement support is excluded by the mask.

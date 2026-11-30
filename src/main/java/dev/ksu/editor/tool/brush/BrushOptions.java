@@ -28,7 +28,7 @@ public final class BrushOptions {
         @Override public boolean visible(ToolSettings settings) { return mode(settings, "scatter"); }
     };
     public static final ToolParameter<?>[] OPTIONS = {MODE, STRENGTH, FORM, STEP, SMOOTHING, HEIGHT_SOURCE, HEIGHT,
-            FEATHER, MIN_SLOPE, MAX_SLOPE, MIRROR, ENTITY_GROUP, SPACING, SELECTION_SCOPE};
+            FEATHER, MIN_SLOPE, MAX_SLOPE, MIRROR, ENTITY_GROUP, SPACING, SELECTION_SCOPE, INCLUDE_AIR};
 
     public static boolean mode(ToolSettings settings, String id) { return id.equals(settings.get(MODE)); }
     public static boolean stamps(ToolSettings settings) { return mode(settings, "stamp") || mode(settings, "scatter"); }

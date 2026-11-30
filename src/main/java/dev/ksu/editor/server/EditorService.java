@@ -189,7 +189,14 @@ public final class EditorService {
                 StructureData oriented;
                 try { oriented = draft.kind == StructureAction.DELETE ? draft.original : draft.original.transformed(r.orientation); }
                 catch (IllegalArgumentException unsupported) { throw new EditFailure(Result.ORIENTATION); }
-                ChangeSet changes = draft.plan(player, r.a, oriented, r.orientation, r.fillOnly);
+                if (!draft.kind.usesSource() && r.mask != Mask.OFF) {
+                    net.minecraft.util.math.BlockPos support = oriented.bounds(r.a).contactCell(r.placementFace)
+                            .offset(r.placementFace.getOpposite());
+                    ChangeSet.checkLocation(player,support);
+                    if (!r.mask.accepts(Block.getIdFromBlock(player.world.getBlockState(support).getBlock()),r.maskBlocks))
+                        throw new EditFailure(Result.MASKED);
+                }
+                ChangeSet changes = draft.plan(player, r.a, oriented, r.orientation, r.fillOnly, r.includeAir);
                 if (changes.size() > 0) s.apply(player, changes);
                 if (draft.kind == StructureAction.CUT || draft.kind == StructureAction.IMPORT) {
                     structures.clipboard = draft.original;
