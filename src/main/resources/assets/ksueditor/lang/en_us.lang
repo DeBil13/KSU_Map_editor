@@ -396,3 +396,7 @@ ksu.result.masked=The placement support is excluded by the mask.
 ksu.result.conflict.at=Block changed at %s, %s, %s
 ksu.result.write_failed=World rejected the block change
 ksu.result.write_failed.at=World rejected the block at %s, %s, %s
+ksu.param.paint_on_blocks=Paint on blocks
+ksu.param.paint_on_blocks.true=Paint on blocks
+ksu.param.paint_on_blocks.false=Paint on blocks
+ksu.param.paint_on_blocks.tip=Place one layer against the selected face. The mask checks the supporting block.

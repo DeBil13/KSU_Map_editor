@@ -158,6 +158,18 @@ public final class BrushPlanner {
         });
     }
 
+    void paintOnSurface(BlockPos pos, BlockPos skin) {
+        IBlockState material = material(pos);
+        if (material == null) return;
+        copies(pos,(dest,bits) -> {
+            BlockPos support = reflect(skin,bits);
+            if (!filter(support,support) || world.isAirBlock(support)) return;
+            read(dest);
+            if (!world.isAirBlock(dest) || !material.getBlock().canPlaceBlockAt(world,dest)) return;
+            placeCell(dest,bits,material,null,false);
+        });
+    }
+
     void placeCell(BlockPos dest,int bits,IBlockState state,NBTTagCompound tile,boolean exact) {
         IBlockState before = surface.state(dest);
         if (settings.get(FILL_ONLY) && !world.isAirBlock(dest)) return;
@@ -168,6 +180,9 @@ public final class BrushPlanner {
             try { oriented = orientation.state(state); }
             catch (RuntimeException unsupported) { return; }
         }
+        // Vanilla checks bushes on a later world tick. Do not queue unsupported plants in a volumetric dab.
+        if (mode.equals("paint") && oriented.getBlock() instanceof net.minecraft.block.BlockBush
+                && !((net.minecraft.block.BlockBush) oriented.getBlock()).canBlockStay(world,dest,oriented)) return;
         if (!limits.blocks.editable(before) || !limits.blocks.editable(oriented)) throw new Restricted();
         // A later overlapping stamp can restore a cell to its original state.
         if (oriented == before && (!exact || sameTile(dest,tile))) plan.blocks.remove(dest);

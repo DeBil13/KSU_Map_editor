@@ -20,7 +20,7 @@ public final class BrushRegion {
         boolean directional = mode(settings,"paint") || mode(settings,"extrude") || mode(settings,"inset");
         EnumFacing face = directional ? hit : EnumFacing.UP;
         axis = face.getAxis().ordinal();
-        boolean adding = mode(settings,"raise") || mode(settings,"extrude") || mode(settings,"paint") && settings.get(FILL_ONLY);
+        boolean adding = mode(settings,"raise") || mode(settings,"extrude") || mode(settings,"paint") && (settings.get(PAINT_ON_BLOCKS) || settings.get(FILL_ONLY));
         // A single layer applied outwards occupies the adjacent cell, including a radius-zero dab.
         center = adding && (footprint.flat || footprint.radius == 0) ? target.offset(face) : target;
         int sign = face.getAxisDirection().getOffset();

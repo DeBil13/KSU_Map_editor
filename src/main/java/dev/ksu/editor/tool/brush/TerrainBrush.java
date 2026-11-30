@@ -24,10 +24,16 @@ final class TerrainBrush {
         int depth = brush.footprint.depth(distance);
 
         boolean paint = brush.mode.equals("paint");
-        boolean outward = brush.mode.equals("extrude") || paint && brush.settings.get(FILL_ONLY);
+        boolean onBlocks = paint && brush.settings.get(BrushOptions.PAINT_ON_BLOCKS);
+        boolean outward = onBlocks || brush.mode.equals("extrude") || paint && brush.settings.get(FILL_ONLY);
         int search = brush.limits.bound(Limits.SEARCH, depth);
         BlockPos skin = skin(point,face,search,outward);
         if (skin == null) return;
+        if (onBlocks) {
+            BlockPos dest = skin.offset(face);
+            if (dest.getY() >= 0 && dest.getY() <= 255) brush.paintOnSurface(dest,skin);
+            return;
+        }
         int length = paint ? (int)Math.min(Integer.MAX_VALUE, 2L * depth - 1) : layers(distance);
         EnumFacing direction = outward ? face : face.getOpposite();
         IBlockState soil = brush.surface.state(skin);

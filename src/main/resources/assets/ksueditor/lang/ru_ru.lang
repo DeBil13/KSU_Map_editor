@@ -396,3 +396,7 @@ ksu.result.masked=Маска исключает блок под опорной �
 ksu.result.conflict.at=Блок изменился в точке %s, %s, %s
 ksu.result.write_failed=Мир отклонил изменение блока
 ksu.result.write_failed.at=Мир отклонил запись блока в точке %s, %s, %s
+ksu.param.paint_on_blocks=Рисовать на блоках
+ksu.param.paint_on_blocks.true=Рисовать на блоках
+ksu.param.paint_on_blocks.false=Рисовать на блоках
+ksu.param.paint_on_blocks.tip=Поставить один слой на выбранную грань. Маска проверяет опорный блок.
