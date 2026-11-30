@@ -27,6 +27,31 @@ public class PlacementTest {
         assertEquals(reply.anchor, new Placement(reply).origin);
     }
 
+    @Test public void allSixContactFacesStayFlushAfterRotation() {
+        net.minecraft.init.Bootstrap.register();
+        BlockPos block = new BlockPos(-17,60,30);
+        for (net.minecraft.util.EnumFacing normal : net.minecraft.util.EnumFacing.VALUES) {
+            EditorReply reply = new EditorReply();
+            reply.operation = StructureAction.PASTE;
+            reply.data = new StructureData(4,3,2,new char[24]);
+            reply.anchor = block;
+            Placement placement = new Placement(reply);
+            BlockPos contact = block.offset(normal);
+            placement.attach(contact,normal);
+            for (int turn=0; turn<4; turn++) {
+                placement.change(Orientation.IDENTITY.rotate(0,turn));
+                assertEquals(contact,placement.center());
+                dev.ksu.editor.tool.Box box = placement.shape.bounds(placement.origin);
+                assertTrue(box.contains(contact));
+                assertFalse(box.contains(block));
+                BlockPos middle = box.centerCell();
+                if (normal.getXOffset()==0) assertEquals(middle.getX(),contact.getX());
+                if (normal.getYOffset()==0) assertEquals(middle.getY(),contact.getY());
+                if (normal.getZOffset()==0) assertEquals(middle.getZ(),contact.getZ());
+            }
+        }
+    }
+
     @Test public void confirmationTransmitsPlacementModeAndOrigin() {
         EditRequest request = new EditRequest(EditRequest.Action.STRUCTURE, 42);
         request.operation = StructureAction.CONFIRM;

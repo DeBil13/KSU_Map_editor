@@ -62,6 +62,15 @@ public class EditorPreferencesTest {
         assertEquals(0.25, restored.speed(), 0);
     }
 
+    @Test public void editorScalePersistsAndFitsAfterWindowResize() throws Exception {
+        File file = temp.newFile("scale.cfg");
+        EditorPreferences prefs = new EditorPreferences(file);
+        prefs.cycleScale(1920,1080);
+        assertEquals(3,new EditorPreferences(file).scale(1920,1080));
+        assertEquals(1,prefs.scale(640,320));
+        assertEquals(3,prefs.scale(1920,1080));
+    }
+
     @Test public void toolOptionsKeepIndependentValuesAcrossEditorSessions() throws Exception {
         File file = temp.newFile("options.cfg");
         EditorPreferences preferences = new EditorPreferences(file);

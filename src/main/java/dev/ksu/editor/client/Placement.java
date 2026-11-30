@@ -3,6 +3,7 @@ package dev.ksu.editor.client;
 import dev.ksu.editor.network.EditorReply;
 import dev.ksu.editor.structure.*;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.EnumFacing;
 
 final class Placement {
     final int id;
@@ -12,20 +13,20 @@ final class Placement {
     StructureData shape;
     BlockPos origin;
     int axis = 1;
-    private net.minecraft.util.EnumFacing surface;
-    void attach(BlockPos adjacent, net.minecraft.util.EnumFacing normal) {
+    private EnumFacing surface;
+    void attach(BlockPos adjacent, EnumFacing normal) {
         surface = normal;
         centerAt(adjacent);
     }
 
-    private int offset(net.minecraft.util.EnumFacing.Axis axis, int size) {
+    private int offset(EnumFacing.Axis axis, int size) {
         if (surface == null || surface.getAxis() != axis) return (size-1)/2;
-        return surface.getAxisDirection() == net.minecraft.util.EnumFacing.AxisDirection.POSITIVE ? 0 : size-1;
+        return surface.getAxisDirection() == EnumFacing.AxisDirection.POSITIVE ? 0 : size-1;
     }
 
     private BlockPos pivotOffset() {
-        return new BlockPos(offset(net.minecraft.util.EnumFacing.Axis.X,shape.width),
-                offset(net.minecraft.util.EnumFacing.Axis.Y,shape.height),offset(net.minecraft.util.EnumFacing.Axis.Z,shape.length));
+        return new BlockPos(offset(EnumFacing.Axis.X,shape.width),
+                offset(EnumFacing.Axis.Y,shape.height),offset(EnumFacing.Axis.Z,shape.length));
     }
 
     Placement(EditorReply reply) {

@@ -9,6 +9,8 @@ import dev.ksu.editor.structure.*;
 import java.io.IOException;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.network.INetHandler;
 import net.minecraft.util.math.RayTraceResult;
@@ -212,13 +214,13 @@ final class EditorScreen extends GuiScreen {
     }
 
     @Override public void drawScreen(int x, int y, float partialTicks) {
-        net.minecraft.client.gui.ScaledResolution vanilla = new net.minecraft.client.gui.ScaledResolution(mc);
-        net.minecraft.client.renderer.GlStateManager.pushMatrix();
+        ScaledResolution vanilla = new ScaledResolution(mc);
+        GlStateManager.pushMatrix();
         try {
-            net.minecraft.client.renderer.GlStateManager.scale(vanilla.getScaledWidth_double()/width,
+            GlStateManager.scale(vanilla.getScaledWidth_double()/width,
                     vanilla.getScaledHeight_double()/height,1);
             drawEditor(Mouse.getX()*width/mc.displayWidth,height-1-Mouse.getY()*height/mc.displayHeight);
-        } finally { net.minecraft.client.renderer.GlStateManager.popMatrix(); }
+        } finally { GlStateManager.popMatrix(); }
     }
 
     private void drawEditor(int x,int y) {
