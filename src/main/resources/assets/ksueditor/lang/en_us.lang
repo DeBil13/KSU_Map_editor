@@ -388,3 +388,4 @@ ksu.fs.liteVersion=Unsupported Litematica format version.
 ksu.files.missingTip=These block IDs or states are unavailable. Skip them to keep the existing world at their positions.
 ksu.files.cancel=Cancel
 ksu.files.skip=Skip missing
+ksu.brush.confirm=Apply brush stroke with %s. Esc cancels.

@@ -175,7 +175,7 @@ final class EditorScreen extends GuiScreen {
     private void updateHeldBrush(long nowMillis) {
         if (!Display.isActive() || !EditorKeys.held(EditorKeys.APPLY)) brushRepeat.stop();
         if (brushRepeat.due(nowMillis) && !model.pending && worldOverlay.hover != null) {
-            if (model.click(worldOverlay.hover)) brushRepeat.sent(nowMillis);
+            if (model.tool == Tool.BRUSH && model.placement == null && model.pick == EditorModel.Pick.NONE && model.click(worldOverlay.hover,true)) brushRepeat.sent(nowMillis);
             else brushRepeat.stop();
         }
     }
@@ -380,6 +380,10 @@ final class EditorScreen extends GuiScreen {
         if (EditorKeys.CONFIRM.isActiveAndMatches(code)
                 || code == Keyboard.KEY_NUMPADENTER && EditorKeys.CONFIRM.isSetToDefaultValue()) {
             if (model.placement != null) { model.structure(StructureAction.CONFIRM, null); return; }
+            if (model.brushTarget != null) {
+                if (model.confirmBrush() && EditorKeys.held(EditorKeys.APPLY)) brushRepeat.start(Minecraft.getSystemTime());
+                return;
+            }
             if (model.pathActive()) { model.applyPath(); return; }
         }
         if (model.tool == Tool.SELECT && !model.pending && model.placement == null && EditorKeys.EXTRUDE.isActiveAndMatches(code)) {
@@ -454,10 +458,8 @@ final class EditorScreen extends GuiScreen {
             }
         }
         if (apply) {
-            boolean brushGesture = model.tool.brush && model.placement == null && model.pick == EditorModel.Pick.NONE
-                    && model.settings().ready();
-            if (model.click(hit) || brushGesture && (hit == null || model.pending)) brushRepeat.start(Minecraft.getSystemTime());
-            else brushRepeat.stop();
+            brushRepeat.stop();
+            model.click(hit);
         } else if (model.placement != null) return;
         else if (EditorKeys.MATERIAL.isActiveAndMatches(code)) model.sample(EditorModel.Pick.MATERIAL, hit);
         else if (EditorKeys.MASK.isActiveAndMatches(code)) model.sample(EditorModel.Pick.MASK, hit);

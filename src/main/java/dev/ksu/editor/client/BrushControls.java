@@ -19,6 +19,10 @@ final class BrushControls extends ClientToolControls {
     }
 
     @Override void header(FloatingPanel p, EditorModel m, Consumer<EditorDialog.Mode> dialog) {
+        if (m.brushTarget != null) {
+            p.tile("actions/confirm",ItemStack.EMPTY,tr("ksu.brush.confirm",EditorKeys.CONFIRM.getDisplayName()),true,m::confirmBrush);
+            p.tile("actions/closed",ItemStack.EMPTY,tr("ksu.op.cancel"),false,m::cancelGesture);
+        }
         for (Page page : Page.values()) {
             if (page == Page.RESOURCES && !BrushOptions.stamps(m.settings()) && !BrushOptions.mode(m.settings(),"paint")
                     && !BrushOptions.mode(m.settings(),"biome")) continue;

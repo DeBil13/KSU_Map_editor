@@ -31,11 +31,13 @@ final class BrushPreview {
     private BrushPlan plan;
 
     void draw(EditorScreen screen, BlockPreview blocks, BlockPos target, Vec3d camera) {
-        if (target == null || screen.worldOverlay.hover == null) return;
         EditorModel m = screen.model;
+        net.minecraft.util.math.RayTraceResult hit = m.brushTarget == null ? screen.worldOverlay.hover : m.brushTarget;
+        if (m.brushTarget != null) target = m.brushTarget.getBlockPos();
+        if (target == null || hit == null) return;
         ToolSettings s = m.settings();
         BrushWorkspace b = m.brush;
-        EnumFacing side = screen.worldOverlay.hover.sideHit;
+        EnumFacing side = hit.sideHit;
         World world = Minecraft.getMinecraft().world;
         long now = world.getTotalWorldTime() / 5, detail = BlockPreview.budget();
         if (!target.equals(anchor) || side != face || selection != m.selection || mask != m.mask || samples != m.maskBlocks

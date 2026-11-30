@@ -388,3 +388,4 @@ ksu.fs.liteVersion=Неподдерживаемая версия формата 
 ksu.files.missingTip=Эти ID или состояния блоков недоступны. При пропуске блоки мира на их месте сохранятся.
 ksu.files.cancel=Отмена
 ksu.files.skip=Пропустить
+ksu.brush.confirm=Применить мазок — %s. Esc — отменить.
