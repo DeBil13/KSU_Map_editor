@@ -73,7 +73,8 @@ final class BlockSnapshot {
         IBlockState previous = world.getBlockState(pos);
         // Detach inventories before breakBlock can spill the contents already stored in history.
         if (world.getTileEntity(pos) != null) world.removeTileEntity(pos);
-        if (state != previous && !world.setBlockState(pos, state, 2)) throw new EditFailure(Result.CONFLICT);
+        if (state != previous && !world.setBlockState(pos, state, 2) && world.getBlockState(pos) != state)
+            throw new EditFailure(Result.WRITE_FAILED,pos);
         if (replacement != null) {
             world.setTileEntity(pos, replacement);
             replacement.markDirty();

@@ -13,7 +13,7 @@ public final class EditorReply implements IMessage {
     public enum Result {
         OPENED, CLOSED, DENIED, SELECTED, CLEARED, CHANGED, UNDONE, REDONE,
         NO_CHANGE, INVALID, LIMIT, RANGE, UNLOADED, PROTECTED, CONFLICT, EMPTY, BUSY, MATERIAL,
-        NO_SELECTION, NO_CLIP, BLOCK_DATA, STALE, ORIENTATION, STAGED, COPIED, EXPORT_READY, CANCELLED, MASKED;
+        NO_SELECTION, NO_CLIP, BLOCK_DATA, STALE, ORIENTATION, STAGED, COPIED, EXPORT_READY, CANCELLED, MASKED, WRITE_FAILED;
         public String key() { return "ksu.result." + name().toLowerCase(Locale.ROOT); }
     }
 
@@ -26,7 +26,7 @@ public final class EditorReply implements IMessage {
     public boolean clipboard;
     public StructureData data;
     public StructureAction operation;
-    public BlockPos anchor;
+    public BlockPos anchor, failureAt;
 
     public EditorReply() {}
     public EditorReply(Result result, long session, int dimension) {
@@ -39,6 +39,10 @@ public final class EditorReply implements IMessage {
         buf.writeByte(result.ordinal()).writeLong(session).writeInt(dimension).writeInt(count)
             .writeInt(undo).writeInt(redo).writeBoolean(selection != null);
         buf.writeBoolean(clipboard).writeInt(stage);
+        if (result == Result.CONFLICT || result == Result.WRITE_FAILED) {
+            buf.writeBoolean(failureAt != null);
+            if (failureAt != null) buf.writeLong(failureAt.toLong());
+        }
         if (result == Result.STAGED) {
             buf.writeByte(operation.ordinal()).writeLong(anchor.toLong());
             data.write(buf);
@@ -60,6 +64,8 @@ public final class EditorReply implements IMessage {
         boolean hasSelection = buf.readBoolean();
         clipboard = buf.readBoolean();
         stage = buf.readInt();
+        if ((result == Result.CONFLICT || result == Result.WRITE_FAILED) && buf.readBoolean())
+            failureAt = BlockPos.fromLong(buf.readLong());
         if (result == Result.STAGED) {
             operation = StructureAction.values()[buf.readUnsignedByte()];
             anchor = BlockPos.fromLong(buf.readLong());

@@ -134,7 +134,7 @@ final class StructureSession {
                     }
                     if (live.skipped(i)) { change.omit(from); continue; }
                     if (original.code(i) != live.code(i) || !java.util.Objects.equals(original.tile(i),live.tile(i)))
-                        throw new EditFailure(Result.CONFLICT);
+                        throw new EditFailure(Result.CONFLICT,from);
                     if (fillOnly && kind != StructureAction.DELETE) {
                         BlockPos dest = anchor.add(orientation.offset(offset, original.width, original.height, original.length));
                         ChangeSet.checkLocation(player, dest);

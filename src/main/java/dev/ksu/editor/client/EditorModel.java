@@ -89,6 +89,7 @@ final class EditorModel {
         if (reply.result == EditorReply.Result.SELECTED || reply.result == EditorReply.Result.CHANGED
                 || reply.result == EditorReply.Result.CLEARED) anchor = null;
         if (reply.result == EditorReply.Result.STAGED) note(reply.result.key(), EditorKeys.CONFIRM.getDisplayName());
+        else if (reply.failureAt != null) note(reply.result.key()+".at",reply.failureAt.getX(),reply.failureAt.getY(),reply.failureAt.getZ());
         else if (reply.result != EditorReply.Result.OPENED) note(reply.result.key(), reply.count);
     }
 

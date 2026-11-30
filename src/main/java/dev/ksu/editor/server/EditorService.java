@@ -140,7 +140,7 @@ public final class EditorService {
             s.apply(player, changes);
             send(player, s, changes.size() == 0 ? Result.NO_CHANGE : Result.CHANGED, s.id, changes.size());
         } catch (EditFailure e) {
-            send(player, s, e.reason, s.id, 0);
+            send(player,s,e.reason,s.id,0,null,e.pos);
         }
     }
 
@@ -217,7 +217,13 @@ public final class EditorService {
     }
 
     private void send(EntityPlayerMP player, Session s, Result result, long token, int count, StructureData data) {
+        send(player,s,result,token,count,data,null);
+    }
+
+    private void send(EntityPlayerMP player, Session s, Result result, long token, int count, StructureData data,
+                      net.minecraft.util.math.BlockPos failureAt) {
         EditorReply reply = new EditorReply(result, token, player.dimension);
+        reply.failureAt = failureAt;
         reply.count = count;
         reply.limits = ServerRules.current();
         if (s != null) {

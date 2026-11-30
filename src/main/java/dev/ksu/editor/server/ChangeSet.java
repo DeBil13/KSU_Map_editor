@@ -113,7 +113,7 @@ final class ChangeSet {
             BlockSnapshot expected = forward ? c.before : c.after;
             BlockSnapshot desired = forward ? c.after : c.before;
             try {
-                if (!expected.same(BlockSnapshot.capture(world,c.pos))) throw new EditFailure(Result.CONFLICT);
+                if (!expected.same(BlockSnapshot.capture(world,c.pos))) throw new EditFailure(Result.CONFLICT,c.pos);
                 desired.validate(player,c.pos);
             } catch (EditFailure failure) {
                 if (failure.reason != Result.BLOCK_DATA) throw failure;
@@ -132,16 +132,26 @@ final class ChangeSet {
         try {
             for (Change c : changes) {
                 currentChange = c;
-                if (!(forward ? c.before : c.after).same(BlockSnapshot.capture(world, c.pos)))
-                    throw new EditFailure(Result.CONFLICT);
+                // Work runs on the server thread. Earlier writes can update neighboring cells
+                // (e.g. removing a log marks leaves for decay) after the batch preflight.
+                ensureMutable(player,c.pos,world.getBlockState(c.pos));
+                net.minecraft.tileentity.TileEntity tile = world.getTileEntity(c.pos);
+                if (tile != null) BlockSnapshot.checkAccess(player,tile);
                 applied++;
                 (forward ? c.after : c.before).write(player, c.pos);
-                // Include default tile data and normalization performed by the block itself.
-                if (forward) c.after = BlockSnapshot.capture(world, c.pos);
-                else c.before = BlockSnapshot.capture(world, c.pos);
+            }
+            // Undo must compare against the state after all neighboring blocks finished updating.
+            List<BlockSnapshot> settled = new ArrayList<>(changes.size());
+            for (Change c : changes) {
+                currentChange = c;
+                settled.add(BlockSnapshot.capture(world,c.pos));
             }
             currentChange = null;
             if (brushChanges != null) brushChanges.apply(player,forward);
+            for (int i=0; i<changes.size(); i++) {
+                if (forward) changes.get(i).after = settled.get(i);
+                else changes.get(i).before = settled.get(i);
+            }
             return true;
         } catch (RuntimeException failure) {
             boolean restored = true;
@@ -151,6 +161,17 @@ final class ChangeSet {
                 catch (RuntimeException restoreFailure) {
                     restored = false;
                     org.apache.logging.log4j.LogManager.getLogger("ksueditor").error("Failed to restore block at {}",c.pos,restoreFailure);
+                }
+            }
+            // A callback may also have touched a planned cell that we had not reached yet.
+            for (int i=applied; applied > 0 && i<changes.size(); i++) {
+                Change c = changes.get(i);
+                BlockSnapshot original = forward ? c.before : c.after;
+                try {
+                    if (!original.same(BlockSnapshot.capture(world,c.pos))) original.write(player,c.pos);
+                } catch (RuntimeException restoreFailure) {
+                    restored = false;
+                    org.apache.logging.log4j.LogManager.getLogger("ksueditor").error("Failed to restore neighbor at {}",c.pos,restoreFailure);
                 }
             }
             if (!restored) throw new EditFailure(Result.BLOCK_DATA);

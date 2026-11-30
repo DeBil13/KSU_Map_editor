@@ -393,3 +393,6 @@ ksu.param.include_air.true=Учитывать воздух
 ksu.param.include_air.false=Учитывать воздух
 ksu.param.include_air.tip=Воздух внутри схемы очищает ячейки при размещении с заменой.
 ksu.result.masked=Маска исключает блок под опорной гранью.
+ksu.result.conflict.at=Блок изменился в точке %s, %s, %s
+ksu.result.write_failed=Мир отклонил изменение блока
+ksu.result.write_failed.at=Мир отклонил запись блока в точке %s, %s, %s

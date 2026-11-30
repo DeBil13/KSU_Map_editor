@@ -393,3 +393,6 @@ ksu.param.include_air.true=Include air
 ksu.param.include_air.false=Include air
 ksu.param.include_air.tip=Schematic air clears existing blocks in replace mode.
 ksu.result.masked=The placement support is excluded by the mask.
+ksu.result.conflict.at=Block changed at %s, %s, %s
+ksu.result.write_failed=World rejected the block change
+ksu.result.write_failed.at=World rejected the block at %s, %s, %s
