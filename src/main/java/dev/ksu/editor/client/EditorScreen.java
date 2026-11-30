@@ -377,6 +377,10 @@ final class EditorScreen extends GuiScreen {
         if (mc.currentScreen != this) return;
         int wheel = Mouse.getEventDWheel();
         if (wheel == 0) return;
+        if (isAltKeyDown()) {
+            model.preferences.changeSpeed(Integer.signum(wheel));
+            return;
+        }
         if (dialog != null && dialog.contains(Mouse.getEventX()*width/mc.displayWidth,height-1-Mouse.getEventY()*height/mc.displayHeight)) dialog.scroll(-Integer.signum(wheel));
         else if (desk.scroll(Mouse.getEventX()*width/mc.displayWidth,height-1-Mouse.getEventY()*height/mc.displayHeight,-Integer.signum(wheel))) return;
         else if (model.placement != null) return;
