@@ -23,39 +23,16 @@ public class TerrainBrushTest {
     @BeforeClass public static void bootstrap() { Bootstrap.register(); }
 
     private World terrain(ToIntBiFunction<Integer,Integer> height) {
-        return terrain(height, p -> Blocks.STONE);
-    }
-
-    private World terrain(ToIntBiFunction<Integer,Integer> height, java.util.function.Function<BlockPos,Block> solid) {
         return new World(null,null,new WorldProviderSurface(),null,false) {
             @Override protected IChunkProvider createChunkProvider() { return null; }
             @Override protected boolean isChunkLoaded(int x, int z, boolean empty) { return true; }
             @Override public int getHeight() { return 256; }
             @Override public IBlockState getBlockState(BlockPos p) {
-                return (p.getY() <= height.applyAsInt(p.getX(),p.getZ()) ? solid.apply(p) : Blocks.AIR).getDefaultState();
+                return (p.getY() <= height.applyAsInt(p.getX(),p.getZ()) ? Blocks.STONE : Blocks.AIR).getDefaultState();
             }
             @Override public net.minecraft.tileentity.TileEntity getTileEntity(BlockPos pos) { return null; }
             @Override public boolean isAirBlock(BlockPos p) { return getBlockState(p).getBlock() == Blocks.AIR; }
         };
-    }
-
-    @Test public void surfaceMaskPlantsGrassOnlyOnSelectedGround() {
-        World world = terrain((x,z) -> 64,p -> p.equals(HIT) ? Blocks.GRASS : Blocks.STONE);
-        EditRequest r = dab("circle","paint");
-        r.settings.set(FILL_ONLY,true);
-        r.mask = Mask.ONLY;
-        r.maskBlocks = java.util.Collections.singleton(Block.getIdFromBlock(Blocks.GRASS));
-        IBlockState grass = Blocks.TALLGRASS.getStateFromMeta(1);
-        r.material = Block.BLOCK_STATE_IDS.get(grass);
-        assertTrue(plan(world,r).blocks.isEmpty());
-        r.settings.set(SURFACE_MASK,true);
-        BrushPlan planted = plan(world,r);
-        assertEquals(java.util.Collections.singleton(HIT.up()),planted.blocks.keySet());
-        assertSame(grass,planted.blocks.get(HIT.up()).state);
-        r.mask = Mask.EXCEPT;
-        BrushPlan inverse = plan(world,r);
-        assertFalse(inverse.blocks.containsKey(HIT.up()));
-        assertTrue(inverse.blocks.containsKey(HIT.east().up()));
     }
 
     private BrushAssets stamp(char... codes) {

@@ -24,19 +24,16 @@ public final class BrushOptions {
     public static final IntRange SPACING = new IntRange("scatter_spacing", 1, 6) {
         @Override public boolean visible(ToolSettings settings) { return mode(settings, "scatter"); }
     };
-    public static final Toggle SURFACE_MASK = new Toggle("paint_surface_mask", false) {
-        @Override public boolean visible(ToolSettings settings) { return mode(settings, "paint"); }
-    };
     public static final Toggle SELECTION_SCOPE = new Toggle("scatter_selection", false) {
         @Override public boolean visible(ToolSettings settings) { return mode(settings, "scatter"); }
     };
     public static final ToolParameter<?>[] OPTIONS = {MODE, STRENGTH, FORM, STEP, SMOOTHING, HEIGHT_SOURCE, HEIGHT,
-            FEATHER, MIN_SLOPE, MAX_SLOPE, MIRROR, ENTITY_GROUP, SPACING, SELECTION_SCOPE, INCLUDE_AIR, SURFACE_MASK};
+            FEATHER, MIN_SLOPE, MAX_SLOPE, MIRROR, ENTITY_GROUP, SPACING, SELECTION_SCOPE, INCLUDE_AIR};
 
     public static boolean mode(ToolSettings settings, String id) { return id.equals(settings.get(MODE)); }
     public static boolean stamps(ToolSettings settings) { return mode(settings, "stamp") || mode(settings, "scatter"); }
     public static boolean filters(ToolParameter<?> p) {
-        return p == SURFACE_MASK || p == FEATHER || p == MIN_SLOPE || p == MAX_SLOPE || p == MIRROR || p == FILL_ONLY;
+        return p == FEATHER || p == MIN_SLOPE || p == MAX_SLOPE || p == MIRROR || p == FILL_ONLY;
     }
     private BrushOptions() {}
 }

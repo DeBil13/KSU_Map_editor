@@ -396,7 +396,3 @@ ksu.result.masked=Маска исключает блок под опорной �
 ksu.result.conflict.at=Блок изменился в точке %s, %s, %s
 ksu.result.write_failed=Мир отклонил изменение блока
 ksu.result.write_failed.at=Мир отклонил запись блока в точке %s, %s, %s
-ksu.param.paint_surface_mask=Источник маски
-ksu.param.paint_surface_mask.true=Маска по поверхности
-ksu.param.paint_surface_mask.false=Маска по ячейке
-ksu.param.paint_surface_mask.tip=Выберите блок для проверки маски при рисовании.

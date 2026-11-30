@@ -396,7 +396,3 @@ ksu.result.masked=The placement support is excluded by the mask.
 ksu.result.conflict.at=Block changed at %s, %s, %s
 ksu.result.write_failed=World rejected the block change
 ksu.result.write_failed.at=World rejected the block at %s, %s, %s
-ksu.param.paint_surface_mask=Mask source
-ksu.param.paint_surface_mask.true=Mask by surface
-ksu.param.paint_surface_mask.false=Mask by destination
-ksu.param.paint_surface_mask.tip=Choose the block sampled by the mask when painting.
