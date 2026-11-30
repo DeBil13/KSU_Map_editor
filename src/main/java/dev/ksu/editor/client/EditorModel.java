@@ -178,7 +178,7 @@ final class EditorModel {
         if (pending) return false;
         if (hit == null) { note("ksu.hint.miss"); return false; }
         if (placement != null) {
-            if (placement.canMove()) placement.centerAt(hit.getBlockPos().offset(hit.sideHit));
+            if (placement.canMove()) placement.attach(hit.getBlockPos().offset(hit.sideHit),hit.sideHit);
             return false;
         }
         if (pick != Pick.NONE) { sample(pick, hit); return false; }

@@ -17,6 +17,7 @@ final class SelectionHandles {
     private PathAxes.Axis moveAxis, hoverAxis;
     private Placement movingPlacement;
     private double start;
+    private Vec3d dragPivot;
     private int displacement;
 
     boolean dragging() { return active != null || moveAxis != null; }
@@ -46,7 +47,7 @@ final class SelectionHandles {
     void drawAxes(EditorModel m, WorldOverlay view, Vec3d camera, double scale, int x, int y) {
         Box box = movable(m);
         if (box != null && dragging()) box = preview;
-        Vec3d pivot = box == null ? null : new Vec3d(box.centerCell()).add(.5, .5, .5);
+        Vec3d pivot = box == null ? null : new Vec3d(m.placement == null ? box.centerCell() : m.placement.center()).add(.5,.5,.5);
         moveAxes.update(view, pivot, scale);
         hoverAxis = moveAxis == null ? moveAxes.pick(x, y) : moveAxis;
         if (pivot != null) {
@@ -63,12 +64,13 @@ final class SelectionHandles {
     boolean begin(EditorModel m, WorldOverlay view, int x, int y, double scale) {
         Box box = movable(m);
         if (box != null) {
-            moveAxes.update(view, new Vec3d(box.centerCell()).add(.5, .5, .5), scale);
+            moveAxes.update(view, new Vec3d(m.placement == null ? box.centerCell() : m.placement.center()).add(.5,.5,.5), scale);
             moveAxis = moveAxes.pick(x, y);
             if (moveAxis == null) return false;
             original = preview = box;
             movingPlacement = m.placement;
             displacement = 0;
+            dragPivot = new Vec3d(m.placement == null ? box.centerCell() : m.placement.center()).add(.5,.5,.5);
             start = offset(view, x, y);
             if (!Double.isFinite(start)) { cancel(); return false; }
             return true;
@@ -85,7 +87,7 @@ final class SelectionHandles {
     }
 
     private double offset(WorldOverlay view, int x, int y) {
-        if (moveAxis != null) return moveAxis.offset(new Vec3d(original.centerCell()).add(.5,.5,.5),
+        if (moveAxis != null) return moveAxis.offset(dragPivot,
                 view.unproject(x,y,0), view.unproject(x,y,.9f));
         return PathAxes.Axis.values()[active.getAxis().ordinal()].offset(original.faceCenter(active),
                 view.unproject(x, y, 0), view.unproject(x, y, .9f));

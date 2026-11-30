@@ -190,9 +190,9 @@ final class EditorScreen extends GuiScreen {
                 BlockPos focus = hit == null
                         ? new BlockPos(camera.eye.getPositionEyes(1).add(camera.eye.getLookVec().scale(8)))
                         : hit.getBlockPos().offset(hit.sideHit);
-                int below = (p.shape.height - 1) / 2;
-                int y = net.minecraft.util.math.MathHelper.clamp(focus.getY(), below, mc.world.getHeight() - p.shape.height + below);
-                p.centerAt(new BlockPos(focus.getX(), y, focus.getZ()));
+                p.attach(focus, hit == null ? net.minecraft.util.EnumFacing.UP : hit.sideHit);
+                if (hit == null) p.origin = new BlockPos(p.origin.getX(),
+                        net.minecraft.util.math.MathHelper.clamp(p.origin.getY(),0,mc.world.getHeight()-p.shape.height),p.origin.getZ());
             }
             desk.showOperations();
         } else if (reply.result == EditorReply.Result.EXPORT_READY) openDialog(EditorDialog.Mode.SAVE, reply.data);
