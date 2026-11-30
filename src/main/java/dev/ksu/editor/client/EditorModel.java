@@ -37,7 +37,6 @@ final class EditorModel {
     Box selection;
     boolean moveRegion;
     Placement placement;
-    RayTraceResult brushTarget;
     private final EnumMap<Tool, PathDraft> drafts = new EnumMap<>(Tool.class);
     final PathPreview stroke = new PathPreview();
     private PathDraft submittedDraft;
@@ -97,7 +96,6 @@ final class EditorModel {
 
     <T> void setParameter(ToolParameter<T> parameter, T value) {
         if (!settings().set(parameter, value)) return;
-        if (parameter == BrushOptions.MODE) brushTarget = null;
         if (parameter == ADJACENT || parameter == LineStroke.MODE) anchor = null;
         if (parameter == LineStroke.MODE) cancelPathDrag();
     }
@@ -112,15 +110,13 @@ final class EditorModel {
 
     boolean cancelGesture() {
         if (placement != null) { structure(StructureAction.CANCEL, null); return true; }
-        boolean hadGesture = anchor != null || pick != Pick.NONE || brushTarget != null;
-        brushTarget = null;
+        boolean hadGesture = anchor != null || pick != Pick.NONE;
         anchor = null;
         pick = Pick.NONE;
         return hadGesture;
     }
 
     void arm(Pick next) {
-        brushTarget = null;
         pick = pick == next ? Pick.NONE : next;
         noticeUntil = 0;
     }
@@ -178,16 +174,7 @@ final class EditorModel {
     }
 
     /** Returns true for a submitted terrain dab, allowing a held button to continue the stroke. */
-    boolean click(RayTraceResult hit) { return click(hit,false); }
-
-    boolean confirmBrush() {
-        if (brushTarget == null || pending || tool != Tool.BRUSH || placement != null) return false;
-        RayTraceResult hit = brushTarget;
-        brushTarget = null;
-        return click(hit,true);
-    }
-
-    boolean click(RayTraceResult hit, boolean confirmedStroke) {
+    boolean click(RayTraceResult hit) {
         if (pending) return false;
         if (hit == null) { note("ksu.hint.miss"); return false; }
         if (placement != null) {
@@ -211,10 +198,6 @@ final class EditorModel {
             if (BrushOptions.mode(settings(), "scatter")
                     && settings().get(BrushOptions.SELECTION_SCOPE) && selection == null) {
                 note("ksu.ui.noSelection");
-                return false;
-            }
-            if (!confirmedStroke) {
-                brushTarget = hit;
                 return false;
             }
             submit(brush.request(this, target, hit.sideHit, true));
@@ -375,7 +358,6 @@ final class EditorModel {
     String hint() {
         if (pick != Pick.NONE) return I18n.format("ksu.pick." + pick.name().toLowerCase(Locale.ROOT));
         if (Minecraft.getSystemTime() < noticeUntil) return notice;
-        if (brushTarget != null) return I18n.format("ksu.brush.confirm", EditorKeys.CONFIRM.getDisplayName());
         if (placement != null) return I18n.format(placement.canMove() ? "ksu.preview.place" : "ksu.preview.delete",
                 EditorKeys.CONFIRM.getDisplayName());
         if (pathActive()) {
