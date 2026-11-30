@@ -25,7 +25,16 @@ final class EditorPreferences {
     private final Configuration config;
     private final List<IBlockState> recent = new ArrayList<>();
     private final EnumMap<Tool, ToolSettings> tools = new EnumMap<>(Tool.class);
-    private int speed;
+    private int speed, preferredScale;
+    int scale(int displayWidth,int displayHeight) {
+        return Math.min(preferredScale,maxScale(displayWidth,displayHeight));
+    }
+    private int maxScale(int width,int height) { return Math.max(1,Math.min(4,Math.min(width/320,height/200))); }
+    void cycleScale(int width,int height) {
+        preferredScale = scale(width,height) % maxScale(width,height) + 1;
+        config.get("interface","scale",2).set(preferredScale);
+        config.save();
+    }
 
     EditorPreferences(Limits limits) {
         this(new File(Loader.instance().getConfigDir(), "ksu-editor-client.cfg"), limits);
@@ -48,6 +57,7 @@ final class EditorPreferences {
                 catch (IllegalArgumentException malformed) { /* Keep this field's default. */ }
             }
         }
+        preferredScale = config.getInt("scale","interface",2,1,4,"Editor pixels per UI unit");
         speed = config.getInt("speed", "camera", 2, 0, SPEEDS.length - 1, "");
         for (String entry : config.get("palette", "recent", new String[0]).getStringList()) {
             IBlockState state = decode(entry);

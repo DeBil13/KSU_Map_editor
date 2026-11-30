@@ -55,9 +55,16 @@ final class EditorScreen extends GuiScreen {
     }
 
     @Override public void initGui() {
+        updateDimensions();
         if (camera == null) camera = new EditorCamera(mc, model.limits.get(Limits.REACH));
         desk.refresh(width, height);
         if (dialog != null) dialog.layout(width, height);
+    }
+
+    private void updateDimensions() {
+        int factor = model.preferences.scale(mc.displayWidth,mc.displayHeight);
+        width = (mc.displayWidth + factor - 1)/factor;
+        height = (mc.displayHeight + factor - 1)/factor;
     }
 
     @Override public boolean doesGuiPauseGame() { return false; }
@@ -149,6 +156,8 @@ final class EditorScreen extends GuiScreen {
             mc.displayGuiScreen(null);
             return;
         }
+        updateDimensions();
+        if (dialog != null) dialog.layout(width,height);
         ticks++;
         boolean placingOnAxis = model.pathActive() && model.pick == EditorModel.Pick.NONE && !camera.looking
                 && worldOverlay.highlightedAxis != null && EditorKeys.PATH_EXTEND.getKeyModifier() == KeyModifier.SHIFT && isShiftKeyDown();
@@ -203,6 +212,16 @@ final class EditorScreen extends GuiScreen {
     }
 
     @Override public void drawScreen(int x, int y, float partialTicks) {
+        net.minecraft.client.gui.ScaledResolution vanilla = new net.minecraft.client.gui.ScaledResolution(mc);
+        net.minecraft.client.renderer.GlStateManager.pushMatrix();
+        try {
+            net.minecraft.client.renderer.GlStateManager.scale(vanilla.getScaledWidth_double()/width,
+                    vanilla.getScaledHeight_double()/height,1);
+            drawEditor(Mouse.getX()*width/mc.displayWidth,height-1-Mouse.getY()*height/mc.displayHeight);
+        } finally { net.minecraft.client.renderer.GlStateManager.popMatrix(); }
+    }
+
+    private void drawEditor(int x,int y) {
         updateHeldBrush(Minecraft.getSystemTime());
         int mx = camera.looking || dialog != null && dialog.contains(x,y) ? -1 : x, my = mx == -1 ? -1 : y;
         if (model.pathActive() && model.draft().extruding())

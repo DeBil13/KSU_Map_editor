@@ -389,3 +389,4 @@ ksu.files.missingTip=Эти ID или состояния блоков недос
 ksu.files.cancel=Отмена
 ksu.files.skip=Пропустить
 ksu.brush.confirm=Применить мазок — %s. Esc — отменить.
+ksu.ui.scale=Масштаб: %s×

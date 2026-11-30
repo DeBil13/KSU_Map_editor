@@ -138,6 +138,9 @@ final class EditorDesk {
 
         structureTools();
         manager.begin(tr("ksu.ui.windows"));
+        Minecraft mc = Minecraft.getMinecraft();
+        String scale = tr("ksu.ui.scale",model.preferences.scale(mc.displayWidth,mc.displayHeight));
+        manager.row(scale,"actions/next",ItemStack.EMPTY,scale,false,() -> model.preferences.cycleScale(mc.displayWidth,mc.displayHeight));
         for (FloatingPanel p : managed) {
             manager.row(tr("ksu.ui." + p.id), p.open ? "actions/confirm" : "actions/closed", ItemStack.EMPTY,
                     tr(p.open ? "ksu.window.hide" : "ksu.window.show", tr("ksu.ui." + p.id)), p.open, () -> {
