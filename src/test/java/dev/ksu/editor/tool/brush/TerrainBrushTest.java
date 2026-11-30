@@ -23,16 +23,64 @@ public class TerrainBrushTest {
     @BeforeClass public static void bootstrap() { Bootstrap.register(); }
 
     private World terrain(ToIntBiFunction<Integer,Integer> height) {
+        return terrain(height,p -> Blocks.STONE);
+    }
+
+    private World terrain(ToIntBiFunction<Integer,Integer> height,java.util.function.Function<BlockPos,Block> solid) {
         return new World(null,null,new WorldProviderSurface(),null,false) {
             @Override protected IChunkProvider createChunkProvider() { return null; }
             @Override protected boolean isChunkLoaded(int x, int z, boolean empty) { return true; }
             @Override public int getHeight() { return 256; }
             @Override public IBlockState getBlockState(BlockPos p) {
-                return (p.getY() <= height.applyAsInt(p.getX(),p.getZ()) ? Blocks.STONE : Blocks.AIR).getDefaultState();
+                return (p.getY() <= height.applyAsInt(p.getX(),p.getZ()) ? solid.apply(p) : Blocks.AIR).getDefaultState();
             }
             @Override public net.minecraft.tileentity.TileEntity getTileEntity(BlockPos pos) { return null; }
             @Override public boolean isAirBlock(BlockPos p) { return getBlockState(p).getBlock() == Blocks.AIR; }
         };
+    }
+
+    @Test public void spherePlantsOneLayerOnMaskedGroundWithEitherPlacementMode() {
+        World world = terrain((x,z) -> 64,p -> p.getX() < 1 ? Blocks.GRASS : Blocks.STONE);
+        EditRequest r = dab("sphere","paint");
+        r.settings.set(PAINT_ON_BLOCKS,true);
+        r.mask = Mask.ONLY;
+        r.maskBlocks = java.util.Collections.singleton(Block.getIdFromBlock(Blocks.GRASS));
+        IBlockState grass = Blocks.TALLGRASS.getStateFromMeta(1);
+        r.material = Block.BLOCK_STATE_IDS.get(grass);
+        for (boolean fill : new boolean[]{false,true}) {
+            r.settings.set(FILL_ONLY,fill);
+            BrushPlan result = plan(world,r);
+            assertSame(grass,result.blocks.get(HIT.up()).state);
+            assertTrue(result.blocks.keySet().stream().allMatch(p -> p.getY() == 65 && p.getX() < 1));
+        }
+        r.mask = Mask.EXCEPT;
+        assertTrue(plan(world,r).blocks.isEmpty()); // Stone passes the mask but cannot sustain grass.
+        r.material = Block.BLOCK_STATE_IDS.get(Blocks.PLANKS.getDefaultState());
+        BrushPlan inverse = plan(world,r);
+        assertTrue(inverse.blocks.containsKey(HIT.east().up()));
+        assertFalse(inverse.blocks.containsKey(HIT.up()));
+    }
+
+    @Test public void surfacePaintingFollowsTheHitFaceAndChecksMirroredSupport() {
+        World world = terrain((x,z) -> x <= 0 ? 80 : 50);
+        EditRequest r = dab("circle","paint");
+        r.dab.face = EnumFacing.EAST;
+        r.settings.set(PAINT_ON_BLOCKS,true);
+        r.settings.set(RADIUS,0);
+        r.settings.set(MIRROR,"x");
+        r.dab.pivot = HIT.east(4);
+        // The mirrored destination has no wall to paint on, even with the mask disabled.
+        assertEquals(java.util.Collections.singleton(HIT.east()),plan(world,r).blocks.keySet());
+    }
+
+    @Test public void ordinaryFilledSphereAlsoSkipsUnsupportedGrass() {
+        World world = terrain((x,z) -> 64,p -> Blocks.GRASS);
+        EditRequest r = dab("sphere","paint");
+        r.settings.set(FILL_ONLY,true);
+        r.material = Block.BLOCK_STATE_IDS.get(Blocks.TALLGRASS.getStateFromMeta(1));
+        BrushPlan result = plan(world,r);
+        assertTrue(result.blocks.containsKey(HIT.up()));
+        assertTrue(result.blocks.keySet().stream().allMatch(p -> p.getY() == 65));
     }
 
     private BrushAssets stamp(char... codes) {
