@@ -160,7 +160,8 @@ public final class BrushPlanner {
             if (bits != 0) {
                 Orientation orientation = Orientation.IDENTITY;
                 for (int i = 0; i < 3; i++) if ((bits & (1 << i)) != 0) orientation = orientation.mirror(i);
-                oriented = orientation.state(state);
+                try { oriented = orientation.state(state); }
+                catch (RuntimeException unsupported) { return; }
             }
             if (!limits.blocks.editable(before) || !limits.blocks.editable(oriented)) throw new Restricted();
             // A later overlapping stamp can restore a cell to its original state.
@@ -173,7 +174,8 @@ public final class BrushPlanner {
     private boolean sameTile(BlockPos pos, NBTTagCompound expected) {
         TileEntity current = world.getTileEntity(pos);
         if (expected == null || current == null) return current == null && expected == null;
-        return current.writeToNBT(new NBTTagCompound()).equals(StructureData.at(expected,pos));
+        try { return current.writeToNBT(new NBTTagCompound()).equals(StructureData.at(expected,pos)); }
+        catch (RuntimeException unreadable) { return true; } // Keep this cell, including its current tile.
     }
 
     private final Set<Long> biomeColumns = new HashSet<>();

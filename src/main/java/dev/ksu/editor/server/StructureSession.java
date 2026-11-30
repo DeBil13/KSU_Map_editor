@@ -45,13 +45,19 @@ final class StructureSession {
             ChangeSet.checkLocation(player, pos);
             IBlockState state = world.getBlockState(pos);
             if (!ServerRules.current().blocks.editable(state)) throw new EditFailure(Result.MATERIAL);
-            if (world.getTileEntity(pos) != null) {
-                BlockSnapshot snapshot = BlockSnapshot.capture(world, pos);
-                BlockSnapshot.checkAccess(player, world.getTileEntity(pos));
-                tiles.put(i, snapshot.tag);
-            }
-            try { blocks[i] = StructureData.encode(state); }
-            catch (IllegalArgumentException unsupported) { throw new EditFailure(Result.BLOCK_DATA); }
+            net.minecraft.tileentity.TileEntity tile = world.getTileEntity(pos);
+            if (tile != null) BlockSnapshot.checkAccess(player,tile);
+            try {
+                BlockSnapshot snapshot = BlockSnapshot.capture(world,pos);
+                snapshot.validate(player,pos);
+                char code = StructureData.encode(state);
+                StructureData.decode(code);
+                blocks[i] = code;
+                if (snapshot.tag != null) tiles.put(i,snapshot.tag);
+            } catch (EditFailure failure) {
+                if (failure.reason != Result.BLOCK_DATA) throw failure;
+                skipped.set(i);
+            } catch (RuntimeException unsupportedState) { skipped.set(i); }
         }
         return new StructureData(w, h, l, blocks, skipped, tiles);
     }
@@ -64,15 +70,20 @@ final class StructureSession {
             data = clipboard;
         } else if (kind == StructureAction.IMPORT && imported != null) {
             if (ServerRules.current().exceeds(Limits.VOLUME, imported.size())) throw new EditFailure(Result.LIMIT);
+            BitSet invalidTiles = new BitSet();
             for (int i = 0; i < imported.size(); i++) {
                 if (imported.skipped(i)) continue;
                 IBlockState state;
                 try { state = StructureData.decode(imported.code(i)); }
                 catch (RuntimeException invalid) { throw new EditFailure(Result.INVALID); }
                 if (!ServerRules.current().blocks.editable(state)) throw new EditFailure(Result.MATERIAL);
-                new BlockSnapshot(state, imported.tile(i)).validate(player, player.getPosition());
+                try { new BlockSnapshot(state, imported.tile(i)).validate(player, player.getPosition()); }
+                catch (EditFailure failure) {
+                    if (failure.reason != Result.BLOCK_DATA) throw failure;
+                    invalidTiles.set(i);
+                }
             }
-            data = imported;
+            data = imported.without(invalidTiles);
         } else throw new EditFailure(Result.INVALID);
         draft = new Draft(++sequence, kind, kind.usesSource() ? selection : null, data,
                 kind == StructureAction.PASTE ? clipboardRegion : kind.usesSource() ? selection : null);
@@ -102,12 +113,28 @@ final class StructureSession {
         }
 
         ChangeSet plan(EntityPlayerMP player, BlockPos anchor, StructureData oriented, Orientation orientation, boolean fillOnly) {
+            ChangeSet change = new ChangeSet();
             Map<BlockPos, BlockSnapshot> desired = new LinkedHashMap<>();
             if (source != null) {
-                if (!original.sameBlocks(capture(player, source))) throw new EditFailure(Result.CONFLICT);
+                StructureData live = capture(player, source);
                 for (int i = 0; i < original.size(); i++) {
-                    if (original.skipped(i)) continue;
                     BlockPos offset = original.offset(i);
+                    BlockPos from = source.min.add(offset);
+                    if (original.skipped(i)) {
+                        if (source.contains(from)) change.omit(from);
+                        continue;
+                    }
+                    if (kind != StructureAction.DELETE) {
+                        BlockPos local = orientation.offset(offset,original.width,original.height,original.length);
+                        change.link(from,anchor.add(local));
+                        if (oriented.skipped(oriented.index(local.getX(),local.getY(),local.getZ()))) {
+                            change.omit(from);
+                            continue;
+                        }
+                    }
+                    if (live.skipped(i)) { change.omit(from); continue; }
+                    if (original.code(i) != live.code(i) || !java.util.Objects.equals(original.tile(i),live.tile(i)))
+                        throw new EditFailure(Result.CONFLICT);
                     if (fillOnly && kind != StructureAction.DELETE) {
                         BlockPos dest = anchor.add(orientation.offset(offset, original.width, original.height, original.length));
                         ChangeSet.checkLocation(player, dest);
@@ -129,7 +156,6 @@ final class StructureSession {
                     desired.put(dest, new BlockSnapshot(state, oriented.tile(i)));
                 }
             }
-            ChangeSet change = new ChangeSet();
             for (Map.Entry<BlockPos, BlockSnapshot> entry : desired.entrySet())
                 change.put(player, entry.getKey(), entry.getValue());
             return change;

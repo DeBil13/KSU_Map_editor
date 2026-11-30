@@ -81,7 +81,9 @@ final class StampBrush {
             BlockPos dest = corner.add(turn == 0 ? local : rotation.offset(local,data.width,data.height,data.length));
             if (dest.getY() < 0 || dest.getY() > 255) continue;
             IBlockState state = StructureData.decode(data.code(i));
-            b.block(dest,turn == 0 ? state : rotation.state(state),data.tile(i),true,dest,ground);
+            try { state = rotation.state(state); }
+            catch (RuntimeException unsupported) { continue; }
+            b.block(dest,state,data.tile(i),true,dest,ground);
         }
     }
 }

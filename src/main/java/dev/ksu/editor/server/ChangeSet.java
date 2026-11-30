@@ -5,6 +5,11 @@ import dev.ksu.editor.tool.Box;
 import dev.ksu.editor.tool.Limits;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.ArrayDeque;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.util.math.BlockPos;
@@ -15,6 +20,30 @@ final class ChangeSet {
     private final List<Change> changes = new ArrayList<>();
 
     private BrushWorldChanges brushChanges;
+    private final Set<BlockPos> omitted = new HashSet<>();
+    private final Map<BlockPos,BlockPos> destinations = new HashMap<>(), sources = new HashMap<>();
+
+    void omit(BlockPos pos) { omitted.add(pos); }
+
+    void link(BlockPos from, BlockPos to) {
+        if (from.equals(to)) return;
+        destinations.put(from,to);
+        sources.put(to,from);
+    }
+
+    // Moving through an overlapping selection links all cells in the same chain.
+    private void prune() {
+        if (omitted.isEmpty()) return;
+        ArrayDeque<BlockPos> queue = new ArrayDeque<>(omitted);
+        while (!queue.isEmpty()) {
+            BlockPos p = queue.removeFirst();
+            BlockPos a = sources.get(p), b = destinations.get(p);
+            if (a != null && omitted.add(a)) queue.addLast(a);
+            if (b != null && omitted.add(b)) queue.addLast(b);
+        }
+        changes.removeIf(c -> omitted.contains(c.pos));
+        omitted.clear();
+    }
 
     static void checkLocation(EntityPlayerMP player, BlockPos pos) {
         WorldServer world = player.getServerWorld();
@@ -38,8 +67,20 @@ final class ChangeSet {
     }
 
     private void record(EntityPlayerMP player, BlockPos pos, BlockSnapshot desired) {
-        BlockSnapshot before = BlockSnapshot.capture(player.getServerWorld(), pos);
-        if (before.same(desired)) return;
+        WorldServer world = player.getServerWorld();
+        net.minecraft.tileentity.TileEntity tile = world.getTileEntity(pos);
+        if (tile != null) BlockSnapshot.checkAccess(player,tile);
+        BlockSnapshot before;
+        try {
+            before = BlockSnapshot.capture(world,pos);
+            if (before.same(desired)) return;
+            before.validate(player,pos);
+            desired.validate(player,pos);
+        } catch (EditFailure failure) {
+            if (failure.reason != Result.BLOCK_DATA) throw failure;
+            omit(pos);
+            return;
+        }
         if (!ServerRules.current().blocks.editable(desired.state)) throw new EditFailure(Result.MATERIAL);
         ensureMutable(player, pos, before.state);
         if (ServerRules.current().exceeds(Limits.BLOCKS, (long) changes.size() + 1)) throw new EditFailure(Result.LIMIT);
@@ -60,23 +101,37 @@ final class ChangeSet {
     int size() { return changes.size() + (brushChanges == null ? 0 : brushChanges.size()); }
 
     void apply(EntityPlayerMP player, boolean forward) {
+        prune();
+        while (!tryApply(player, forward)) prune();
+    }
+
+    private boolean tryApply(EntityPlayerMP player, boolean forward) {
         WorldServer world = player.getServerWorld();
         // Validate the entire stroke before touching the first block.
         for (Change c : changes) {
             checkLocation(player, c.pos);
             BlockSnapshot expected = forward ? c.before : c.after;
             BlockSnapshot desired = forward ? c.after : c.before;
-            if (!expected.same(BlockSnapshot.capture(world, c.pos))) throw new EditFailure(Result.CONFLICT);
+            try {
+                if (!expected.same(BlockSnapshot.capture(world,c.pos))) throw new EditFailure(Result.CONFLICT);
+                desired.validate(player,c.pos);
+            } catch (EditFailure failure) {
+                if (failure.reason != Result.BLOCK_DATA) throw failure;
+                omit(c.pos);
+                continue;
+            }
             ensureMutable(player, c.pos, expected.state);
             net.minecraft.tileentity.TileEntity current = world.getTileEntity(c.pos);
             if (current != null) BlockSnapshot.checkAccess(player, current);
-            desired.validate(player, c.pos);
             if (!ServerRules.current().blocks.editable(desired.state)) throw new EditFailure(Result.MATERIAL);
         }
 
+        prune();
         int applied = 0;
+        Change currentChange = null;
         try {
             for (Change c : changes) {
+                currentChange = c;
                 if (!(forward ? c.before : c.after).same(BlockSnapshot.capture(world, c.pos)))
                     throw new EditFailure(Result.CONFLICT);
                 applied++;
@@ -85,11 +140,23 @@ final class ChangeSet {
                 if (forward) c.after = BlockSnapshot.capture(world, c.pos);
                 else c.before = BlockSnapshot.capture(world, c.pos);
             }
+            currentChange = null;
             if (brushChanges != null) brushChanges.apply(player,forward);
+            return true;
         } catch (RuntimeException failure) {
+            boolean restored = true;
             for (int i = applied - 1; i >= 0; i--) {
                 Change c = changes.get(i);
-                (forward ? c.before : c.after).write(player, c.pos);
+                try { (forward ? c.before : c.after).write(player,c.pos); }
+                catch (RuntimeException restoreFailure) {
+                    restored = false;
+                    org.apache.logging.log4j.LogManager.getLogger("ksueditor").error("Failed to restore block at {}",c.pos,restoreFailure);
+                }
+            }
+            if (!restored) throw new EditFailure(Result.BLOCK_DATA);
+            if (currentChange != null && (!(failure instanceof EditFailure) || ((EditFailure)failure).reason == Result.BLOCK_DATA)) {
+                omit(currentChange.pos);
+                return false;
             }
             if (failure instanceof EditFailure) throw failure;
             throw new EditFailure(Result.BLOCK_DATA);

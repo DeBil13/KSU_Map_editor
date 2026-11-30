@@ -90,6 +90,19 @@ public final class StructureData {
         return tag == null ? null : tag.copy();
     }
 
+    public StructureData without(BitSet cells) {
+        if (cells.isEmpty()) return this;
+        char[] copy = blocks.clone();
+        BitSet holes = (BitSet)skipped.clone();
+        holes.or(cells);
+        Map<Integer,NBTTagCompound> kept = new HashMap<>(tiles);
+        for (int i=cells.nextSetBit(0); i>=0; i=cells.nextSetBit(i+1)) {
+            copy[i] = 0;
+            kept.remove(i);
+        }
+        return new StructureData(width,height,length,copy,holes,kept);
+    }
+
     public int size() { return blocks.length; }
     public boolean skipped(int index) { return skipped.get(index); }
     public int skippedCount() { return skipped.cardinality(); }
@@ -104,13 +117,19 @@ public final class StructureData {
         char[] result = new char[volume(dims[0], dims[1], dims[2])];
         BitSet omitted = new BitSet();
         Map<Integer, NBTTagCompound> moved = new HashMap<>();
-        Map<Character, Character> palette = new HashMap<>();
+        Map<Character, Integer> palette = new HashMap<>();
         for (int i = 0; i < blocks.length; i++) {
             BlockPos pos = orientation.offset(offset(i), width, height, length);
             int dest = (pos.getY() * dims[2] + pos.getZ()) * dims[0] + pos.getX();
-            if (tiles.containsKey(i)) moved.put(dest, tiles.get(i));
-            if (skipped.get(i)) omitted.set(dest);
-            else result[dest] = palette.computeIfAbsent(blocks[i], key -> encode(orientation.state(decode(key))));
+            int code = skipped.get(i) ? -1 : palette.computeIfAbsent(blocks[i], key -> {
+                try { return (int)encode(orientation.state(decode(key))); }
+                catch (RuntimeException unsupported) { return -1; }
+            });
+            if (code < 0) omitted.set(dest);
+            else {
+                result[dest] = (char)code;
+                if (tiles.containsKey(i)) moved.put(dest,tiles.get(i));
+            }
         }
         return new StructureData(dims[0], dims[1], dims[2], result, omitted, moved);
     }

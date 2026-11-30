@@ -272,7 +272,7 @@ final class EditorDesk {
         }
         command("confirm", true, StructureAction.CONFIRM);
         command("cancel", true, StructureAction.CANCEL);
-        int skipped = preview.original.skippedCount();
+        int skipped = preview.shape.skippedCount();
         if (skipped > 0) operations.row(tr("ksu.preview.skipped", skipped), null, ItemStack.EMPTY,
                 tr("ksu.files.blocksOnlyTip"), false, null);
     }

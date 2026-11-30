@@ -23,7 +23,12 @@ final class BlockSnapshot {
     static BlockSnapshot capture(WorldServer world, BlockPos pos) {
         IBlockState state = world.getBlockState(pos);
         TileEntity tile = world.getTileEntity(pos);
-        return new BlockSnapshot(state, tile == null ? null : tile.writeToNBT(new NBTTagCompound()));
+        if (tile == null) return new BlockSnapshot(state,null);
+        try {
+            NBTTagCompound tag = tile.writeToNBT(new NBTTagCompound());
+            if (tag == null || !tag.hasKey("id",8)) throw new EditFailure(Result.BLOCK_DATA);
+            return new BlockSnapshot(state,tag);
+        } catch (RuntimeException unreadable) { throw new EditFailure(Result.BLOCK_DATA); }
     }
 
     boolean same(BlockSnapshot other) {
@@ -38,7 +43,9 @@ final class BlockSnapshot {
     // Use the registered block's factory, never let an imported NBT id choose a tile class.
     private TileEntity create(EntityPlayerMP player, BlockPos pos) {
         WorldServer world = player.getServerWorld();
-        TileEntity tile = state.getBlock().createTileEntity(world, state);
+        TileEntity tile;
+        try { tile = state.getBlock().createTileEntity(world, state); }
+        catch (RuntimeException unsupported) { throw new EditFailure(Result.BLOCK_DATA); }
         if (tile == null) throw new EditFailure(Result.BLOCK_DATA);
         checkAccess(player, tile);
         tile.setWorld(world);
@@ -53,8 +60,11 @@ final class BlockSnapshot {
     }
 
     void validate(EntityPlayerMP player, BlockPos pos) {
-        if (state.getBlock().hasTileEntity(state)) create(player, pos);
-        else if (tag != null) throw new EditFailure(Result.BLOCK_DATA);
+        try {
+            if (state.getBlock().hasTileEntity(state)) create(player,pos);
+            else if (tag != null) throw new EditFailure(Result.BLOCK_DATA);
+        } catch (EditFailure failure) { throw failure; }
+        catch (RuntimeException invalidData) { throw new EditFailure(Result.BLOCK_DATA); }
     }
 
     void write(EntityPlayerMP player, BlockPos pos) {

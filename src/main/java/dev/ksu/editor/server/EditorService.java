@@ -138,7 +138,7 @@ public final class EditorService {
             ChangeSet changes = tool == Tool.BRUSH ? brush(player,s,r) : EditOperations.plan(player, s.selection, r);
             if (changes.size() == 0) throw new EditFailure(Result.NO_CHANGE);
             s.apply(player, changes);
-            send(player, s, Result.CHANGED, s.id, changes.size());
+            send(player, s, changes.size() == 0 ? Result.NO_CHANGE : Result.CHANGED, s.id, changes.size());
         } catch (EditFailure e) {
             send(player, s, e.reason, s.id, 0);
         }
@@ -286,6 +286,7 @@ public final class EditorService {
 
         void apply(EntityPlayerMP player, ChangeSet changes) {
             changes.apply(player, true);
+            if (changes.size() == 0) return;
             undo.addLast(changes);
             if (ServerRules.current().exceeds(Limits.HISTORY, undo.size())) undo.removeFirst();
             redo.clear();
@@ -297,7 +298,7 @@ public final class EditorService {
             if (change == null) throw new EditFailure(Result.EMPTY);
             change.apply(player, forward);
             from.removeLast();
-            (forward ? undo : redo).addLast(change);
+            if (change.size() > 0) (forward ? undo : redo).addLast(change);
             return change.size();
         }
     }
