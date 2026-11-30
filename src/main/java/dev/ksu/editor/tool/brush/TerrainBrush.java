@@ -31,6 +31,7 @@ final class TerrainBrush {
         int length = paint ? (int)Math.min(Integer.MAX_VALUE, 2L * depth - 1) : layers(distance);
         EnumFacing direction = outward ? face : face.getOpposite();
         IBlockState soil = brush.surface.state(skin);
+        boolean maskAtDestination = paint && !brush.settings.get(BrushOptions.SURFACE_MASK);
         for (int i=0; i<length; i++) {
             BlockPos dest = skin.offset(direction, outward ? i + 1 : i);
             if (dest.getY() < 0 || dest.getY() > 255 || !brush.region.contains(dest)) break;
@@ -39,7 +40,7 @@ final class TerrainBrush {
             if (outward != air) break;
             IBlockState fill = paint ? brush.material(dest) : outward ? soil : Blocks.AIR.getDefaultState();
             if (paint && fill == null) continue;
-            brush.block(dest, fill, null, false, paint ? dest : skin, skin);
+            brush.block(dest, fill, null, false, maskAtDestination ? dest : skin, skin);
         }
     }
 
