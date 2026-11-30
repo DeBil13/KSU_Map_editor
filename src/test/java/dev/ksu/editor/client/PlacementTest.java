@@ -56,6 +56,10 @@ public class PlacementTest {
         EditRequest request = new EditRequest(EditRequest.Action.STRUCTURE, 42);
         request.operation = StructureAction.CONFIRM;
         request.fillOnly = true;
+        request.includeAir = true;
+        request.mask = dev.ksu.editor.tool.Mask.ONLY;
+        request.maskBlocks = java.util.Collections.singleton(7);
+        request.placementFace = net.minecraft.util.EnumFacing.WEST;
         request.a = new BlockPos(-9, 12, -3);
         ByteBuf buf = Unpooled.buffer();
         try {
@@ -64,6 +68,10 @@ public class PlacementTest {
             restored.fromBytes(buf);
             assertEquals(request.operation, restored.operation);
             assertTrue(restored.fillOnly);
+            assertTrue(restored.includeAir);
+            assertEquals(request.mask,restored.mask);
+            assertEquals(request.maskBlocks,restored.maskBlocks);
+            assertEquals(request.placementFace,restored.placementFace);
             assertEquals(request.a, restored.a);
         } finally { buf.release(); }
     }

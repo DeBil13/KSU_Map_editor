@@ -30,8 +30,42 @@ public class TerrainBrushTest {
             @Override public IBlockState getBlockState(BlockPos p) {
                 return (p.getY() <= height.applyAsInt(p.getX(),p.getZ()) ? Blocks.STONE : Blocks.AIR).getDefaultState();
             }
+            @Override public net.minecraft.tileentity.TileEntity getTileEntity(BlockPos pos) { return null; }
             @Override public boolean isAirBlock(BlockPos p) { return getBlockState(p).getBlock() == Blocks.AIR; }
         };
+    }
+
+    private BrushAssets stamp(char... codes) {
+        dev.ksu.editor.structure.StructureData tree = new dev.ksu.editor.structure.StructureData(codes.length,1,1,codes);
+        return new BrushAssets(java.util.Collections.emptyList(),java.util.Collections.singletonList(
+                new BrushAssets.Stamp(tree,null,0,100,false,0,0,true,64)));
+    }
+
+    @Test public void airInOverlappingScatterStampsIsOptional() {
+        World world = terrain((x,z) -> 64);
+        EditRequest r = dab("circle","scatter");
+        r.settings.set(RADIUS,1);
+        r.settings.set(SPACING,1);
+        BrushAssets stamps = stamp((char)0,(char)0,dev.ksu.editor.structure.StructureData.encode(Blocks.BRICK_BLOCK.getDefaultState()));
+        BrushPlan result = BrushPlanner.plan(world,null,r,Limits.UNLIMITED,stamps,p -> {});
+        assertSame(Blocks.BRICK_BLOCK.getDefaultState(),result.blocks.get(HIT.up()).state);
+        r.settings.set(INCLUDE_AIR,true);
+        assertFalse(BrushPlanner.plan(world,null,r,Limits.UNLIMITED,stamps,p -> {}).blocks.containsKey(HIT.up()));
+    }
+
+    @Test public void maskOnStoneAdmitsTheWholeStructureAboveIt() {
+        World world = terrain((x,z) -> 64);
+        EditRequest r = dab("square","stamp");
+        r.mask = Mask.ONLY;
+        r.maskBlocks = java.util.Collections.singleton(Block.getIdFromBlock(Blocks.STONE));
+        char log = dev.ksu.editor.structure.StructureData.encode(Blocks.LOG.getDefaultState());
+        BrushAssets stamps = stamp(log,log,log);
+        assertEquals(3,BrushPlanner.plan(world,null,r,Limits.UNLIMITED,stamps,p -> {}).blocks.size());
+        r.mask = Mask.EXCEPT;
+        assertTrue(BrushPlanner.plan(world,null,r,Limits.UNLIMITED,stamps,p -> {}).blocks.isEmpty());
+        r.mask = Mask.ONLY;
+        r.maskBlocks = java.util.Collections.singleton(Block.getIdFromBlock(Blocks.DIRT));
+        assertTrue(BrushPlanner.plan(world,null,r,Limits.UNLIMITED,stamps,p -> {}).blocks.isEmpty());
     }
 
     private EditRequest dab(String form,String mode) {
