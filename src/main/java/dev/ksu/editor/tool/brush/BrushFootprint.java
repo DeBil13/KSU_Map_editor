@@ -25,7 +25,7 @@ public final class BrushFootprint {
     int depth(double distance) {
         if (flat) return 1;
         if (form.equals("cone")) return layers(Math.max(0, radius - distance));
-        if (form.equals("sphere")) return layers(Math.sqrt(Math.max(0, (double)radius * radius - distance * distance)));
+        if (form.equals("sphere")) return layers(Math.sqrt(Math.max(0, (double)radius * radius - Math.rint(distance * distance))));
         return layers(radius);
     }
 

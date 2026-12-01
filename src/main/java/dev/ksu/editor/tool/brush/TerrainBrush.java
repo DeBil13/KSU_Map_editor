@@ -23,18 +23,11 @@ final class TerrainBrush {
         EnumFacing face = brush.dab.face;
         int depth = brush.footprint.depth(distance);
 
-        boolean paint = brush.mode.equals("paint");
-        boolean onBlocks = paint && brush.settings.get(BrushOptions.PAINT_ON_BLOCKS);
-        boolean outward = onBlocks || brush.mode.equals("extrude") || paint && brush.settings.get(FILL_ONLY);
+        boolean outward = brush.mode.equals("extrude");
         int search = brush.limits.bound(Limits.SEARCH, depth);
         BlockPos skin = skin(point,face,search,outward);
         if (skin == null) return;
-        if (onBlocks) {
-            BlockPos dest = skin.offset(face);
-            if (dest.getY() >= 0 && dest.getY() <= 255) brush.paintOnSurface(dest,skin);
-            return;
-        }
-        int length = paint ? (int)Math.min(Integer.MAX_VALUE, 2L * depth - 1) : layers(distance);
+        int length = layers(distance);
         EnumFacing direction = outward ? face : face.getOpposite();
         IBlockState soil = brush.surface.state(skin);
         for (int i=0; i<length; i++) {
@@ -43,9 +36,7 @@ final class TerrainBrush {
             brush.read(dest);
             boolean air = brush.world.isAirBlock(dest);
             if (outward != air) break;
-            IBlockState fill = paint ? brush.material(dest) : outward ? soil : Blocks.AIR.getDefaultState();
-            if (paint && fill == null) continue;
-            brush.block(dest, fill, null, false, paint ? dest : skin, skin);
+            brush.block(dest,outward ? soil : Blocks.AIR.getDefaultState(),null,false,skin,skin);
         }
     }
 
