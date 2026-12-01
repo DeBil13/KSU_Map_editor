@@ -83,6 +83,77 @@ public class TerrainBrushTest {
         assertTrue(result.blocks.keySet().stream().allMatch(p -> p.getY() == 65));
     }
 
+    @Test public void replacingSoilAndAirInOneStrokeCannotStackUnsupportedGrass() {
+        World world = terrain((x,z) -> 64,p -> Blocks.GRASS);
+        EditRequest r = dab("cube","paint");
+        r.material = Block.BLOCK_STATE_IDS.get(Blocks.TALLGRASS.getStateFromMeta(1));
+        BrushPlan result = plan(world,r);
+        assertFalse(result.blocks.isEmpty());
+        for (BlockPos pos : result.blocks.keySet()) assertFalse(result.blocks.containsKey(pos.down()));
+    }
+
+    @Test public void ordinaryPaintVisitsEveryEligibleCellOfEachShape() {
+        World world = terrain((x,z) -> 72,p -> {
+            if (p.getY() == 64) return Blocks.AIR;
+            return p.getX() < 1 ? Blocks.GRASS : Blocks.STONE;
+        });
+        Box selection = new Box(HIT.add(-3,-4,-2),HIT.add(4,4,3),
+                dev.ksu.editor.tool.shape.BrushShape.SPHERE,1);
+        for (String form : FORM.choices) for (EnumFacing face : EnumFacing.values()) {
+            EditRequest r = dab(form,"paint");
+            r.dab.face = face;
+            r.maskBlocks = java.util.Collections.singleton(Block.getIdFromBlock(Blocks.GRASS));
+            for (Mask mask : Mask.values()) for (boolean fill : new boolean[]{false,true}) {
+                r.mask = mask;
+                r.settings.set(FILL_ONLY,fill);
+                BrushRegion region = new BrushRegion(r.settings,HIT,face);
+                java.util.Set<BlockPos> expected = new java.util.HashSet<>();
+                for (BlockPos p : BlockPos.getAllInBox(selection.min,selection.max)) {
+                    Block block = world.getBlockState(p).getBlock();
+                    if (selection.contains(p) && region.contains(p) && (!fill || block == Blocks.AIR)
+                            && mask.accepts(Block.getIdFromBlock(block),r.maskBlocks)) expected.add(p);
+                }
+                BrushPlan result = BrushPlanner.plan(world,selection,r,Limits.UNLIMITED,BrushAssets.EMPTY,p -> {});
+                assertEquals(form+" "+face+" "+mask+" fill="+fill,expected,result.blocks.keySet());
+            }
+        }
+    }
+
+    @Test public void solidBrushesIncludeAirAndIgnoreHitFace() {
+        World world = terrain((x,z) -> x <= 0 ? 64 : 62);
+        for (String form : new String[]{"sphere","cube"}) {
+            EditRequest r = dab(form,"paint");
+            java.util.Set<BlockPos> reference = plan(world,r).blocks.keySet();
+            assertEquals(form.equals("sphere") ? 257 : 729,reference.size());
+            for (EnumFacing face : EnumFacing.values()) {
+                r.dab.face = face;
+                assertEquals(reference,plan(world,r).blocks.keySet());
+            }
+            r.mask = Mask.ONLY;
+            r.maskBlocks = java.util.Collections.singleton(Block.getIdFromBlock(Blocks.AIR));
+            assertTrue(plan(world,r).blocks.containsKey(HIT.up()));
+            assertFalse(plan(world,r).blocks.containsKey(HIT));
+        }
+    }
+
+    @Test public void surfaceModePaintsEveryMatchingExposedShelfInsideTheShape() {
+        World world = terrain((x,z) -> 70,p -> {
+            if (p.getY() != 62 && p.getY() != 65) return Blocks.AIR;
+            return p.getX() == 0 ? Blocks.GRASS : Blocks.STONE;
+        });
+        EditRequest r = dab("sphere","paint");
+        r.settings.set(PAINT_ON_BLOCKS,true);
+        r.mask = Mask.ONLY;
+        r.maskBlocks = java.util.Collections.singleton(Block.getIdFromBlock(Blocks.GRASS));
+        BrushPlan plan = plan(world,r);
+        assertTrue(plan.blocks.containsKey(HIT.down()));
+        assertTrue(plan.blocks.containsKey(HIT.up(2)));
+        for (BlockPos pos : plan.blocks.keySet()) {
+            assertTrue(world.isAirBlock(pos));
+            assertSame(Blocks.GRASS,world.getBlockState(pos.down()).getBlock());
+        }
+    }
+
     private BrushAssets stamp(char... codes) {
         dev.ksu.editor.structure.StructureData tree = new dev.ksu.editor.structure.StructureData(codes.length,1,1,codes);
         return new BrushAssets(java.util.Collections.emptyList(),java.util.Collections.singletonList(
