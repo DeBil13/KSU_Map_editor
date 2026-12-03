@@ -7,6 +7,7 @@ import java.util.Set;
 import net.minecraft.util.math.BlockPos;
 import org.junit.Test;
 import static org.junit.Assert.*;
+import static dev.ksu.editor.tool.ToolParameters.*;
 
 public class EditorGeometryTest {
     @Test public void lineIncludesEndpointsAndIsReversibleInEveryOctant() {
@@ -27,15 +28,19 @@ public class EditorGeometryTest {
     }
 
     @Test public void evenAndOddDiametersHaveTheRequestedCrossSection() {
-        for (int d = 1; d <= Limits.MAX_DIAMETER; d++) {
+        for (int d = 1; d <= 13; d++) {
             Set<BlockPos> line = Footprints.line(BlockPos.ORIGIN, new BlockPos(5, 0, 0), d);
             assertEquals(d, line.stream().map(BlockPos::getY).distinct().count());
             assertEquals(d, line.stream().map(BlockPos::getZ).distinct().count());
         }
     }
 
-    @Test(expected = IllegalArgumentException.class) public void longLineIsRejectedBeforeRasterization() {
-        Footprints.line(BlockPos.ORIGIN, new BlockPos(Limits.MAX_LINE + 1, 0, 0), 1);
+    @Test public void lineLengthFollowsServerPolicyAndUsesWideArithmetic() {
+        BlockPos end = new BlockPos(100000, 0, 0);
+        Limits rules = new Limits(java.util.Collections.singletonMap(Limits.LINE, 100000L));
+        assertTrue(Footprints.lineAllowed(BlockPos.ORIGIN, end, rules));
+        assertFalse(Footprints.lineAllowed(BlockPos.ORIGIN, end.east(), rules));
+        assertTrue(Footprints.lineAllowed(BlockPos.ORIGIN, end.east(), Limits.UNLIMITED));
     }
 
     @Test public void regionIsInclusiveAndIndependentOfClickOrder() {
@@ -47,39 +52,39 @@ public class EditorGeometryTest {
     }
 
     @Test public void maskUsesTheBlockTypeIncludingAir() {
-        assertTrue(Mask.OFF.accepts(4, 0));
-        assertTrue(Mask.ONLY.accepts(0, 0));
-        assertFalse(Mask.ONLY.accepts(4, 0));
-        assertTrue(Mask.EXCEPT.accepts(4, 0));
-        assertFalse(Mask.EXCEPT.accepts(0, 0));
+        java.util.Set<Integer> mask = new java.util.HashSet<>(java.util.Arrays.asList(0, 7));
+        assertTrue(Mask.ONLY.accepts(7, mask));
+        assertTrue(Mask.OFF.accepts(4, mask));
+        assertTrue(Mask.ONLY.accepts(0, mask));
+        assertFalse(Mask.ONLY.accepts(4, mask));
+        assertTrue(Mask.EXCEPT.accepts(4, mask));
+        assertFalse(Mask.EXCEPT.accepts(0, mask));
     }
 
     @Test public void gestureRoundTripsWithNegativeCoordinatesAndMetadata() {
         EditRequest out = new EditRequest(EditRequest.Action.APPLY, 389);
-        out.tool = Tool.LINE;
+        out.settings = new ToolSettings(Tool.LINE);
         out.a = new BlockPos(-23, 17, 8);
         out.b = new BlockPos(4, 30, -9);
         out.material = 8171;
         out.mask = Mask.EXCEPT;
-        out.maskBlock = 2;
-        out.level = 255;
-        out.step = 5;
-        out.diameter = 4;
+        out.maskBlocks = new java.util.LinkedHashSet<>(java.util.Arrays.asList(2, 7));
+        out.settings.set(DIAMETER, 4);
+        out.settings.set(ADJACENT, false);
         ByteBuf bytes = Unpooled.buffer();
         try {
             out.toBytes(bytes);
             EditRequest in = new EditRequest();
             in.fromBytes(bytes);
             assertEquals(out.session, in.session);
-            assertEquals(out.tool, in.tool);
+            assertSame(out.settings.tool, in.settings.tool);
             assertEquals(out.a, in.a);
             assertEquals(out.b, in.b);
             assertEquals(out.mask, in.mask);
-            assertEquals(out.maskBlock, in.maskBlock);
+            assertEquals(out.maskBlocks, in.maskBlocks);
             assertEquals(out.material, in.material);
-            assertEquals(255, in.level);
-            assertEquals(5, in.step);
-            assertEquals(4, in.diameter);
+            assertEquals(Integer.valueOf(4), in.settings.get(DIAMETER));
+            assertFalse(in.settings.get(ADJACENT));
             assertEquals(0, bytes.readableBytes());
         } finally { bytes.release(); }
     }

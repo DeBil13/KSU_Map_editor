@@ -32,6 +32,7 @@ final class EditorArt extends Gui {
     }
 
     static ItemStack stack(IBlockState state) {
+        if (state == null) return ItemStack.EMPTY;
         Block block = state.getBlock();
         return new ItemStack(block, 1, block.damageDropped(state));
     }

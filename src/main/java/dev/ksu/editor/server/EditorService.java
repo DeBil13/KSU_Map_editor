@@ -1,8 +1,12 @@
 package dev.ksu.editor.server;
 
+import dev.ksu.editor.tool.shape.BrushShape;
 import dev.ksu.editor.network.*;
+import io.netty.buffer.ByteBuf;
 import dev.ksu.editor.network.EditorReply.Result;
 import dev.ksu.editor.tool.*;
+import dev.ksu.editor.tool.brush.*;
+import dev.ksu.editor.structure.*;
 import java.util.*;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
@@ -11,11 +15,41 @@ import net.minecraftforge.fml.common.gameevent.PlayerEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.event.entity.EntityTravelToDimensionEvent;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
+import net.minecraft.block.Block;
 
 public final class EditorService {
     public static final EditorService INSTANCE = new EditorService();
     private final Map<UUID, Session> sessions = new HashMap<>();
     private long sequence;
+
+    public void receivePart(EntityPlayerMP player, EditTransfer part) {
+        UUID id = player.getUniqueID();
+        Session s = sessions.get(id);
+        if (!AccessList.allows(player) || !player.isEntityAlive()) {
+            discard(id);
+            if (part.offset == 0) send(player, null, Result.DENIED, part.session, 0);
+            return;
+        }
+        if (s == null || s.id != part.session || s.dimension != player.dimension) {
+            if (part.offset == 0) send(player, null, Result.CLOSED, part.session, 0);
+            return;
+        }
+        try {
+            if (part.kind == EditTransfer.Kind.REPLY) throw new IllegalArgumentException("unexpected reply");
+            ByteBuf bytes = s.uploads.append(part, ServerRules.current());
+            if (bytes == null) return;
+            try {
+                EditRequest r = new EditRequest();
+                r.read(bytes, ServerRules.current());
+                if (r.transferKind() != part.kind || r.session != s.id || bytes.isReadable())
+                    throw new IllegalArgumentException("invalid transfer");
+                handle(player, r);
+            } finally { bytes.release(); }
+        } catch (IllegalArgumentException | IndexOutOfBoundsException invalid) {
+            s.uploads.clear();
+            send(player, s, Result.INVALID, s.id, 0);
+        }
+    }
 
     public void handle(EntityPlayerMP player, EditRequest r) {
         if (r.action == null) return;
@@ -45,11 +79,19 @@ public final class EditorService {
         }
 
         if (r.action == EditRequest.Action.VIEW) {
-            s.chunks.target(r.a, r.radius);
+            s.chunks.target(r.a, r.viewDistance);
             return;
         }
 
         try {
+            if (r.action == EditRequest.Action.STRUCTURE && r.operation == StructureAction.CANCEL) {
+                s.structures.require(r.stage);
+                s.structures.draft = null;
+                send(player, s, Result.CANCELLED, s.id, 0);
+                return;
+            }
+            if (s.structures.draft != null && (r.action != EditRequest.Action.STRUCTURE || r.operation != StructureAction.CONFIRM))
+                throw new EditFailure(Result.STALE);
             if (r.action == EditRequest.Action.CLEAR) {
                 s.selection = null;
                 send(player, s, Result.CLEARED, s.id, 0);
@@ -57,7 +99,12 @@ public final class EditorService {
             }
             long tick = player.getServerWorld().getTotalWorldTime();
             if (tick < s.nextEdit) throw new EditFailure(Result.BUSY);
-            s.nextEdit = tick + 2;
+            long delay = ServerRules.current().get(Limits.COOLDOWN);
+            s.nextEdit = tick + Math.min(delay, Long.MAX_VALUE - tick);
+            if (r.action == EditRequest.Action.STRUCTURE) {
+                structure(player, s, r);
+                return;
+            }
             if (r.action == EditRequest.Action.UNDO || r.action == EditRequest.Action.REDO) {
                 boolean redo = r.action == EditRequest.Action.REDO;
                 int count = s.replay(player, redo);
@@ -65,31 +112,132 @@ public final class EditorService {
                 return;
             }
 
-            ChangeSet.checkLocation(player, r.a);
-            if (r.tool == null) throw new EditFailure(Result.INVALID);
-            if (r.tool.twoPoints) ChangeSet.checkLocation(player, r.b);
-            if (r.tool == Tool.SELECT) {
-                s.selection = new Box(r.a, r.b);
+            if (r.action == EditRequest.Action.RESIZE || r.action == EditRequest.Action.CENTER) {
+                if (s.selection == null) throw new EditFailure(Result.NO_SELECTION);
+                if (r.action == EditRequest.Action.RESIZE && r.face == null) throw new EditFailure(Result.INVALID);
+                Box resized = r.action == EditRequest.Action.CENTER ? s.selection.centeredAt(r.a) : s.selection.resizeFace(r.face, r.faceOffset);
+                ChangeSet.checkLocation(player, resized.min);
+                ChangeSet.checkLocation(player, resized.max);
+                if (resized.exceedsVolume(ServerRules.current().get(Limits.VOLUME))) throw new EditFailure(Result.LIMIT);
+                s.selection = resized;
                 send(player, s, Result.SELECTED, s.id, 0);
                 return;
             }
-            ChangeSet changes = EditOperations.plan(player, s.selection, r);
+            if (r.settings == null) throw new EditFailure(Result.INVALID);
+            if (!r.settings.allowedBy(ServerRules.current())) throw new EditFailure(Result.LIMIT);
+            ChangeSet.checkLocation(player, r.a);
+            Tool tool = r.settings.tool;
+            if (tool.twoPoints) ChangeSet.checkLocation(player, r.b);
+            if (tool == Tool.SELECT) {
+                Box selection = BrushShape.of(r.settings).selection(r.a, r.b);
+                if (selection.exceedsVolume(ServerRules.current().get(Limits.VOLUME))) throw new EditFailure(Result.LIMIT);
+                s.selection = selection;
+                send(player, s, Result.SELECTED, s.id, 0);
+                return;
+            }
+            ChangeSet changes = tool == Tool.BRUSH ? brush(player,s,r) : EditOperations.plan(player, s.selection, r);
             if (changes.size() == 0) throw new EditFailure(Result.NO_CHANGE);
-            changes.apply(player, true);
-            s.undo.addLast(changes);
-            if (s.undo.size() > Limits.HISTORY) s.undo.removeFirst();
-            s.redo.clear();
-            send(player, s, Result.CHANGED, s.id, changes.size());
+            s.apply(player, changes);
+            send(player, s, changes.size() == 0 ? Result.NO_CHANGE : Result.CHANGED, s.id, changes.size());
         } catch (EditFailure e) {
-            send(player, s, e.reason, s.id, 0);
+            send(player,s,e.reason,s.id,0,null,e.pos);
+        }
+    }
+
+    private ChangeSet brush(EntityPlayerMP player, Session session, EditRequest r) {
+        if (r.dab == null || r.mask == null) throw new EditFailure(Result.INVALID);
+        if (r.dab.upload != null) {
+            session.assets = r.dab.upload;
+            session.assetRevision = r.dab.revision;
+        }
+        if (r.dab.revision != session.assetRevision) throw new EditFailure(Result.STALE);
+        if (BrushOptions.mode(r.settings,"paint") && session.assets.materials.isEmpty()
+                && !ServerRules.current().blocks.material(Block.BLOCK_STATE_IDS.getByValue(r.material)))
+            throw new EditFailure(Result.MATERIAL);
+        try {
+            BrushPlan plan = BrushPlanner.plan(player.getServerWorld(),session.selection,r,ServerRules.current(),
+                    session.assets,pos -> ChangeSet.checkLocation(player,pos));
+            ChangeSet edit = new ChangeSet();
+            plan.blocks.forEach((pos,cell) -> {
+                if (cell.fromStructure) edit.put(player,pos,new BlockSnapshot(cell.state,cell.tile));
+                else edit.add(player,null,pos,cell.state);
+            });
+            if (!plan.biomes.isEmpty() || !plan.removed.isEmpty() || !plan.drops.isEmpty())
+                edit.include(new BrushWorldChanges(player.getServerWorld(),plan));
+            return edit;
+        } catch (PathTool.Rejected e) {
+            throw new EditFailure(e.reason == PathTool.Problem.RANGE ? Result.RANGE : Result.LIMIT);
+        } catch (BrushPlanner.Restricted e) { throw new EditFailure(Result.MATERIAL); }
+        catch (IllegalArgumentException e) { throw new EditFailure(Result.INVALID); }
+    }
+
+    private void structure(EntityPlayerMP player, Session s, EditRequest r) {
+        StructureSession structures = s.structures;
+        if (r.operation == null) throw new EditFailure(Result.INVALID);
+        switch (r.operation) {
+            case COPY:
+                structures.clipboard = StructureSession.capture(player, s.selection);
+                structures.clipboardRegion = s.selection;
+                send(player, s, Result.COPIED, s.id, structures.clipboard.size(), structures.clipboard);
+                return;
+            case EXPORT:
+                StructureData export = StructureSession.capture(player, s.selection);
+                send(player, s, Result.EXPORT_READY, s.id, export.size(), export);
+                return;
+            case CONFIRM:
+                StructureSession.Draft draft = structures.require(r.stage);
+                StructureData oriented;
+                try { oriented = draft.kind == StructureAction.DELETE ? draft.original : draft.original.transformed(r.orientation); }
+                catch (IllegalArgumentException unsupported) { throw new EditFailure(Result.ORIENTATION); }
+                if (!draft.kind.usesSource() && r.mask != Mask.OFF) {
+                    net.minecraft.util.math.BlockPos support = oriented.bounds(r.a).contactCell(r.placementFace)
+                            .offset(r.placementFace.getOpposite());
+                    ChangeSet.checkLocation(player,support);
+                    if (!r.mask.accepts(Block.getIdFromBlock(player.world.getBlockState(support).getBlock()),r.maskBlocks))
+                        throw new EditFailure(Result.MASKED);
+                }
+                ChangeSet changes = draft.plan(player, r.a, oriented, r.orientation, r.fillOnly, r.includeAir);
+                if (changes.size() > 0) s.apply(player, changes);
+                if (draft.kind == StructureAction.CUT || draft.kind == StructureAction.IMPORT) {
+                    structures.clipboard = draft.original;
+                    structures.clipboardRegion = draft.region;
+                }
+                s.selection = draft.kind == StructureAction.DELETE ? null : draft.bounds(oriented, r.a, r.orientation);
+                structures.draft = null;
+                send(player, s, changes.size() == 0 ? Result.NO_CHANGE : Result.CHANGED, s.id, changes.size());
+                return;
+            default:
+                structures.prepare(player, s.selection, r.operation, r.data);
+                send(player, s, Result.STAGED, s.id, structures.draft.original.size());
         }
     }
 
     private void send(EntityPlayerMP player, Session s, Result result, long token, int count) {
+        send(player, s, result, token, count, null);
+    }
+
+    private void send(EntityPlayerMP player, Session s, Result result, long token, int count, StructureData data) {
+        send(player,s,result,token,count,data,null);
+    }
+
+    private void send(EntityPlayerMP player, Session s, Result result, long token, int count, StructureData data,
+                      net.minecraft.util.math.BlockPos failureAt) {
         EditorReply reply = new EditorReply(result, token, player.dimension);
+        reply.failureAt = failureAt;
         reply.count = count;
-        reply.reach = ServerRules.reach();
+        reply.limits = ServerRules.current();
         if (s != null) {
+            reply.data = data;
+            reply.clipboard = s.structures.clipboard != null;
+            StructureSession.Draft draft = s.structures.draft;
+            if (draft != null) {
+                reply.stage = draft.id;
+                if (result == Result.STAGED) {
+                    reply.data = draft.original;
+                    reply.operation = draft.kind;
+                    reply.anchor = draft.source != null ? draft.source.min : player.getPosition();
+                }
+            }
             reply.selection = s.selection;
             reply.undo = s.undo.size();
             reply.redo = s.redo.size();
@@ -99,7 +247,7 @@ public final class EditorService {
 
     private Session discard(UUID id) {
         Session s = sessions.remove(id);
-        if (s != null) s.chunks.clear();
+        if (s != null) { s.uploads.clear(); s.chunks.clear(); }
         return s;
     }
 
@@ -129,13 +277,17 @@ public final class EditorService {
         if (e.getEntityLiving() instanceof EntityPlayerMP) revoke((EntityPlayerMP) e.getEntityLiving());
     }
 
-    public void reset() { sessions.clear(); }
+    public void reset() { for (Session s : sessions.values()) s.uploads.clear(); sessions.clear(); }
 
     private static final class Session {
         final long id;
         final int dimension;
         final Deque<ChangeSet> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
         final CameraChunks chunks;
+        final EditTransfer.Inbox uploads = new EditTransfer.Inbox();
+        BrushAssets assets = BrushAssets.EMPTY;
+        long assetRevision = -1;
+        final StructureSession structures = new StructureSession();
         long nextEdit;
         Box selection;
 
@@ -145,13 +297,21 @@ public final class EditorService {
             chunks = new CameraChunks(player);
         }
 
+        void apply(EntityPlayerMP player, ChangeSet changes) {
+            changes.apply(player, true);
+            if (changes.size() == 0) return;
+            undo.addLast(changes);
+            if (ServerRules.current().exceeds(Limits.HISTORY, undo.size())) undo.removeFirst();
+            redo.clear();
+        }
+
         int replay(EntityPlayerMP player, boolean forward) {
             Deque<ChangeSet> from = forward ? redo : undo;
             ChangeSet change = from.peekLast();
             if (change == null) throw new EditFailure(Result.EMPTY);
             change.apply(player, forward);
             from.removeLast();
-            (forward ? undo : redo).addLast(change);
+            if (change.size() > 0) (forward ? undo : redo).addLast(change);
             return change.size();
         }
     }
