@@ -93,6 +93,7 @@ public final class BrushPlanner {
     private void generate() {
         if (settings.get(STRENGTH) == 0) return;
         if (settings.get(MIN_SLOPE) > settings.get(MAX_SLOPE)) throw new IllegalArgumentException("slope range");
+        if (mode.equals("tree")) { TreeBrush.paint(this); return; }
         if (mode.equals("entities")) { entities(); return; }
         if (mode.equals("paint")) { new PaintBrush(this).run(); return; }
         if (stamps(settings)) { new StampBrush(this).run(); return; }
@@ -145,7 +146,7 @@ public final class BrushPlanner {
     boolean filter(BlockPos sample, BlockPos floor) {
         if (sample == null || floor == null) return false;
         IBlockState before = surface.state(sample);
-        if (!request.mask.accepts(Block.getIdFromBlock(before.getBlock()), request.maskBlocks)) return false;
+        if (!request.mask.accepts(before, request.maskBlocks)) return false;
         if (settings.get(MIN_SLOPE) == 0 && settings.get(MAX_SLOPE) == 90) return true;
         double angle = surface.slope(floor);
         return angle >= settings.get(MIN_SLOPE) && angle <= settings.get(MAX_SLOPE);
@@ -178,7 +179,7 @@ public final class BrushPlanner {
         if (bits != 0) {
             Orientation orientation = Orientation.IDENTITY;
             for (int i = 0; i < 3; i++) if ((bits & (1 << i)) != 0) orientation = orientation.mirror(i);
-            try { oriented = orientation.state(state); }
+            try { oriented = orientation.state(state); tile = dev.ksu.editor.structure.MicroTiles.transform(tile,orientation); }
             catch (RuntimeException unsupported) { return; }
         }
         // Vanilla checks bushes on a later world tick. Do not queue unsupported plants in a volumetric dab.

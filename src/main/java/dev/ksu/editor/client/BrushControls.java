@@ -28,7 +28,7 @@ final class BrushControls extends ClientToolControls {
         }
         if (m.brush.page == Page.TOOL) {
             choice(p,m,BrushOptions.MODE,() -> dialog.accept(EditorDialog.Mode.BRUSH_MODE));
-            choice(p,m,BrushOptions.FORM,() -> dialog.accept(EditorDialog.Mode.BRUSH_SHAPE));
+            if (!BrushOptions.mode(m.settings(),"tree")) choice(p,m,BrushOptions.FORM,() -> dialog.accept(EditorDialog.Mode.BRUSH_SHAPE));
         }
     }
 
@@ -38,6 +38,7 @@ final class BrushControls extends ClientToolControls {
     }
 
     @Override boolean shows(ToolParameter<?> parameter, EditorModel m) {
+        if (parameter == dev.ksu.editor.tool.ToolParameters.RADIUS && BrushOptions.mode(m.settings(),"tree")) return false;
         return parameter != BrushOptions.MODE && parameter != BrushOptions.FORM && m.brush.page != Page.RESOURCES && (m.brush.page == Page.FILTERS) == BrushOptions.filters(parameter);
     }
 

@@ -95,6 +95,7 @@ final class TerrainBrush {
             case "raise": delta = step; break;
             case "lower": delta = -step; break;
             case "level":
+                if (!FIXED.equals(brush.settings.get(HEIGHT_SOURCE)) && !matches(brush.request.a)) return;
                 int target = FIXED.equals(brush.settings.get(HEIGHT_SOURCE)) ? brush.settings.get(HEIGHT) : brush.request.a.getY();
                 int limit = Math.min(step,brush.limits.bound(Limits.LEVEL_STEP,255));
                 delta = clamp(target-ground.getY(),limit);
@@ -121,7 +122,7 @@ final class TerrainBrush {
                 int reach = Math.min(255,Math.max(1, brush.footprint.radius));
                 return brush.surface.height(key, key.getY()-reach, key.getY()+reach);
             });
-            if (h < 0) continue;
+            if (h < 0 || !matches(new BlockPos(near.getX(),h,near.getZ()))) continue;
             double weight = (span+1.0-Math.abs(x)) * (span+1.0-Math.abs(z));
             sum += weight * h;
             weights += weight;
@@ -129,16 +130,24 @@ final class TerrainBrush {
         return weights == 0 ? ground.getY() : (int)Math.round(sum/weights);
     }
 
+    private boolean matches(BlockPos pos) {
+        return brush.request.mask.accepts(brush.surface.state(pos),brush.request.maskBlocks);
+    }
+
     private int relief(BlockPos ground, int step) {
-        int h = ground.getY(), sum = h*4, lowest = h, highest = h;
+        int h = ground.getY(), sum = h*4, weights = 4, lowest = h, highest = h;
         for (int x=-1; x<=1; x++) for (int z=-1; z<=1; z++) {
             if (x == 0 && z == 0) continue;
-            int neighbor = brush.surface.nearby(ground.add(x,0,z),h);
-            sum += (x == 0 || z == 0 ? 2 : 1) * neighbor;
+            BlockPos near = ground.add(x,0,z);
+            int neighbor = brush.surface.nearby(near,h);
+            if (!matches(new BlockPos(near.getX(),neighbor,near.getZ()))) continue;
+            int weight = x == 0 || z == 0 ? 2 : 1;
+            sum += weight * neighbor;
+            weights += weight;
             lowest = Math.min(lowest,neighbor);
             highest = Math.max(highest,neighbor);
         }
-        int mean = Math.round(sum/16f);
+        int mean = Math.round(sum/(float)weights);
         if (brush.mode.equals("deposit")) return Math.min(step,Math.max(0,mean-h));
         if (brush.mode.equals("erode")) {
             // A steep drainage edge cuts faster; a local low point receives sediment.
@@ -156,7 +165,7 @@ final class TerrainBrush {
             if (brush.footprint.distance((long)adjacent.getX()-brush.request.a.getX(),
                     (long)adjacent.getZ()-brush.request.a.getZ()) > brush.footprint.radius) continue;
             int y = height(adjacent, brush.region.distance(adjacent));
-            if (y >= 0 && y < low.getY()-1) low = new BlockPos(adjacent.getX(),y,adjacent.getZ());
+            if (y >= 0 && y < low.getY()-1 && matches(new BlockPos(adjacent.getX(),y,adjacent.getZ()))) low = new BlockPos(adjacent.getX(),y,adjacent.getZ());
         }
         if (low == source || !brush.region.contains(source) || !brush.region.contains(low.up())) return;
         BlockPos dest = low.up();

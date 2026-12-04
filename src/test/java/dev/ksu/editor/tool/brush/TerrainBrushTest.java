@@ -165,7 +165,7 @@ public class TerrainBrushTest {
         EditRequest r = dab("circle","scatter");
         r.settings.set(RADIUS,1);
         r.settings.set(SPACING,1);
-        BrushAssets stamps = stamp((char)0,(char)0,dev.ksu.editor.structure.StructureData.encode(Blocks.BRICK_BLOCK.getDefaultState()));
+        BrushAssets stamps = stamp((char)0,(char)0,(char)dev.ksu.editor.structure.StructureData.encode(Blocks.BRICK_BLOCK.getDefaultState()));
         BrushPlan result = BrushPlanner.plan(world,null,r,Limits.UNLIMITED,stamps,p -> {});
         assertSame(Blocks.BRICK_BLOCK.getDefaultState(),result.blocks.get(HIT.up()).state);
         r.settings.set(INCLUDE_AIR,true);
@@ -177,7 +177,7 @@ public class TerrainBrushTest {
         EditRequest r = dab("square","stamp");
         r.mask = Mask.ONLY;
         r.maskBlocks = java.util.Collections.singleton(Block.getIdFromBlock(Blocks.STONE));
-        char log = dev.ksu.editor.structure.StructureData.encode(Blocks.LOG.getDefaultState());
+        char log = (char) dev.ksu.editor.structure.StructureData.encode(Blocks.LOG.getDefaultState());
         BrushAssets stamps = stamp(log,log,log);
         assertEquals(3,BrushPlanner.plan(world,null,r,Limits.UNLIMITED,stamps,p -> {}).blocks.size());
         r.mask = Mask.EXCEPT;
@@ -238,6 +238,22 @@ public class TerrainBrushTest {
             r.settings.set(RADIUS,0);
             assertEquals(java.util.Collections.singleton(HIT.up()),plan(floor,r).blocks.keySet());
         }
+    }
+
+    @Test public void excludedTerrainCannotSetTheLevelOrPullDownAnEligibleLedge() {
+        World ledge = terrain((x,z) -> x == 0 ? 64 : 62,p -> p.getX() == 0 ? Blocks.STONE : Blocks.GRASS);
+        EditRequest level = dab("cube","level");
+        level.settings.set(HEIGHT_SOURCE,CURSOR);
+        level.mask = Mask.ONLY;
+        level.maskBlocks = java.util.Collections.singleton(Mask.sample(Blocks.GRASS.getDefaultState()));
+        assertTrue(plan(ledge,level).blocks.isEmpty());
+        level.settings.set(HEIGHT_SOURCE,FIXED);
+        level.settings.set(HEIGHT,64);
+        assertFalse(plan(ledge,level).blocks.isEmpty());
+        EditRequest smooth = dab("cube","smooth");
+        smooth.mask = Mask.ONLY;
+        smooth.maskBlocks = java.util.Collections.singleton(Mask.sample(Blocks.STONE.getDefaultState()));
+        assertTrue(plan(ledge,smooth).blocks.isEmpty());
     }
 
     @Test public void aWiderSmoothingNeighborhoodReachesBeyondTheNearestTerrace() {

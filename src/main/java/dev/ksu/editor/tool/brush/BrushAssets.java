@@ -42,7 +42,7 @@ public final class BrushAssets {
 
     public IBlockState paint(IBlockState fallback, double sample) {
         if (materials.isEmpty()) return fallback;
-        int index = pick(materialWeights,sample,0);
+        int index = pick(materialWeights,sample,100);
         return index < 0 ? null : materials.get(index).state;
     }
 

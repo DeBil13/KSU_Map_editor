@@ -8,7 +8,10 @@ import static dev.ksu.editor.tool.ToolParameters.*;
 /** Operation and footprint are independent. These declarations drive the inspector and server limits. */
 public final class BrushOptions {
     public static final Choice MODE = new Choice("brush_mode", "paint", "paint", "raise", "lower", "smooth",
-            "level", "extrude", "inset", "slide", "erode", "melt", "deposit", "biome", "stamp", "scatter", "entities");
+            "level", "extrude", "inset", "slide", "erode", "melt", "deposit", "biome", "stamp", "scatter", "entities", "tree");
+    public static final Choice TREE = new Choice("tree_species","oak","oak","birch","spruce","jungle","acacia","dark_oak") {
+        @Override public boolean visible(ToolSettings settings) { return mode(settings,"tree"); }
+    };
     public static final Choice FORM = new Choice("brush_form", "circle", "circle", "square", "sphere", "cylinder", "cone", "cube");
     public static final IntRange STRENGTH = new IntRange("strength", 0, 100, 100);
     public static final IntRange SMOOTHING = new IntRange("smoothing", 1, 1) {
@@ -30,7 +33,7 @@ public final class BrushOptions {
     public static final Toggle SELECTION_SCOPE = new Toggle("scatter_selection", false) {
         @Override public boolean visible(ToolSettings settings) { return mode(settings, "scatter"); }
     };
-    public static final ToolParameter<?>[] OPTIONS = {MODE, PAINT_ON_BLOCKS, STRENGTH, FORM, STEP, SMOOTHING, HEIGHT_SOURCE, HEIGHT,
+    public static final ToolParameter<?>[] OPTIONS = {MODE, TREE, PAINT_ON_BLOCKS, STRENGTH, FORM, STEP, SMOOTHING, HEIGHT_SOURCE, HEIGHT,
             FEATHER, MIN_SLOPE, MAX_SLOPE, MIRROR, ENTITY_GROUP, SPACING, SELECTION_SCOPE, INCLUDE_AIR};
 
     public static boolean mode(ToolSettings settings, String id) { return id.equals(settings.get(MODE)); }

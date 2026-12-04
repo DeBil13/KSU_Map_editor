@@ -71,6 +71,10 @@ public class BrushTest {
         BrushAssets assets = new BrushAssets(Arrays.asList(stone,dirt,grass),Arrays.asList(first,second));
         assertSame(dirt.state,assets.paint(stone.state,0));
         assertSame(grass.state,assets.paint(stone.state,.25));
+        BrushAssets sparse = new BrushAssets(Collections.singletonList(dirt),Collections.emptyList());
+        assertSame(dirt.state,sparse.paint(stone.state,.249));
+        assertNull(sparse.paint(stone.state,.25));
+        assertNull(sparse.paint(stone.state,.99));
         assertSame(first,assets.stamp(.1));
         assertSame(second,assets.stamp(.2));
         assertNull(assets.stamp(.5));
