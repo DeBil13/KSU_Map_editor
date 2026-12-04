@@ -111,6 +111,7 @@ final class EditorModel {
 
     <T> void setParameter(ToolParameter<T> parameter, T value) {
         if (!settings().set(parameter, value)) return;
+        if (parameter == BrushOptions.MODE) beforeEraser = null;
         if (parameter == ADJACENT || parameter == LineStroke.MODE) anchor = null;
         if (parameter == LineStroke.MODE) cancelPathDrag();
     }
@@ -118,6 +119,7 @@ final class EditorModel {
     void choose(Tool next) {
         if (placement != null || pending) return;
         cancelPathDrag();
+        leaveTemporaryEraser();
         tool = next;
         cancelGesture();
         noticeUntil = 0;
@@ -351,13 +353,33 @@ final class EditorModel {
         submit(request);
     }
 
-    void erase(BlockPos pos) {
-        if (pending) return;
-        EditRequest request = new EditRequest(EditRequest.Action.ERASE,token);
-        request.a = pos;
-        request.mask = mask;
-        request.maskBlocks = maskBlocks;
-        submit(request);
+    private Tool beforeEraser;
+    private String previousBrushMode = "paint";
+
+    void toggleEraser() {
+        if (placement != null || pending && tool != Tool.BRUSH) return;
+        cancelPathDrag();
+        if (tool == Tool.BRUSH && BrushOptions.mode(settings(),"erase")) {
+            settings().set(BrushOptions.MODE,previousBrushMode);
+            if (beforeEraser != null) tool = beforeEraser;
+            beforeEraser = null;
+        } else {
+            beforeEraser = tool;
+            tool = Tool.BRUSH;
+            String mode = settings().get(BrushOptions.MODE);
+            previousBrushMode = mode.equals("erase") ? "paint" : mode;
+            settings().set(BrushOptions.MODE,"erase");
+        }
+        brush.page = BrushWorkspace.Page.TOOL;
+        cancelGesture();
+        noticeUntil = 0;
+    }
+
+    void leaveTemporaryEraser() {
+        if (beforeEraser != null) {
+            preferences.settings(Tool.BRUSH).set(BrushOptions.MODE,previousBrushMode);
+            beforeEraser = null;
+        }
     }
 
     void bounds(BlockPos a, BlockPos b) {

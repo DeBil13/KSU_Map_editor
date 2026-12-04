@@ -22,13 +22,13 @@ final class PaintBrush {
         axis = EnumFacing.getFacingFromAxis(EnumFacing.AxisDirection.POSITIVE,brush.dab.face.getAxis());
         // A source outside the selection can reflect to a destination inside it.
         clip = brush.axes == 0 ? brush.clip : null;
-        onBlocks = brush.settings.get(BrushOptions.PAINT_ON_BLOCKS);
+        onBlocks = brush.mode.equals("paint") && brush.settings.get(BrushOptions.PAINT_ON_BLOCKS);
     }
 
     void run() {
         if (region.center.getY() < 0 || region.center.getY() > 255) return;
         brush.footprint.visit(region.center,axis,clip,this::column);
-        if (!onBlocks) checkPaintedSupports();
+        if (brush.mode.equals("paint") && !onBlocks) checkPaintedSupports();
     }
 
     // The first placement check sees the original terrain. Another cell of a volume stroke may replace the soil.
@@ -73,7 +73,7 @@ final class PaintBrush {
                 BlockPos support = dest.offset(brush.dab.face.getOpposite());
                 if (support.getY() >= 0 && support.getY() <= 255) brush.paintOnSurface(dest,support);
             } else {
-                brush.block(dest,brush.material(dest),null,false,dest,dest);
+                brush.block(dest,brush.mode.equals("erase") ? net.minecraft.init.Blocks.AIR.getDefaultState() : brush.material(dest),null,false,dest,dest);
             }
         }
     }

@@ -453,7 +453,8 @@ final class EditorScreen extends GuiScreen {
             if (EditorKeys.DELETE.isActiveAndMatches(code)) { model.draft().remove(); return; }
         }
         if (EditorKeys.ERASE.isActiveAndMatches(code)) {
-            if (worldOverlay.hover != null && model.placement == null) model.erase(worldOverlay.hover.getBlockPos());
+            brushRepeat.stop();
+            model.toggleEraser();
             return;
         }
         if (EditorKeys.COPY.isActiveAndMatches(code)) { model.structure(StructureAction.COPY, null); return; }
@@ -540,6 +541,7 @@ final class EditorScreen extends GuiScreen {
         if (connection != null && mc.getConnection() == connection)
             EditorChannel.request(new EditRequest(EditRequest.Action.CLOSE, model.token));
         desk.save();
+        model.leaveTemporaryEraser();
         model.preferences.save();
     }
 }

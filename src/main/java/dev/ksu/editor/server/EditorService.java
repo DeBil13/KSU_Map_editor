@@ -139,15 +139,6 @@ public final class EditorService {
                 send(player, s, Result.SELECTED, s.id, 0);
                 return;
             }
-            if (r.action == EditRequest.Action.ERASE) {
-                ChangeSet.checkLocation(player,r.a);
-                ChangeSet edit = new ChangeSet();
-                if (r.mask.accepts(player.world.getBlockState(r.a),r.maskBlocks))
-                    edit.add(player,s.selection,r.a,net.minecraft.init.Blocks.AIR.getDefaultState());
-                if (edit.size() > 0) { s.apply(player,edit); s.action("ksu.key.erase",r.a); }
-                send(player,s,edit.size() == 0 ? Result.NO_CHANGE : Result.CHANGED,s.id,edit.size());
-                return;
-            }
             if (r.settings == null) throw new EditFailure(Result.INVALID);
             if (!r.settings.allowedBy(ServerRules.current())) throw new EditFailure(Result.LIMIT);
             ChangeSet.checkLocation(player, r.a);

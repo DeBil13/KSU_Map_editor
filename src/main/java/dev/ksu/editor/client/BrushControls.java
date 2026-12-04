@@ -38,6 +38,7 @@ final class BrushControls extends ClientToolControls {
     }
 
     @Override boolean shows(ToolParameter<?> parameter, EditorModel m) {
+        if (parameter == dev.ksu.editor.tool.ToolParameters.FILL_ONLY && BrushOptions.mode(m.settings(),"erase")) return false;
         if (parameter == dev.ksu.editor.tool.ToolParameters.RADIUS && BrushOptions.mode(m.settings(),"tree")) return false;
         return parameter != BrushOptions.MODE && parameter != BrushOptions.FORM && m.brush.page != Page.RESOURCES && (m.brush.page == Page.FILTERS) == BrushOptions.filters(parameter);
     }

@@ -8,7 +8,7 @@ import static dev.ksu.editor.tool.ToolParameters.*;
 /** Operation and footprint are independent. These declarations drive the inspector and server limits. */
 public final class BrushOptions {
     public static final Choice MODE = new Choice("brush_mode", "paint", "paint", "raise", "lower", "smooth",
-            "level", "extrude", "inset", "slide", "erode", "melt", "deposit", "biome", "stamp", "scatter", "entities", "tree");
+            "level", "extrude", "inset", "slide", "erode", "melt", "deposit", "biome", "stamp", "scatter", "entities", "tree", "erase");
     public static final Choice TREE = new Choice("tree_species","oak","oak","birch","spruce","jungle","acacia","dark_oak") {
         @Override public boolean visible(ToolSettings settings) { return mode(settings,"tree"); }
     };
