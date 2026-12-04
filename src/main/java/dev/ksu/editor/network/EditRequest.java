@@ -28,7 +28,7 @@ import dev.ksu.editor.tool.brush.BrushDab;
 
 /** Gestures and bounded structure snapshots. The server plans every world write. */
 public final class EditRequest implements IMessage {
-    public enum Action { OPEN, CLOSE, APPLY, CLEAR, UNDO, REDO, VIEW, STRUCTURE, RESIZE, CENTER }
+    public enum Action { OPEN, CLOSE, APPLY, CLEAR, UNDO, REDO, VIEW, STRUCTURE, RESIZE, CENTER, ERASE, WATCH }
 
     public Action action;
     public long session;
@@ -98,7 +98,8 @@ public final class EditRequest implements IMessage {
             }
             if (operation == StructureAction.IMPORT) data.write(buf);
         }
-        if (action == Action.CENTER) buf.writeLong(a.toLong());
+        if (action == Action.ERASE) writeMask(buf);
+        if (action == Action.CENTER || action == Action.ERASE) buf.writeLong(a.toLong());
         if (action == Action.RESIZE) buf.writeByte(face.getIndex()).writeInt(faceOffset);
         if (action == Action.VIEW) buf.writeLong(a.toLong()).writeByte(viewDistance);
         if (action == Action.APPLY) {
@@ -145,7 +146,8 @@ public final class EditRequest implements IMessage {
                 operation = null;
             }
         }
-        if (action == Action.CENTER) a = BlockPos.fromLong(buf.readLong());
+        if (action == Action.ERASE) readMask(buf);
+        if (action == Action.CENTER || action == Action.ERASE) a = BlockPos.fromLong(buf.readLong());
         if (action == Action.RESIZE && buf.readableBytes() == 5) {
             int index = buf.readUnsignedByte();
             if (index < net.minecraft.util.EnumFacing.VALUES.length) face = net.minecraft.util.EnumFacing.VALUES[index];
@@ -292,7 +294,7 @@ public final class EditRequest implements IMessage {
         Set<Integer> ids = new LinkedHashSet<>();
         for (int i=0; i<count; i++) {
             int id = buf.readInt();
-            if (id < 0 || !ids.add(id)) throw new IllegalArgumentException("mask block");
+            if (!ids.add(id)) throw new IllegalArgumentException("mask block");
         }
         maskBlocks = Collections.unmodifiableSet(ids);
     }

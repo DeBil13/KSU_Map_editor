@@ -101,10 +101,10 @@ final class EditorDesk {
             if (id == 0) continue;
             if (index >= (maskPage + 1) * perPage) break;
             if (index++ < maskPage * perPage) continue;
-            Block block = Block.getBlockById(id);
-            mask.tile(null, EditorArt.stack(block.getDefaultState()),
-                    tr("ksu.mask.remove", block.getLocalizedName()), true,
-                    () -> model.useBlock(Pick.MASK, block.getDefaultState()));
+            net.minecraft.block.state.IBlockState sample = Mask.state(id);
+            mask.tile(null, EditorArt.stack(sample),
+                    tr("ksu.mask.remove", EditorModel.stateName(sample)), true,
+                    () -> model.useBlock(Pick.MASK, sample));
         }
 
         if (pages > 1) mask.row((maskPage + 1) + " / " + pages, "actions/next", ItemStack.EMPTY,
@@ -243,7 +243,7 @@ final class EditorDesk {
         operations.begin(preview == null ? tr("ksu.ui.operations") : tr("ksu.stage." + preview.kind.name().toLowerCase(Locale.ROOT)));
         boolean selected = model.selection != null;
         if (preview == null) {
-            tile("bounds", true, () -> dialog.accept(EditorDialog.Mode.BOUNDS));
+
             if (selected) operations.tile("actions/axis", ItemStack.EMPTY, tr("ksu.dialog.center"), false,
                     () -> dialog.accept(EditorDialog.Mode.CENTER));
             command("copy", selected, StructureAction.COPY);

@@ -75,7 +75,7 @@ final class EditorDialog extends DeskDialog {
         } else if (coordinates()) {
             Box box = model.selection;
             for (int row = 0; row < fields.length / 3; row++) {
-                BlockPos point = mode == Mode.POSITION ? model.placement.center() : mode == Mode.CENTER ? box.centerCell() : box == null ? fallback : row == 0 ? box.min : box.max;
+                BlockPos point = mode == Mode.POSITION ? model.placement.center() : mode == Mode.CENTER ? box.centerCell() : box == null ? fallback : model.corner(box,row != 0);
                 fields[3 * row].setText(Integer.toString(point.getX()));
                 fields[3 * row + 1].setText(Integer.toString(point.getY()));
                 fields[3 * row + 2].setText(Integer.toString(point.getZ()));
@@ -224,6 +224,12 @@ final class EditorDialog extends DeskDialog {
         }
     }
 
+    BlockPos[] previewBounds() {
+        if (mode != Mode.BOUNDS) return null;
+        try { return new BlockPos[]{point(0),point(3)}; }
+        catch (NumberFormatException incomplete) { return null; }
+    }
+
     private BlockPos point(int index) {
         int px = Integer.parseInt(fields[index].getText());
         int py = Integer.parseInt(fields[index + 1].getText());
@@ -326,7 +332,7 @@ final class EditorDialog extends DeskDialog {
             for (int i=0; i<fields.length; i++) {
                 String axis = "XYZ".substring(i%3,i%3+1);
                 String label = mode == Mode.BOUNDS ? (i < 3 ? "A " : "B ") + axis : axis;
-                font.drawString(label,x+6,fields[i].y+3,EditorArt.TEXT);
+                font.drawString(label,x+6,fields[i].y+3,mode == Mode.BOUNDS ? (i < 3 ? 0xff716a : 0x68a8ff) : EditorArt.TEXT);
             }
         } else font.drawString(palette() ? tr("ksu.brush.paletteName") : mode == Mode.BRUSH_BIOME ? tr("ksu.brush.biomeId") : "schematics/", x + 8, y + 22, EditorArt.MUTED);
         for (GuiTextField field : fields) {

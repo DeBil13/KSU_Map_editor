@@ -30,6 +30,7 @@ final class EditorKeys {
     static final KeyBinding COPY = register("copy", IN_EDITOR, KeyModifier.CONTROL, Keyboard.KEY_C);
     static final KeyBinding CUT = register("cut", IN_EDITOR, KeyModifier.CONTROL, Keyboard.KEY_X);
     static final KeyBinding PASTE = register("paste", IN_EDITOR, KeyModifier.CONTROL, Keyboard.KEY_V);
+    static final KeyBinding ERASE = bind("erase", Keyboard.KEY_Q);
     static final KeyBinding DELETE = bind("delete", Keyboard.KEY_DELETE);
     static final KeyBinding EXTRUDE = bind("path.extrude", Keyboard.KEY_G);
     static final KeyBinding PATH_CLOSE = bind("pen.close", Keyboard.KEY_O);
@@ -62,8 +63,15 @@ final class EditorKeys {
                 && !GuiScreen.isCtrlKeyDown() && GuiScreen.isAltKeyDown();
     }
 
+    static boolean lookMatches(int code) {
+        return code != Keyboard.KEY_NONE && code == LOOK.getKeyCode() && held(LOOK);
+    }
+
     static boolean held(KeyBinding key) {
-        return GameSettings.isKeyDown(key) && (key.getKeyModifier() == KeyModifier.NONE
+        int code = key.getKeyCode();
+        boolean down = code < 0 ? org.lwjgl.input.Mouse.isButtonDown(code+100) :
+                code > 0 && code < Keyboard.KEYBOARD_SIZE && Keyboard.isKeyDown(code);
+        return down && (key.getKeyModifier() == KeyModifier.NONE
                 || key.getKeyModifier().isActive(key.getKeyConflictContext()));
     }
 

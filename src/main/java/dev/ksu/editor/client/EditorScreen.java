@@ -37,6 +37,32 @@ final class EditorScreen extends GuiScreen {
     BlockInventory picker;
     private EditorModel.Pick inventoryOnRelease;
     private DeskDialog dialog;
+    boolean editingSelectionBounds() {
+        return dialog instanceof EditorDialog && ((EditorDialog) dialog).previewBounds() != null;
+    }
+
+    BlockPos[] selectionCorners() {
+        if (dialog instanceof EditorDialog) {
+            BlockPos[] draft = ((EditorDialog) dialog).previewBounds();
+            if (draft != null) return draft;
+        }
+        if (model.anchor != null) return new BlockPos[]{model.anchor,model.target(worldOverlay.hover)};
+        if (model.selection == null) return null;
+        dev.ksu.editor.tool.Box box = worldOverlay.handles.displayed(model.selection);
+        return new BlockPos[]{model.corner(box,false),model.corner(box,true)};
+    }
+
+    private String statusHint() {
+        if (model.tool == Tool.SELECT && model.placement == null && !model.hasNotice()) {
+            BlockPos[] corners = selectionCorners();
+            if (corners != null) return "§cA " + xyz(corners[0]) + "  §9B " + xyz(corners[1]);
+        }
+        return model.hint();
+    }
+
+    private static String xyz(BlockPos p) {
+        return p == null ? "—" : p.getX()+" "+p.getY()+" "+p.getZ();
+    }
     private Tool windowTool;
     private Placement windowPlacement;
     private BlockPos lastEye;
@@ -169,8 +195,7 @@ final class EditorScreen extends GuiScreen {
         if (ticks % 4 == 1) {
             BlockPos pos = camera.eye.getPosition();
             int distance = mc.gameSettings.renderDistanceChunks;
-            if (ticks % 40 == 1 || lastEye == null || (pos.getX() >> 4) != (lastEye.getX() >> 4)
-                    || (pos.getZ() >> 4) != (lastEye.getZ() >> 4) || lastViewDistance != distance) {
+            if (ticks % 40 == 1 || !pos.equals(lastEye) || lastViewDistance != distance) {
                 EditRequest view = new EditRequest(EditRequest.Action.VIEW, model.token);
                 view.a = pos;
                 view.viewDistance = distance;
@@ -183,10 +208,12 @@ final class EditorScreen extends GuiScreen {
         desk.refresh(width, height);
     }
 
+    private long lastBrushPress = Long.MIN_VALUE / 2;
+
     private void updateHeldBrush(long nowMillis) {
         if (!Display.isActive() || !EditorKeys.held(EditorKeys.APPLY)) brushRepeat.stop();
         if (brushRepeat.due(nowMillis) && !model.pending && worldOverlay.hover != null) {
-            if (model.click(worldOverlay.hover)) brushRepeat.sent(nowMillis);
+            if (model.click(worldOverlay.hover)) { brushRepeat.sent(nowMillis); lastBrushPress=nowMillis; }
             else brushRepeat.stop();
         }
     }
@@ -297,7 +324,7 @@ final class EditorScreen extends GuiScreen {
         int lookX = speedX - 10 - fontRenderer.getStringWidth(look);
         if (lookX > width / 2) fontRenderer.drawString(look, lookX, top + 3, EditorArt.MUTED);
         else lookX = speedX;
-        fontRenderer.drawString(fontRenderer.trimStringToWidth(model.hint(), Math.max(0, lookX - messageX - 5)),
+        fontRenderer.drawString(fontRenderer.trimStringToWidth(statusHint(), Math.max(0, lookX - messageX - 5)),
                 messageX, top + 3, EditorArt.TEXT);
         if (tip.isEmpty() && y >= top) tip = EditorDesk.tr("ksu.ui.fly", EditorKeys.FORWARD.getDisplayName(),
                 EditorKeys.BACK.getDisplayName(), EditorKeys.LEFT.getDisplayName(), EditorKeys.RIGHT.getDisplayName(),
@@ -324,7 +351,7 @@ final class EditorScreen extends GuiScreen {
         if (previous != null && previous != dialog && previous.contains(x,y)) return;
         if (dialog != null && !camera.looking) {
             if (dialog.contains(x,y)) {
-                if (EditorKeys.LOOK.isActiveAndMatches(button-100) && !model.editingPath() && !worldOverlay.handles.dragging()) {
+                if (EditorKeys.lookMatches(button-100) && !model.editingPath() && !worldOverlay.handles.dragging()) {
                     dialog.focusInput(false);
                     camera.beginLook();
                 } else dialog.press(x,y,button);
@@ -425,6 +452,10 @@ final class EditorScreen extends GuiScreen {
             if (!model.draft().extruding() && model.tool.path.tangents && EditorKeys.PEN_AUTO.isActiveAndMatches(code)) { model.draft().setHandles(true); return; }
             if (EditorKeys.DELETE.isActiveAndMatches(code)) { model.draft().remove(); return; }
         }
+        if (EditorKeys.ERASE.isActiveAndMatches(code)) {
+            if (worldOverlay.hover != null && model.placement == null) model.erase(worldOverlay.hover.getBlockPos());
+            return;
+        }
         if (EditorKeys.COPY.isActiveAndMatches(code)) { model.structure(StructureAction.COPY, null); return; }
         if (EditorKeys.CUT.isActiveAndMatches(code)) { model.structure(StructureAction.CUT, null); return; }
         if (EditorKeys.PASTE.isActiveAndMatches(code)) { model.structure(StructureAction.PASTE, null); return; }
@@ -460,7 +491,7 @@ final class EditorScreen extends GuiScreen {
             return;
         }
         if (!camera.looking && !inView(x * width / mc.displayWidth, height - 1 - y * height / mc.displayHeight)) return;
-        if (EditorKeys.LOOK.isActiveAndMatches(code)) { if (!model.editingPath()) camera.beginLook(); return; }
+        if (EditorKeys.lookMatches(code)) { if (!model.editingPath()) camera.beginLook(); return; }
         if (model.pathActive() && model.pick == EditorModel.Pick.NONE && EditorKeys.PATH_REORDER.isActiveAndMatches(code)) {
             if (!camera.looking && !model.draft().extruding()) pathInput.beginReorder(x, y, (double) mc.displayWidth / width);
             return;
@@ -481,6 +512,11 @@ final class EditorScreen extends GuiScreen {
         if (apply) {
             boolean brushGesture = model.tool.brush && model.placement == null && model.pick == EditorModel.Pick.NONE
                     && model.settings().ready();
+            if (brushGesture) {
+                long now = Minecraft.getSystemTime();
+                if (now-lastBrushPress < 100) return;
+                lastBrushPress = now;
+            }
             if (model.click(hit) || brushGesture && (hit == null || model.pending)) brushRepeat.start(Minecraft.getSystemTime());
             else brushRepeat.stop();
         } else if (model.placement != null) return;

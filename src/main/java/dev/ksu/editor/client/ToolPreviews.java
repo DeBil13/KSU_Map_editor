@@ -61,7 +61,15 @@ final class ToolPreviews {
             selected.draw(handles.displayed(model.selection), camera);
             handles.draw(screen, camera, scale);
         }
-        if (model.anchor != null) WorldOverlay.outline(new Box(model.anchor, model.anchor), camera, 1f, .65f, .28f);
+        BlockPos[] corners = screen.selectionCorners();
+        if (corners != null) {
+            BlockPos a = corners[0], b = corners[1];
+            if (b != null) {
+                if (screen.editingSelectionBounds()) WorldOverlay.outline(BrushShape.of(model.settings()).selection(a,b),camera,.25f,.84f,.76f);
+                WorldOverlay.outline(new Box(b,b),camera,.20f,.47f,1f);
+            }
+            WorldOverlay.outline(new Box(a,a),camera,1f,.20f,.15f);
+        }
     }
 
 }

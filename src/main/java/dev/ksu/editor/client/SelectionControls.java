@@ -14,6 +14,7 @@ import static dev.ksu.editor.client.EditorDesk.tr;
 
 final class SelectionControls extends ClientToolControls {
     void populate(FloatingPanel panel, EditorModel m, Consumer<EditorDialog.Mode> dialog) {
+        panel.tile("actions/bounds",ItemStack.EMPTY,tr("ksu.dialog.bounds"),false,() -> dialog.accept(EditorDialog.Mode.BOUNDS));
         panel.row(EditorDesk.tr(m.moveRegion ? "ksu.region.move" : "ksu.region.size"), "actions/axis",
                 ItemStack.EMPTY, EditorDesk.tr("ksu.region.tip", EditorKeys.EXTRUDE.getDisplayName()),
                 m.moveRegion, () -> m.moveRegion = !m.moveRegion);

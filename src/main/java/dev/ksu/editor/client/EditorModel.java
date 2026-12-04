@@ -35,6 +35,18 @@ final class EditorModel {
     Set<Integer> maskBlocks = Collections.emptySet();
     IBlockState material = Blocks.STONE.getDefaultState();
     Box selection;
+    private int cornerOrder, proposedOrder;
+    private boolean proposedBounds;
+
+    private void rememberOrder(BlockPos a,BlockPos b) {
+        proposedOrder = (a.getX()>b.getX()?1:0) | (a.getY()>b.getY()?2:0) | (a.getZ()>b.getZ()?4:0);
+        proposedBounds = true;
+    }
+    BlockPos corner(Box box,boolean end) {
+        int bits = end ? cornerOrder ^ 7 : cornerOrder;
+        return new BlockPos((bits&1)==0?box.min.getX():box.max.getX(),
+                (bits&2)==0?box.min.getY():box.max.getY(),(bits&4)==0?box.min.getZ():box.max.getZ());
+    }
     boolean moveRegion;
     Placement placement;
     private final EnumMap<Tool, PathDraft> drafts = new EnumMap<>(Tool.class);
@@ -77,6 +89,8 @@ final class EditorModel {
         if (placement != null && reply.stage == 0 && (placement.kind == StructureAction.CUT || placement.kind == StructureAction.IMPORT)
                 && (reply.result == EditorReply.Result.CHANGED || reply.result == EditorReply.Result.NO_CHANGE))
             brush.clipboard = placement.original;
+        if (proposedBounds && reply.result == EditorReply.Result.SELECTED) cornerOrder = proposedOrder;
+        proposedBounds = false;
         selection = reply.selection;
         hasClipboard = reply.clipboard;
         if (reply.result == EditorReply.Result.STAGED) {
@@ -149,7 +163,7 @@ final class EditorModel {
     void useBlock(Pick kind, IBlockState state) {
         pick = Pick.NONE;
         if (kind == Pick.MASK) {
-            int id = Block.getIdFromBlock(state.getBlock());
+            int id = Mask.sample(state);
             Set<Integer> next = new LinkedHashSet<>(maskBlocks);
             boolean added = next.add(id);
             if (!added) next.remove(id);
@@ -214,6 +228,7 @@ final class EditorModel {
         r.settings = settings().snapshot();
         r.a = tool.twoPoints ? anchor : target;
         r.b = target;
+        if (tool == Tool.SELECT) rememberOrder(r.a,r.b);
         r.material = material == null ? -1 : Block.BLOCK_STATE_IDS.get(material);
         r.mask = mask;
         r.maskBlocks = maskBlocks;
@@ -336,12 +351,22 @@ final class EditorModel {
         submit(request);
     }
 
+    void erase(BlockPos pos) {
+        if (pending) return;
+        EditRequest request = new EditRequest(EditRequest.Action.ERASE,token);
+        request.a = pos;
+        request.mask = mask;
+        request.maskBlocks = maskBlocks;
+        submit(request);
+    }
+
     void bounds(BlockPos a, BlockPos b) {
         if (pending || placement != null) return;
         EditRequest r = new EditRequest(EditRequest.Action.APPLY, token);
         r.settings = preferences.settings(Tool.SELECT).snapshot();
         r.a = a;
         r.b = b;
+        rememberOrder(a,b);
         cancelGesture();
         submit(r);
     }
@@ -359,6 +384,8 @@ final class EditorModel {
         notice = I18n.format(key, args);
         noticeUntil = Minecraft.getSystemTime() + 2400;
     }
+
+    boolean hasNotice() { return noticeUntil > Minecraft.getSystemTime(); }
 
     String hint() {
         if (pick != Pick.NONE) return I18n.format("ksu.pick." + pick.name().toLowerCase(Locale.ROOT));

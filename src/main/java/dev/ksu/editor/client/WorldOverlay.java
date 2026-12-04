@@ -106,8 +106,8 @@ final class WorldOverlay {
         if (m.placement != null) {
             Placement p = m.placement;
             boolean allowed = p.kind.usesSource() || m.mask == dev.ksu.editor.tool.Mask.OFF || m.mask.accepts(
-                    net.minecraft.block.Block.getIdFromBlock(mc.world.getBlockState(p.shape.bounds(p.origin)
-                            .contactCell(p.normal()).offset(p.normal().getOpposite())).getBlock()),m.maskBlocks);
+                    mc.world.getBlockState(p.shape.bounds(p.origin)
+                            .contactCell(p.normal()).offset(p.normal().getOpposite())),m.maskBlocks);
             if (allowed) ghost.draw(p, origin, m.structureFillOnly(),
                     m.preferences.settings(Tool.SELECT).get(dev.ksu.editor.tool.ToolParameters.INCLUDE_AIR));
             if (p.canMove() && allowed) outline(p.shape.bounds(p.origin), origin, 0.42f, 1f, 0.53f);
