@@ -18,6 +18,22 @@ import org.lwjgl.input.Mouse;
 public final class ClientProxy extends CommonProxy {
     private INetHandler opening;
 
+    private net.minecraft.world.World observing;
+    @SubscribeEvent public void observe(TickEvent.ClientTickEvent e) {
+        if (e.phase != TickEvent.Phase.END) return;
+        Minecraft mc=Minecraft.getMinecraft();
+        if (mc.world==null) observing=null;
+        else if (mc.world!=observing && mc.player!=null && mc.getConnection()!=null) {
+            EditorChannel.request(new EditRequest(EditRequest.Action.WATCH,0));
+            observing=mc.world;
+        }
+    }
+    private final EditorMarkers markers = new EditorMarkers();
+    @Override public void presence(INetHandler connection,EditorPresence data) {
+        Minecraft mc=Minecraft.getMinecraft();
+        mc.addScheduledTask(() -> { if (mc.getConnection()==connection) markers.receive(mc,data); });
+    }
+
     @Override public void init() {
         EditorKeys.init();
         MinecraftForge.EVENT_BUS.register(this);
@@ -91,6 +107,7 @@ public final class ClientProxy extends CommonProxy {
     @SubscribeEvent public void renderWorld(RenderWorldLastEvent e) {
         EditorScreen screen = current();
         if (screen != null) screen.worldOverlay.render(screen);
+        markers.draw(Minecraft.getMinecraft(),screen != null);
     }
 
     @SubscribeEvent public void renderTick(TickEvent.RenderTickEvent e) {

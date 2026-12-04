@@ -20,6 +20,13 @@ import net.minecraft.block.Block;
 public final class EditorService {
     public static final EditorService INSTANCE = new EditorService();
     private final Map<UUID, Session> sessions = new HashMap<>();
+    private final Set<UUID> observers = new HashSet<>();
+    private void broadcast(EditorPresence data) {
+        for (EntityPlayerMP observer : net.minecraftforge.fml.common.FMLCommonHandler.instance().getMinecraftServerInstance().getPlayerList().getPlayers()) {
+            if (observers.contains(observer.getUniqueID()) && observer.dimension == data.dimension && !observer.getUniqueID().equals(data.player))
+                EditorChannel.presence(observer,data);
+        }
+    }
     private long sequence;
 
     public void receivePart(EntityPlayerMP player, EditTransfer part) {
@@ -53,6 +60,8 @@ public final class EditorService {
 
     public void handle(EntityPlayerMP player, EditRequest r) {
         if (r.action == null) return;
+        // A remote client can receive play packets once it has actually entered its world.
+        if (r.action == EditRequest.Action.WATCH) { observers.add(player.getUniqueID()); return; }
         UUID id = player.getUniqueID();
         Session s = sessions.get(id);
         if (!AccessList.allows(player) || !player.isEntityAlive()) {
@@ -102,12 +111,19 @@ public final class EditorService {
             long delay = ServerRules.current().get(Limits.COOLDOWN);
             s.nextEdit = tick + Math.min(delay, Long.MAX_VALUE - tick);
             if (r.action == EditRequest.Action.STRUCTURE) {
+                StructureAction operation = r.operation == StructureAction.CONFIRM && s.structures.draft != null ? s.structures.draft.kind : r.operation;
                 structure(player, s, r);
+                if (r.operation == StructureAction.CONFIRM) {
+                    s.action("ksu.stage."+operation.name().toLowerCase(Locale.ROOT),r.a);
+                } else if (operation == StructureAction.COPY || operation == StructureAction.EXPORT) {
+                    s.action("ksu.op."+operation.name().toLowerCase(Locale.ROOT),s.selection.centerCell());
+                }
                 return;
             }
             if (r.action == EditRequest.Action.UNDO || r.action == EditRequest.Action.REDO) {
                 boolean redo = r.action == EditRequest.Action.REDO;
                 int count = s.replay(player, redo);
+                s.action(redo ? "ksu.key.redo" : "ksu.key.undo",s.chunks.camera());
                 send(player, s, redo ? Result.REDONE : Result.UNDONE, s.id, count);
                 return;
             }
@@ -123,6 +139,15 @@ public final class EditorService {
                 send(player, s, Result.SELECTED, s.id, 0);
                 return;
             }
+            if (r.action == EditRequest.Action.ERASE) {
+                ChangeSet.checkLocation(player,r.a);
+                ChangeSet edit = new ChangeSet();
+                if (r.mask.accepts(player.world.getBlockState(r.a),r.maskBlocks))
+                    edit.add(player,s.selection,r.a,net.minecraft.init.Blocks.AIR.getDefaultState());
+                if (edit.size() > 0) { s.apply(player,edit); s.action("ksu.key.erase",r.a); }
+                send(player,s,edit.size() == 0 ? Result.NO_CHANGE : Result.CHANGED,s.id,edit.size());
+                return;
+            }
             if (r.settings == null) throw new EditFailure(Result.INVALID);
             if (!r.settings.allowedBy(ServerRules.current())) throw new EditFailure(Result.LIMIT);
             ChangeSet.checkLocation(player, r.a);
@@ -132,12 +157,14 @@ public final class EditorService {
                 Box selection = BrushShape.of(r.settings).selection(r.a, r.b);
                 if (selection.exceedsVolume(ServerRules.current().get(Limits.VOLUME))) throw new EditFailure(Result.LIMIT);
                 s.selection = selection;
+                s.action(Tool.SELECT.key(),r.b);
                 send(player, s, Result.SELECTED, s.id, 0);
                 return;
             }
             ChangeSet changes = tool == Tool.BRUSH ? brush(player,s,r) : EditOperations.plan(player, s.selection, r);
             if (changes.size() == 0) throw new EditFailure(Result.NO_CHANGE);
             s.apply(player, changes);
+            s.action(tool==Tool.BRUSH ? "ksu.param.brush_mode."+r.settings.get(BrushOptions.MODE) : tool.key(),r.a);
             send(player, s, changes.size() == 0 ? Result.NO_CHANGE : Result.CHANGED, s.id, changes.size());
         } catch (EditFailure e) {
             send(player,s,e.reason,s.id,0,null,e.pos);
@@ -193,7 +220,7 @@ public final class EditorService {
                     net.minecraft.util.math.BlockPos support = oriented.bounds(r.a).contactCell(r.placementFace)
                             .offset(r.placementFace.getOpposite());
                     ChangeSet.checkLocation(player,support);
-                    if (!r.mask.accepts(Block.getIdFromBlock(player.world.getBlockState(support).getBlock()),r.maskBlocks))
+                    if (!r.mask.accepts(player.world.getBlockState(support),r.maskBlocks))
                         throw new EditFailure(Result.MASKED);
                 }
                 ChangeSet changes = draft.plan(player, r.a, oriented, r.orientation, r.fillOnly, r.includeAir);
@@ -247,12 +274,17 @@ public final class EditorService {
 
     private Session discard(UUID id) {
         Session s = sessions.remove(id);
-        if (s != null) { s.uploads.clear(); s.chunks.clear(); }
+        if (s != null) { s.uploads.clear(); s.chunks.clear(); broadcast(new EditorPresence(id,s.dimension,null,null,null)); }
         return s;
     }
 
     @SubscribeEvent public void tick(TickEvent.ServerTickEvent event) {
-        if (event.phase == TickEvent.Phase.END) for (Session s : sessions.values()) s.chunks.tick();
+        if (event.phase != TickEvent.Phase.END) return;
+        for (Session s : sessions.values()) {
+            s.chunks.tick();
+            if (++s.age % 4 == 0) broadcast(new EditorPresence(s.player,s.dimension,s.chunks.camera(),s.target,
+                    s.age-s.actionAt < 40 ? s.action : null));
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -266,6 +298,7 @@ public final class EditorService {
     }
 
     @SubscribeEvent public void logout(PlayerEvent.PlayerLoggedOutEvent e) {
+        observers.remove(e.player.getUniqueID());
         if (e.player instanceof EntityPlayerMP) discard(e.player.getUniqueID());
     }
 
@@ -277,7 +310,7 @@ public final class EditorService {
         if (e.getEntityLiving() instanceof EntityPlayerMP) revoke((EntityPlayerMP) e.getEntityLiving());
     }
 
-    public void reset() { for (Session s : sessions.values()) s.uploads.clear(); sessions.clear(); }
+    public void reset() { observers.clear(); for (Session s : sessions.values()) s.uploads.clear(); sessions.clear(); }
 
     private static final class Session {
         final long id;
@@ -290,9 +323,15 @@ public final class EditorService {
         final StructureSession structures = new StructureSession();
         long nextEdit;
         Box selection;
+        final UUID player;
+        long age,actionAt;
+        String action;
+        net.minecraft.util.math.BlockPos target;
+        void action(String key,net.minecraft.util.math.BlockPos position) { action=key; target=position; actionAt=age; }
 
         Session(long id, EntityPlayerMP player) {
             this.id = id;
+            this.player = player.getUniqueID();
             dimension = player.dimension;
             chunks = new CameraChunks(player);
         }

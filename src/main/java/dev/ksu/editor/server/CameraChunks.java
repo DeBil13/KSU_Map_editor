@@ -31,6 +31,8 @@ final class CameraChunks {
         world = player.getServerWorld();
     }
 
+    BlockPos camera() { return eye == null ? player.getPosition() : eye; }
+
     void target(BlockPos pos, int distance) {
         if (distance >= 2 && distance <= 32 && pos.getY() >= 0 && pos.getY() <= 255
                 && world.getWorldBorder().contains(pos) && inReach(pos)) {
