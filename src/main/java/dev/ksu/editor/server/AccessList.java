@@ -15,6 +15,8 @@ public final class AccessList extends WorldSavedData {
     private static final String KEY = "ksueditor_access";
     private final Set<UUID> members = new HashSet<>();
 
+    private final Set<UUID> lanGuests = new HashSet<>();
+
     public AccessList(String name) { super(name); }
 
     static AccessList get(MinecraftServer server) {
@@ -28,7 +30,24 @@ public final class AccessList extends WorldSavedData {
     }
 
     static boolean allows(EntityPlayerMP player) {
-        return get(player.getServer()).members.contains(player.getUniqueID());
+        MinecraftServer server = player.getServer();
+        AccessList list = get(server);
+        UUID profile = player.getGameProfile().getId();
+        if (!server.isDedicatedServer() && !player.connection.netManager.isLocalChannel())
+            return list.lanGuests.contains(profile);
+        return list.members.contains(profile);
+    }
+
+    void set(MinecraftServer server, UUID id, boolean grant) {
+        if (!server.isDedicatedServer()) {
+            if (grant) lanGuests.add(id); else lanGuests.remove(id);
+            EntityPlayerMP target = server.getPlayerList().getPlayerByUUID(id);
+            if (target == null || !target.connection.netManager.isLocalChannel()) {
+                if (!grant) set(id,false);
+                return;
+            }
+        }
+        set(id,grant);
     }
 
     void set(UUID id, boolean grant) {

@@ -28,7 +28,7 @@ public final class AccessCommand extends CommandBase {
         boolean grant = "grant".equals(args[0]);
         EntityPlayerMP player = server.getPlayerList().getPlayerByUsername(args[1]);
         UUID id;
-        if (player != null) id = player.getUniqueID();
+        if (player != null) id = player.getGameProfile().getId();
         else {
             try {
                 id = UUID.fromString(args[1]);
@@ -38,7 +38,7 @@ public final class AccessCommand extends CommandBase {
             }
             player = server.getPlayerList().getPlayerByUUID(id);
         }
-        AccessList.get(server).set(id, grant);
+        AccessList.get(server).set(server,id,grant);
         if (player != null) {
             if (!grant) EditorService.INSTANCE.revoke(player);
             player.sendMessage(new TextComponentTranslation(grant ? "ksu.access.granted" : "ksu.access.revoked"));
