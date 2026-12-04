@@ -90,10 +90,11 @@ final class StampBrush {
             BlockPos dest = corner.add(turn == 0 ? local : rotation.offset(local,data.width,data.height,data.length));
             if (dest.getY() < 0 || dest.getY() > 255) continue;
             IBlockState state = StructureData.decode(data.code(i));
-            try { state = rotation.state(state); }
+            final net.minecraft.nbt.NBTTagCompound tile;
+            try { state = rotation.state(state); tile = dev.ksu.editor.structure.MicroTiles.transform(data.tile(i),rotation); }
             catch (RuntimeException unsupported) { continue; }
             final IBlockState rotated = state;
-            final net.minecraft.nbt.NBTTagCompound tile = data.tile(i);
+
             b.copies(dest,(cell,bits) -> {
                 if ((sites & (1 << bits)) != 0) b.placeCell(cell,bits,rotated,tile,true);
             });

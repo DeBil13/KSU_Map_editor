@@ -41,7 +41,7 @@ public final class LitematicIO {
             // The clipboard and wire format are dense even when regions are very far apart.
             if (limits.exceeds(Limits.FILE_BYTES,2L*volume) || 5L*volume > Runtime.getRuntime().maxMemory())
                 throw new Problem("size");
-            char[] codes = new char[volume];
+            int[] codes = new int[volume];
             BitSet skipped = new BitSet(volume);
             skipped.set(0,volume);
             Map<Integer,NBTTagCompound> tiles = new HashMap<>();
@@ -116,11 +116,11 @@ public final class LitematicIO {
             return slot;
         }
 
-        void copy(long[] origin,int w,int l,int version,boolean blocksOnly,char[] codes,BitSet skipped,
+        void copy(long[] origin,int w,int l,int version,boolean blocksOnly,int[] codes,BitSet skipped,
                   Map<Integer,NBTTagCompound> tiles,Map<String,Long> missing) throws Problem {
             if (!compounds(tag,"Entities").isEmpty() && !blocksOnly) throw new Problem("entities");
             int length = palette.tagCount();
-            char[] states = new char[length];
+            int[] states = new int[length];
             String[] absent = new String[length];
             long[] occurrences = new long[length];
             boolean[] hasTile = new boolean[length];

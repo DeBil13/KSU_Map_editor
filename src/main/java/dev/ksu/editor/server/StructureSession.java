@@ -33,7 +33,7 @@ final class StructureSession {
         catch (IllegalArgumentException e) { throw new EditFailure(Result.LIMIT); }
         Map<Integer, NBTTagCompound> tiles = new java.util.HashMap<>();
         BitSet skipped = new BitSet();
-        char[] blocks = new char[volume];
+        int[] blocks = new int[volume];
         WorldServer world = player.getServerWorld();
         for (int y = 0; y < h; y++) for (int z = 0; z < l; z++) for (int x = 0; x < w; x++) {
             BlockPos pos = box.min.add(x, y, z);
@@ -50,7 +50,7 @@ final class StructureSession {
             try {
                 BlockSnapshot snapshot = BlockSnapshot.capture(world,pos);
                 snapshot.validate(player,pos);
-                char code = StructureData.encode(state);
+                int code = StructureData.encode(state);
                 StructureData.decode(code);
                 blocks[i] = code;
                 if (snapshot.tag != null) tiles.put(i,snapshot.tag);

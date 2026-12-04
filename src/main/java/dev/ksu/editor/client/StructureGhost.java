@@ -50,9 +50,9 @@ final class StructureGhost {
                 if ((empty || filter) && world.isAirBlock(placement.origin.add(data.offset(i))) == empty) continue;
                 visible.set(i);
             }
-            Map<Character, Integer> colors = new HashMap<>();
+            Map<Integer, Integer> colors = new HashMap<>();
             for (int i = 0; i < data.size(); i++) {
-                char code = data.code(i);
+                int code = data.code(i);
                 if (!visible.get(i)) continue;
                 BlockPos pos = data.offset(i);
                 int color = deletion || code == 0 ? 0xff5252 : colors.computeIfAbsent(code, key ->

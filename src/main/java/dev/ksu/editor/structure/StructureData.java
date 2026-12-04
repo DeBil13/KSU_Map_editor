@@ -21,7 +21,7 @@ import net.minecraft.util.math.BlockPos;
 /** Immutable snapshot in classic schematic order: X fastest, then Z, then Y. */
 public final class StructureData {
     public final int width, height, length;
-    private final char[] blocks;
+    private final int[] blocks;
     private final BitSet skipped;
     private final Map<Integer, NBTTagCompound> tiles;
 
@@ -34,6 +34,16 @@ public final class StructureData {
     }
 
     public StructureData(int width, int height, int length, char[] blocks, BitSet skipped, Map<Integer, NBTTagCompound> tiles) {
+        this(width,height,length,widen(blocks),skipped,tiles);
+    }
+
+    private static int[] widen(char[] values) {
+        int[] result = new int[values.length];
+        for (int i=0;i<values.length;i++) result[i]=values[i];
+        return result;
+    }
+
+    public StructureData(int width,int height,int length,int[] blocks,BitSet skipped,Map<Integer,NBTTagCompound> tiles) {
         if (volume(width, height, length) != blocks.length || skipped.length() > blocks.length)
             throw new IllegalArgumentException("volume");
         this.tiles = new HashMap<>();
@@ -58,21 +68,21 @@ public final class StructureData {
         return x * y * z;
     }
 
-    public static char encode(IBlockState state) {
+    public static int encode(IBlockState state) {
         Block block = state.getBlock();
         int id = Block.getIdFromBlock(block);
-        if (id < 0 || id > 4095) throw new IllegalArgumentException("block id");
+        if (id < 0 || id > Integer.MAX_VALUE >>> 4) throw new IllegalArgumentException("block id");
         int metadata = block.getMetaFromState(state);
         if (metadata < 0 || metadata > 15) throw new IllegalArgumentException("block metadata");
-        return (char) ((id << 4) | metadata);
+        return (id << 4) | metadata;
     }
 
-    public static IBlockState decode(char code) {
+    public static IBlockState decode(int code) {
         int id = code >>> 4;
         Block block = Block.getBlockById(id);
         if (block == null || Block.getIdFromBlock(block) != id) throw new IllegalArgumentException("unknown block " + id);
         IBlockState state = block.getStateFromMeta(code & 15);
-        if (encode(state) != code) throw new IllegalArgumentException("unknown variant " + (int) code);
+        if (encode(state) != code) throw new IllegalArgumentException("unknown variant " + code);
         return state;
     }
 
@@ -92,7 +102,7 @@ public final class StructureData {
 
     public StructureData without(BitSet cells) {
         if (cells.isEmpty()) return this;
-        char[] copy = blocks.clone();
+        int[] copy = blocks.clone();
         BitSet holes = (BitSet)skipped.clone();
         holes.or(cells);
         Map<Integer,NBTTagCompound> kept = new HashMap<>(tiles);
@@ -106,7 +116,7 @@ public final class StructureData {
     public int size() { return blocks.length; }
     public boolean skipped(int index) { return skipped.get(index); }
     public int skippedCount() { return skipped.cardinality(); }
-    public char code(int index) { return blocks[index]; }
+    public int code(int index) { return blocks[index]; }
     public int index(int x, int y, int z) { return (y * length + z) * width + x; }
     public BlockPos offset(int i) { return new BlockPos(i % width, i / (width * length), i / width % length); }
     public Box bounds(BlockPos anchor) { return new Box(anchor, anchor.add(width - 1, height - 1, length - 1)); }
@@ -114,10 +124,10 @@ public final class StructureData {
     public StructureData transformed(Orientation orientation) {
         if (orientation.isIdentity()) return this;
         int[] dims = orientation.dimensions(width, height, length);
-        char[] result = new char[volume(dims[0], dims[1], dims[2])];
+        int[] result = new int[volume(dims[0], dims[1], dims[2])];
         BitSet omitted = new BitSet();
         Map<Integer, NBTTagCompound> moved = new HashMap<>();
-        Map<Character, Integer> palette = new HashMap<>();
+        Map<Integer, Integer> palette = new HashMap<>();
         for (int i = 0; i < blocks.length; i++) {
             BlockPos pos = orientation.offset(offset(i), width, height, length);
             int dest = (pos.getY() * dims[2] + pos.getZ()) * dims[0] + pos.getX();
@@ -127,8 +137,11 @@ public final class StructureData {
             });
             if (code < 0) omitted.set(dest);
             else {
-                result[dest] = (char)code;
-                if (tiles.containsKey(i)) moved.put(dest,tiles.get(i));
+                result[dest] = code;
+                if (tiles.containsKey(i)) {
+                    try { moved.put(dest,MicroTiles.transform(tiles.get(i),orientation)); }
+                    catch (RuntimeException unsupported) { omitted.set(dest); result[dest]=0; }
+                }
             }
         }
         return new StructureData(dims[0], dims[1], dims[2], result, omitted, moved);
@@ -140,8 +153,11 @@ public final class StructureData {
     }
 
     public void write(ByteBuf buf) {
-        buf.writeInt(width).writeInt(height).writeInt(length);
-        for (char block : blocks) buf.writeShort(block);
+        boolean wide = Arrays.stream(blocks).anyMatch(code -> code > 65535);
+        buf.writeInt(wide ? -width : width).writeInt(height).writeInt(length);
+        for (int block : blocks) {
+            if (wide) buf.writeInt(block); else buf.writeShort(block);
+        }
         byte[] mask = skipped.toByteArray();
         buf.writeInt(mask.length).writeBytes(mask);
         buf.writeInt(tiles.size());
@@ -169,13 +185,16 @@ public final class StructureData {
 
     private static StructureData read(ByteBuf buf, Limits limits, boolean imported) {
         int x = buf.readInt(), y = buf.readInt(), z = buf.readInt();
+        boolean wide = x < 0;
+        if (wide) x = -x;
+        int stride = wide ? 4 : 2;
         int count = volume(x, y, z);
-        if (limits.exceeds(Limits.VOLUME, count) || buf.readableBytes() < (long) count * 2 + 4) throw new IllegalArgumentException("truncated structure");
+        if (limits.exceeds(Limits.VOLUME, count) || buf.readableBytes() < (long) count * stride + 4) throw new IllegalArgumentException("truncated structure");
         // Blocks/Data arrays and tile compounds are also present in the uncompressed file.
-        long contentBytes = 2L * count;
+        long contentBytes = (long)stride * count;
         if (imported && limits.exceeds(Limits.FILE_BYTES, contentBytes)) throw new IllegalArgumentException("import size");
-        char[] blocks = new char[count];
-        for (int i = 0; i < count; i++) blocks[i] = (char) buf.readUnsignedShort();
+        int[] blocks = new int[count];
+        for (int i = 0; i < count; i++) blocks[i] = wide ? buf.readInt() : buf.readUnsignedShort();
         int maskSize = buf.readInt();
         if (maskSize < 0 || maskSize > (count + 7L) / 8 || maskSize > buf.readableBytes()) throw new IllegalArgumentException("skip mask");
         byte[] mask = new byte[maskSize];

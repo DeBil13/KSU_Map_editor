@@ -110,7 +110,7 @@ final class BlockInventory {
         else if (item instanceof ItemBlockSpecial) block = ((ItemBlockSpecial) item).getBlock();
         else return null;
         // Items such as pistons use a placement sentinel that is not a valid block-state metadata value.
-        if (!item.getHasSubtypes()) return block.getDefaultState();
+        if (!item.getHasSubtypes() && stack.getMetadata() == 0) return block.getDefaultState();
         try {
             return block.getStateFromMeta(item.getMetadata(stack.getMetadata()));
         } catch (IllegalArgumentException | IndexOutOfBoundsException invalidVariant) {

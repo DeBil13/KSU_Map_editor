@@ -24,6 +24,24 @@ import static org.junit.Assert.*;
 public class StructureTest {
     @BeforeClass public static void bootstrap() { Bootstrap.register(); }
 
+    @Test public void extendedRegistryIdsSurviveClipboardTransfer() {
+        int code = (5400 << 4) | 13;
+        StructureData data = new StructureData(2,1,1,new int[]{0,code},new BitSet(),java.util.Collections.emptyMap());
+        ByteBuf packet = Unpooled.buffer();
+        try {
+            data.write(packet);
+            assertEquals(code,StructureData.read(packet).code(1));
+        } finally { packet.release(); }
+    }
+
+    @Test public void sampledMaskDistinguishesVariantsOfOneBlock() {
+        net.minecraft.block.state.IBlockState red = Blocks.WOOL.getStateFromMeta(14);
+        java.util.Set<Integer> sample = java.util.Collections.singleton(dev.ksu.editor.tool.Mask.sample(red));
+        assertTrue(dev.ksu.editor.tool.Mask.ONLY.accepts(red,sample));
+        assertFalse(dev.ksu.editor.tool.Mask.ONLY.accepts(Blocks.WOOL.getStateFromMeta(4),sample));
+        assertSame(red,dev.ksu.editor.tool.Mask.state(sample.iterator().next()));
+    }
+
     @Test public void shapedExportDistinguishesSkippedCornersFromSelectedAir() throws Exception {
         BitSet skipped = new BitSet();
         skipped.set(0);
@@ -77,8 +95,8 @@ public class StructureTest {
     }
 
     @Test public void transferAndClassicSchematicPreserveDimensionsCornersAndColours() throws Exception {
-        char red = StructureData.encode(Blocks.WOOL.getStateFromMeta(14));
-        char blue = StructureData.encode(Blocks.WOOL.getStateFromMeta(11));
+        char red = (char) StructureData.encode(Blocks.WOOL.getStateFromMeta(14));
+        char blue = (char) StructureData.encode(Blocks.WOOL.getStateFromMeta(11));
         StructureData data = new StructureData(3, 1, 2, new char[]{red, 0, blue, 0, red, blue});
         StructureData rotated = data.transformed(Orientation.IDENTITY.rotate(1, 1));
         assertEquals(2, rotated.width);

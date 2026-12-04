@@ -51,7 +51,7 @@ final class BlockSnapshot {
         tile.setWorld(world);
         tile.setPos(pos);
         if (tag != null) {
-            if (!Objects.equals(tag.getString("id"), String.valueOf(TileEntity.getKey(tile.getClass()))))
+            if (!Objects.equals(new net.minecraft.util.ResourceLocation(tag.getString("id")), TileEntity.getKey(tile.getClass())))
                 throw new EditFailure(Result.BLOCK_DATA);
             try { tile.readFromNBT(StructureData.at(tag, pos)); }
             catch (RuntimeException invalidData) { throw new EditFailure(Result.BLOCK_DATA); }

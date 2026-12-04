@@ -29,6 +29,7 @@ final class EditOperations {
         Planner planner = PLANNERS.get(r.settings.tool);
         if (planner == null || r.mask == null || !r.settings.ready()) throw new EditFailure(Result.INVALID);
         for (int id : r.maskBlocks) {
+            if (id < 0) continue;
             Block block = Block.getBlockById(id);
             if (block == null || Block.getIdFromBlock(block) != id) throw new EditFailure(Result.INVALID);
         }
@@ -89,7 +90,7 @@ final class EditOperations {
     }
 
     private static boolean accepts(EditRequest r, IBlockState before) {
-        return r.mask.accepts(Block.getIdFromBlock(before.getBlock()), r.maskBlocks);
+        return r.mask.accepts(before, r.maskBlocks);
     }
 
     private EditOperations() {}

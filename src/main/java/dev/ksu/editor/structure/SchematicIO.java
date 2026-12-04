@@ -79,7 +79,7 @@ public final class SchematicIO {
                 else if (skipped.get(index) || !tile.hasKey("id", 8) || saved.put(index, LEGACY_TILE_IDS.fixTagCompound(tile)) != null)
                     throw new Problem("format");
             }
-            char[] codes = new char[n];
+            int[] codes = new int[n];
             for (int i = 0; i < n; i++) {
                 if (skipped.get(i)) continue;
                 int id = ids[i] & 255;
@@ -87,7 +87,7 @@ public final class SchematicIO {
                 if (remap[id] == -2) throw new Problem("unknown");
                 if (remap[id] >= 0) id = remap[id];
                 if ((data[i] & 255) > 15) throw new Problem("format");
-                codes[i] = (char) ((id << 4) | data[i]);
+                codes[i] = (id << 4) | data[i];
                 IBlockState state;
                 try { state = StructureData.decode(codes[i]); }
                 catch (RuntimeException unknown) { throw new Problem("unknown"); }
@@ -127,13 +127,28 @@ public final class SchematicIO {
         tag.setString("Materials", "Alpha");
         byte[] ids = new byte[blocks.size()], data = new byte[ids.length], add = new byte[(int) ((ids.length + 1L) / 2)];
         NBTTagList tiles = new NBTTagList();
+        BitSet assigned = new BitSet(4096);
+        for (int i=0;i<blocks.size();i++) {
+            int id=blocks.code(i) >>> 4;
+            if (id < 4096) assigned.set(id);
+        }
+        assigned.set(0);
+        Map<Integer,Integer> aliases = new HashMap<>();
         boolean highIds = false;
         for (int i = 0; i < ids.length; i++) {
             if (blocks.skipped(i)) { skipped.set(i); continue; }
             NBTTagCompound tile = blocks.tile(i);
             if (tile != null) tiles.appendTag(StructureData.at(tile, blocks.offset(i)));
-            char code = blocks.code(i);
+            int code = blocks.code(i);
             int id = code >>> 4;
+            if (id >= 4096) {
+                id = aliases.computeIfAbsent(id,key -> {
+                    int available=assigned.nextClearBit(1);
+                    if (available < 4096) assigned.set(available);
+                    return available;
+                });
+                if (id >= 4096) throw new Problem("format");
+            }
             ids[i] = (byte) id;
             data[i] = (byte) (code & 15);
             if (id > 255) {

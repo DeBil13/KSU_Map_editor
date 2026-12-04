@@ -120,7 +120,7 @@ final class BlockPreview {
             if (mask != Mask.OFF || airOnly) {
                 visible = new HashSet<>();
                 for (BlockPos p : cached)
-                    if ((!airOnly || world.isAirBlock(p)) && mask.accepts(Block.getIdFromBlock(world.getBlockState(p).getBlock()), sample)) visible.add(p);
+                    if ((!airOnly || world.isAirBlock(p)) && mask.accepts(world.getBlockState(p), sample)) visible.add(p);
             }
             int color = previewColor(material, world, anchor);
             for (BlockPos p : visible) {
