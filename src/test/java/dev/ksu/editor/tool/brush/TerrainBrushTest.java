@@ -39,6 +39,45 @@ public class TerrainBrushTest {
         };
     }
 
+    @Test public void eraserRemovesOnlyMaskedCellsInsideTheBrushEvenWithFillOrSurfacePaintEnabled() {
+        World floor = terrain((x,z) -> 64,p -> p.getX() < 0 ? Blocks.GRASS : Blocks.STONE);
+        EditRequest r = dab("sphere","erase");
+        r.settings.set(RADIUS,2);
+        r.settings.set(FILL_ONLY,true);
+        r.settings.set(PAINT_ON_BLOCKS,true);
+        r.mask = Mask.ONLY;
+        r.maskBlocks = java.util.Collections.singleton(Mask.sample(Blocks.STONE.getDefaultState()));
+        BrushPlan result = plan(floor,r);
+        java.util.Set<BlockPos> expected = new java.util.HashSet<>();
+        for (int x=0;x<=2;x++) for (int y=-2;y<=0;y++) for (int z=-2;z<=2;z++)
+            if (x*x+y*y+z*z <= 4) expected.add(HIT.add(x,y,z));
+        assertEquals(expected,result.blocks.keySet());
+        assertTrue(result.blocks.values().stream().allMatch(cell -> cell.state.getBlock()==Blocks.AIR));
+    }
+
+    @Test public void treeTrunksUseThePaintShapeSpacingAndGroundMask() {
+        World floor = terrain((x,z) -> 64,p -> p.getX()<0 ? Blocks.STONE : Blocks.GRASS);
+        EditRequest r = dab("circle","tree");
+        r.settings.set(RADIUS,8);
+        r.settings.set(SPACING,8);
+        r.mask = Mask.ONLY;
+        r.maskBlocks = java.util.Collections.singleton(Mask.sample(Blocks.GRASS.getDefaultState()));
+        for (String form : new String[]{"circle","square"}) {
+            r.settings.set(FORM,form);
+            BrushPlan result = plan(floor,r);
+            java.util.Set<BlockPos> roots = new java.util.HashSet<>();
+            result.blocks.forEach((pos,cell) -> {
+                if (pos.getY()==65 && cell.state.getBlock()==Blocks.LOG) roots.add(pos.down());
+            });
+            java.util.Set<BlockPos> expected = new java.util.HashSet<>();
+            for (int x=0;x<=8;x+=8) for (int z=-8;z<=8;z+=8)
+                if (form.equals("square") || x*x+z*z<=64) expected.add(HIT.add(x,0,z));
+            assertEquals(form,expected,roots);
+        }
+        r.settings.set(STRENGTH,0);
+        assertTrue(plan(floor,r).blocks.isEmpty());
+    }
+
     @Test public void spherePlantsOneLayerOnMaskedGroundWithEitherPlacementMode() {
         World world = terrain((x,z) -> 64,p -> p.getX() < 1 ? Blocks.GRASS : Blocks.STONE);
         EditRequest r = dab("sphere","paint");

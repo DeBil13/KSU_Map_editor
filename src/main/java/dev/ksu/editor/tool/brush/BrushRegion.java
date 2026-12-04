@@ -17,7 +17,7 @@ public final class BrushRegion {
 
     public BrushRegion(ToolSettings settings, BlockPos target, EnumFacing hit) {
         footprint = new BrushFootprint(settings.get(FORM), settings.get(RADIUS));
-        boolean directional = mode(settings,"erase") || mode(settings,"paint") || mode(settings,"extrude") || mode(settings,"inset");
+        boolean directional = mode(settings,"tree") || mode(settings,"erase") || mode(settings,"paint") || mode(settings,"extrude") || mode(settings,"inset");
         EnumFacing face = directional ? hit : EnumFacing.UP;
         axis = face.getAxis().ordinal();
         boolean adding = mode(settings,"raise") || mode(settings,"extrude") || mode(settings,"paint") && settings.get(PAINT_ON_BLOCKS);

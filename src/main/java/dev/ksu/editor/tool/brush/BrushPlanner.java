@@ -93,9 +93,8 @@ public final class BrushPlanner {
     private void generate() {
         if (settings.get(STRENGTH) == 0) return;
         if (settings.get(MIN_SLOPE) > settings.get(MAX_SLOPE)) throw new IllegalArgumentException("slope range");
-        if (mode.equals("tree")) { TreeBrush.paint(this); return; }
         if (mode.equals("entities")) { entities(); return; }
-        if (mode.equals("paint") || mode.equals("erase")) { new PaintBrush(this).run(); return; }
+        if (mode.equals("paint") || mode.equals("erase") || mode.equals("tree")) { new PaintBrush(this).run(); return; }
         if (stamps(settings)) { new StampBrush(this).run(); return; }
         if (mode.equals("biome") && (dab.biome >= 255 || Biome.getBiome(dab.biome) == null))
             throw new IllegalArgumentException("biome id");

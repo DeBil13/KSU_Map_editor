@@ -60,7 +60,6 @@ final class BrushPreview {
             WorldOverlay.outline(selection,camera,.95f,.73f,.36f);
             return;
         }
-        if (mode(s,"tree")) return;
         BrushRegion region = new BrushRegion(s,target,side);
         ShapeOutline.draw(region.outline(), region.coneDirection, camera,.95f,.73f,.36f);
     }

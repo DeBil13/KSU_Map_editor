@@ -15,9 +15,11 @@ final class PaintBrush {
     private final EnumFacing axis;
     private final Box clip;
     private final boolean onBlocks;
+    private final TreeBrush trees;
 
     PaintBrush(BrushPlanner brush) {
         this.brush = brush;
+        trees = brush.mode.equals("tree") ? new TreeBrush(brush) : null;
         region = brush.region;
         axis = EnumFacing.getFacingFromAxis(EnumFacing.AxisDirection.POSITIVE,brush.dab.face.getAxis());
         // A source outside the selection can reflect to a destination inside it.
@@ -69,7 +71,9 @@ final class PaintBrush {
             if (brush.footprint.form.equals("sphere")) edge = Math.hypot(distance,offset);
             else if (brush.footprint.form.equals("cube")) edge = Math.max(distance,Math.abs(offset));
             if (!brush.hit(dest,edge)) continue;
-            if (onBlocks) {
+            if (trees != null) {
+                trees.plantAt(dest);
+            } else if (onBlocks) {
                 BlockPos support = dest.offset(brush.dab.face.getOpposite());
                 if (support.getY() >= 0 && support.getY() <= 255) brush.paintOnSurface(dest,support);
             } else {

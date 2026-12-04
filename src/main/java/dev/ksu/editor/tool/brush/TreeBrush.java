@@ -15,7 +15,7 @@ final class TreeBrush extends World {
     private final BrushPlanner brush;
     private final Map<BlockPos,IBlockState> changes = new LinkedHashMap<>();
 
-    private TreeBrush(BrushPlanner brush) {
+    TreeBrush(BrushPlanner brush) {
         super(null,brush.world.getWorldInfo(),new WorldProviderSurface(),brush.world.profiler,false);
         this.brush = brush;
     }
@@ -24,7 +24,9 @@ final class TreeBrush extends World {
     @Override public IBlockState getBlockState(BlockPos pos) {
         if (pos.getY()<0 || pos.getY()>255) return Blocks.AIR.getDefaultState();
         IBlockState staged = changes.get(pos);
-        return staged != null ? staged : brush.surface.state(pos);
+        if (staged != null) return staged;
+        BrushPlan.Cell planned = brush.plan.blocks.get(pos);
+        return planned == null ? brush.surface.state(pos) : planned.state;
     }
     @Override public boolean setBlockState(BlockPos pos,IBlockState state,int flags) {
         if (pos.getY()<0 || pos.getY()>255) return false;
@@ -32,9 +34,26 @@ final class TreeBrush extends World {
         changes.put(pos.toImmutable(),state);
         return true;
     }
-    static void paint(BrushPlanner brush) {
-        BlockPos soil = brush.request.a;
-        if (!brush.hit(soil,0) || !brush.filter(soil,soil) || soil.getY()>=255) return;
+    void plantAt(BlockPos sample) {
+        BlockPos center = brush.request.a;
+        int spacing = brush.settings.get(BrushOptions.SPACING);
+        if (((long)sample.getX()-center.getX()) % spacing != 0 || ((long)sample.getZ()-center.getZ()) % spacing != 0) return;
+        brush.copies(sample,(soil,bits) -> {
+            if (soil.getY() >= 255 || !brush.filter(soil,soil)) return;
+            changes.clear();
+            IBlockState ground = getBlockState(soil);
+            if (!ground.getBlock().canSustainPlant(ground,this,soil,net.minecraft.util.EnumFacing.UP,
+                    (net.minecraftforge.common.IPlantable)Blocks.SAPLING)) return;
+            if (!getBlockState(soil.up()).getBlock().isReplaceable(this,soil.up())) return;
+            Random random = new Random(BrushNoise.mix(brush.dab.seed ^ sample.toLong()));
+            if (!generator().generate(this,random,soil.up())) return;
+            changes.forEach((pos,state) -> {
+                if (brush.clip == null || brush.clip.contains(pos)) brush.placeCell(pos,0,state,null,false);
+            });
+        });
+    }
+
+    private WorldGenAbstractTree generator() {
         WorldGenAbstractTree generator;
         switch (brush.settings.get(BrushOptions.TREE)) {
             case "birch": generator = new WorldGenBirchTree(false,false); break;
@@ -44,8 +63,6 @@ final class TreeBrush extends World {
             case "jungle": generator = new WorldGenTrees(false,6,Blocks.LOG.getStateFromMeta(3),Blocks.LEAVES.getStateFromMeta(3),true); break;
             default: generator = new WorldGenTrees(false);
         }
-        TreeBrush overlay = new TreeBrush(brush);
-        if (generator.generate(overlay,new Random(brush.dab.seed),soil.up()))
-            overlay.changes.forEach((pos,state) -> brush.block(pos,state,null,false,soil,soil));
+        return generator;
     }
 }

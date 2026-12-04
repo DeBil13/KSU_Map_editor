@@ -25,7 +25,7 @@ public final class BrushOptions {
         @Override public boolean visible(ToolSettings settings) { return mode(settings, "entities"); }
     };
     public static final IntRange SPACING = new IntRange("scatter_spacing", 1, 6) {
-        @Override public boolean visible(ToolSettings settings) { return mode(settings, "scatter"); }
+        @Override public boolean visible(ToolSettings settings) { return mode(settings, "scatter") || mode(settings, "tree"); }
     };
     public static final Toggle PAINT_ON_BLOCKS = new Toggle("paint_on_blocks", false) {
         @Override public boolean visible(ToolSettings settings) { return mode(settings, "paint"); }
