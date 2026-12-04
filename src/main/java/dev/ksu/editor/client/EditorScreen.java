@@ -208,12 +208,10 @@ final class EditorScreen extends GuiScreen {
         desk.refresh(width, height);
     }
 
-    private long lastBrushPress = Long.MIN_VALUE / 2;
-
     private void updateHeldBrush(long nowMillis) {
         if (!Display.isActive() || !EditorKeys.held(EditorKeys.APPLY)) brushRepeat.stop();
         if (brushRepeat.due(nowMillis) && !model.pending && worldOverlay.hover != null) {
-            if (model.click(worldOverlay.hover)) { brushRepeat.sent(nowMillis); lastBrushPress=nowMillis; }
+            if (model.click(worldOverlay.hover)) brushRepeat.sent(nowMillis);
             else brushRepeat.stop();
         }
     }
@@ -513,11 +511,7 @@ final class EditorScreen extends GuiScreen {
         if (apply) {
             boolean brushGesture = model.tool.brush && model.placement == null && model.pick == EditorModel.Pick.NONE
                     && model.settings().ready();
-            if (brushGesture) {
-                long now = Minecraft.getSystemTime();
-                if (now-lastBrushPress < 100) return;
-                lastBrushPress = now;
-            }
+            if (brushGesture && !brushRepeat.allowPress(Minecraft.getSystemTime())) return;
             if (model.click(hit) || brushGesture && (hit == null || model.pending)) brushRepeat.start(Minecraft.getSystemTime());
             else brushRepeat.stop();
         } else if (model.placement != null) return;

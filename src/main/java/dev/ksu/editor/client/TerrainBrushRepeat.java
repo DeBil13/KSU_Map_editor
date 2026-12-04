@@ -2,9 +2,22 @@ package dev.ksu.editor.client;
 
 /** One held gesture. Its first dab is sent on press, before this timer starts. */
 final class TerrainBrushRepeat {
-    private static final int[] INTERVALS_MS = {70, 70, 60, 50};
+    private static final int[] INTERVALS_MS = {450, 350, 300, 250};
     private final long serverCooldownMillis;
+    private static final int CLICK_INTERVAL_MS = 350;
+    private long lastDab = -1;
     private int stage;
+
+    boolean allowPress(long now) {
+        stop();
+        stage = 0;
+        if (lastDab < 0) return true;
+        long gap = Math.max(CLICK_INTERVAL_MS,serverCooldownMillis);
+        long earliest = lastDab + Math.min(gap, Long.MAX_VALUE - lastDab);
+        if (now >= earliest) return true;
+        nextMillis = earliest;
+        return false;
+    }
     private long nextMillis = -1, repeatSentAtMillis = -1;
 
     TerrainBrushRepeat(long serverCooldownTicks) {
@@ -13,6 +26,7 @@ final class TerrainBrushRepeat {
 
     void start(long nowMillis) {
         stage = 0;
+        lastDab = nowMillis;
         repeatSentAtMillis = -1;
         schedule(nowMillis);
     }
@@ -24,7 +38,7 @@ final class TerrainBrushRepeat {
 
     boolean due(long nowMillis) { return nextMillis >= 0 && repeatSentAtMillis < 0 && nowMillis >= nextMillis; }
 
-    void sent(long nowMillis) { repeatSentAtMillis = nowMillis; }
+    void sent(long nowMillis) { lastDab = repeatSentAtMillis = nowMillis; }
 
     void accepted() {
         if (repeatSentAtMillis < 0) return;
