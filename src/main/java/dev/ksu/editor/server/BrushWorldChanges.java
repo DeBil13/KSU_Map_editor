@@ -16,7 +16,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.chunk.Chunk;
 
-/** Biomes and entities participate in the same conflict-aware transaction as stamped blocks. */
+/** Biomes and entities participate in the same transaction as stamped blocks. */
 final class BrushWorldChanges {
     private final List<BiomeEdit> biomes = new ArrayList<>();
     private final List<EntityEdit> entities = new ArrayList<>();
@@ -48,10 +48,11 @@ final class BrushWorldChanges {
 
     void apply(EntityPlayerMP player, boolean forward) {
         WorldServer world = player.getServerWorld();
-        for (BiomeEdit edit : biomes) {
+        byte[] previousBiomes = new byte[biomes.size()];
+        for (int i=0; i<biomes.size(); i++) {
+            BiomeEdit edit = biomes.get(i);
             allowed(player,edit.pos);
-            if (world.getChunk(edit.pos).getBiomeArray()[index(edit.pos)] != (forward ? edit.before : edit.after))
-                throw new EditFailure(Result.CONFLICT);
+            previousBiomes[i] = world.getChunk(edit.pos).getBiomeArray()[index(edit.pos)];
         }
         for (EntityEdit edit : entities) edit.check(player,forward);
         Set<Chunk> dirty = new LinkedHashSet<>();
@@ -68,7 +69,7 @@ final class BrushWorldChanges {
             for (int i=touched-1; i>=0; i--) entities.get(i).write(world,!forward);
             for (int i=0; i<painted; i++) {
                 BiomeEdit edit = biomes.get(i);
-                world.getChunk(edit.pos).getBiomeArray()[index(edit.pos)] = forward ? edit.before : edit.after;
+                world.getChunk(edit.pos).getBiomeArray()[index(edit.pos)] = previousBiomes[i];
             }
             throw failed;
         } finally {

@@ -15,7 +15,7 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.WorldServer;
 
-/** Each tool visits each destination once. Saved states support conflict-aware undo and redo. */
+/** Each tool visits each destination once. History stores immutable before/after images of directly edited cells. */
 final class ChangeSet {
     private final List<Change> changes = new ArrayList<>();
 
@@ -100,83 +100,74 @@ final class ChangeSet {
 
     int size() { return changes.size() + (brushChanges == null ? 0 : brushChanges.size()); }
 
+    private boolean recorded;
+    private final boolean quiet;
+
+    ChangeSet() { this(false); }
+    ChangeSet(boolean quiet) { this.quiet = quiet; }
+
     void apply(EntityPlayerMP player, boolean forward) {
         prune();
-        while (!tryApply(player, forward)) prune();
+        while (!tryApply(player,forward)) prune();
+        recorded = true;
     }
 
     private boolean tryApply(EntityPlayerMP player, boolean forward) {
         WorldServer world = player.getServerWorld();
-        // Validate the entire stroke before touching the first block.
+        List<BlockSnapshot> originals = new ArrayList<>(changes.size());
         for (Change c : changes) {
-            checkLocation(player, c.pos);
-            BlockSnapshot expected = forward ? c.before : c.after;
+            checkLocation(player,c.pos);
+            ensureMutable(player,c.pos,world.getBlockState(c.pos));
+            net.minecraft.tileentity.TileEntity tile = world.getTileEntity(c.pos);
+            if (tile != null) BlockSnapshot.checkAccess(player,tile);
             BlockSnapshot desired = forward ? c.after : c.before;
+            if (!ServerRules.current().blocks.editable(desired.state)) throw new EditFailure(Result.MATERIAL);
             try {
-                if (!expected.same(BlockSnapshot.capture(world,c.pos))) throw new EditFailure(Result.CONFLICT,c.pos);
+                originals.add(recorded ? BlockSnapshot.capture(world,c.pos) : c.before);
                 desired.validate(player,c.pos);
             } catch (EditFailure failure) {
-                if (failure.reason != Result.BLOCK_DATA) throw failure;
+                if (recorded || failure.reason != Result.BLOCK_DATA) throw failure;
                 omit(c.pos);
-                continue;
             }
-            ensureMutable(player, c.pos, expected.state);
-            net.minecraft.tileentity.TileEntity current = world.getTileEntity(c.pos);
-            if (current != null) BlockSnapshot.checkAccess(player, current);
-            if (!ServerRules.current().blocks.editable(desired.state)) throw new EditFailure(Result.MATERIAL);
         }
+        if (!omitted.isEmpty()) return false;
 
-        prune();
-        int applied = 0;
-        Change currentChange = null;
+        Change current = null;
+        boolean writing = false;
         try {
+            BlockRestore batch = recorded || quiet ? new BlockRestore(player) : null;
             for (Change c : changes) {
-                currentChange = c;
-                // Work runs on the server thread. Earlier writes can update neighboring cells
-                // (e.g. removing a log marks leaves for decay) after the batch preflight.
-                ensureMutable(player,c.pos,world.getBlockState(c.pos));
-                net.minecraft.tileentity.TileEntity tile = world.getTileEntity(c.pos);
-                if (tile != null) BlockSnapshot.checkAccess(player,tile);
-                applied++;
-                (forward ? c.after : c.before).write(player, c.pos);
+                current = c;
+                writing = true;
+                BlockSnapshot desired = forward ? c.after : c.before;
+                if (batch == null) desired.write(player,c.pos);
+                else batch.state(c.pos,desired);
             }
-            // Undo must compare against the state after all neighboring blocks finished updating.
-            List<BlockSnapshot> settled = new ArrayList<>(changes.size());
-            for (Change c : changes) {
-                currentChange = c;
-                settled.add(BlockSnapshot.capture(world,c.pos));
+            current = null;
+            if (batch != null) batch.finish();
+            List<BlockSnapshot> settled = null;
+            if (!recorded) {
+                settled = new ArrayList<>(changes.size());
+                for (Change c : changes) {
+                    current = c;
+                    settled.add(BlockSnapshot.capture(world,c.pos));
+                }
             }
-            currentChange = null;
+            current = null;
             if (brushChanges != null) brushChanges.apply(player,forward);
-            for (int i=0; i<changes.size(); i++) {
-                if (forward) changes.get(i).after = settled.get(i);
-                else changes.get(i).before = settled.get(i);
+            if (settled != null) {
+                for (int i=0; i<changes.size(); i++) changes.get(i).after = settled.get(i);
+                changes.removeIf(c -> c.before.same(c.after));
             }
             return true;
         } catch (RuntimeException failure) {
-            boolean restored = true;
-            for (int i = applied - 1; i >= 0; i--) {
-                Change c = changes.get(i);
-                try { (forward ? c.before : c.after).write(player,c.pos); }
-                catch (RuntimeException restoreFailure) {
-                    restored = false;
-                    org.apache.logging.log4j.LogManager.getLogger("ksueditor").error("Failed to restore block at {}",c.pos,restoreFailure);
-                }
+            if (writing) {
+                BlockRestore rollback = new BlockRestore(player);
+                for (int i=0; i<changes.size(); i++) rollback.state(changes.get(i).pos,originals.get(i));
+                rollback.finish();
             }
-            // A callback may also have touched a planned cell that we had not reached yet.
-            for (int i=applied; applied > 0 && i<changes.size(); i++) {
-                Change c = changes.get(i);
-                BlockSnapshot original = forward ? c.before : c.after;
-                try {
-                    if (!original.same(BlockSnapshot.capture(world,c.pos))) original.write(player,c.pos);
-                } catch (RuntimeException restoreFailure) {
-                    restored = false;
-                    org.apache.logging.log4j.LogManager.getLogger("ksueditor").error("Failed to restore neighbor at {}",c.pos,restoreFailure);
-                }
-            }
-            if (!restored) throw new EditFailure(Result.BLOCK_DATA);
-            if (currentChange != null && (!(failure instanceof EditFailure) || ((EditFailure)failure).reason == Result.BLOCK_DATA)) {
-                omit(currentChange.pos);
+            if (!recorded && current != null && (!(failure instanceof EditFailure) || ((EditFailure)failure).reason == Result.BLOCK_DATA)) {
+                omit(current.pos);
                 return false;
             }
             if (failure instanceof EditFailure) throw failure;
@@ -186,7 +177,8 @@ final class ChangeSet {
 
     private static final class Change {
         final BlockPos pos;
-        BlockSnapshot before, after;
+        final BlockSnapshot before;
+        BlockSnapshot after;
         Change(BlockPos pos, BlockSnapshot before, BlockSnapshot after) {
             this.pos = pos;
             this.before = before;

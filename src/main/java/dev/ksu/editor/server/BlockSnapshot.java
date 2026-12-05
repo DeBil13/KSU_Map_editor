@@ -41,7 +41,7 @@ final class BlockSnapshot {
     }
 
     // Use the registered block's factory, never let an imported NBT id choose a tile class.
-    private TileEntity create(EntityPlayerMP player, BlockPos pos) {
+    TileEntity create(EntityPlayerMP player, BlockPos pos) {
         WorldServer world = player.getServerWorld();
         TileEntity tile;
         try { tile = state.getBlock().createTileEntity(world, state); }
