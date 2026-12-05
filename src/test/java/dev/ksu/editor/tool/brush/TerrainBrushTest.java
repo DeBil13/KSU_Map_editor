@@ -228,6 +228,24 @@ public class TerrainBrushTest {
         assertTrue(BrushPlanner.plan(world,null,r,Limits.UNLIMITED,stamps,p -> {}).blocks.isEmpty());
     }
 
+    @Test public void treeJitterIsReproducibleBoundedAndIncludesNegativeCoordinates() {
+        int spacing = 6;
+        java.util.Set<BlockPos> cells = new java.util.HashSet<>();
+        boolean offGrid = false;
+        for (int x=-27; x<27; x++) for (int z=-27; z<27; z++) {
+            BlockPos p = HIT.add(x,0,z);
+            assertEquals(x%spacing==0 && z%spacing==0,TreeBrush.atSite(p,HIT,spacing,0,12));
+            if (!TreeBrush.atSite(p,HIT,spacing,2,12)) continue;
+            int gx = Math.floorDiv(x+3,spacing), gz = Math.floorDiv(z+3,spacing);
+            assertTrue(Math.abs(x-gx*spacing)<=2 && Math.abs(z-gz*spacing)<=2);
+            assertTrue(cells.add(new BlockPos(gx,0,gz)));
+            assertTrue(TreeBrush.atSite(p,HIT,spacing,2,12));
+            offGrid |= x%spacing!=0 || z%spacing!=0;
+        }
+        assertEquals(81,cells.size());
+        assertTrue(offGrid);
+    }
+
     private EditRequest dab(String form,String mode) {
         EditRequest r = new EditRequest(EditRequest.Action.APPLY,1);
         r.a = HIT;

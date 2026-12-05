@@ -28,6 +28,7 @@ final class BrushControls extends ClientToolControls {
         }
         if (m.brush.page == Page.TOOL) {
             choice(p,m,BrushOptions.MODE,() -> dialog.accept(EditorDialog.Mode.BRUSH_MODE));
+            if (BrushOptions.TREE.visible(m.settings())) choice(p,m,BrushOptions.TREE,() -> dialog.accept(EditorDialog.Mode.BRUSH_TREE));
             choice(p,m,BrushOptions.FORM,() -> dialog.accept(EditorDialog.Mode.BRUSH_SHAPE));
         }
     }
@@ -38,7 +39,7 @@ final class BrushControls extends ClientToolControls {
     }
 
     @Override boolean shows(ToolParameter<?> parameter, EditorModel m) {
-        return parameter != BrushOptions.MODE && parameter != BrushOptions.FORM && m.brush.page != Page.RESOURCES && (m.brush.page == Page.FILTERS) == BrushOptions.filters(parameter);
+        return parameter != BrushOptions.TREE && parameter != BrushOptions.MODE && parameter != BrushOptions.FORM && m.brush.page != Page.RESOURCES && (m.brush.page == Page.FILTERS) == BrushOptions.filters(parameter);
     }
 
     @Override void populate(FloatingPanel p, EditorModel m, Consumer<EditorDialog.Mode> dialog) {

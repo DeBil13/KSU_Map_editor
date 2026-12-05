@@ -122,6 +122,7 @@ final class EditorScreen extends GuiScreen {
         switch (mode) {
             case BRUSH_ENTRY: dialog = new BrushEntryDialog(model,this::closeDialog); break;
             case BRUSH_MODE: dialog = new BrushChoiceDialog(model,BrushOptions.MODE,this::closeDialog); break;
+            case BRUSH_TREE: dialog = new BrushChoiceDialog(model,BrushOptions.TREE,this::closeDialog); break;
             case BRUSH_SHAPE: dialog = new BrushChoiceDialog(model,BrushOptions.FORM,this::closeDialog); break;
             default: dialog = new EditorDialog(mode,model,fallback,data,this::closeDialog);
         }

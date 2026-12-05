@@ -27,7 +27,7 @@ import dev.ksu.editor.tool.brush.BrushAssets;
 
 /** File pickers and coordinate drafts share a movable window and explicit confirmation. */
 final class EditorDialog extends DeskDialog {
-    enum Mode { CENTER, BOUNDS, POSITION, KNOT, OPEN, SAVE, BRUSH_MODE, BRUSH_SHAPE, BRUSH_FILE, BRUSH_MATERIAL, BRUSH_ENTRY, BRUSH_ITEM, BRUSH_BIOME, PALETTE_OPEN, PALETTE_SAVE }
+    enum Mode { CENTER, BOUNDS, POSITION, KNOT, OPEN, SAVE, BRUSH_MODE, BRUSH_SHAPE, BRUSH_TREE, BRUSH_FILE, BRUSH_MATERIAL, BRUSH_ENTRY, BRUSH_ITEM, BRUSH_BIOME, PALETTE_OPEN, PALETTE_SAVE }
     private static final int ROW = 13, VISIBLE = 6;
     private final Minecraft mc = Minecraft.getMinecraft();
     private final FontRenderer font = mc.fontRenderer;

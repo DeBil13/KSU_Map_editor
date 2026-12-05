@@ -63,6 +63,8 @@ final class EditorKeys {
                 && !GuiScreen.isCtrlKeyDown() && GuiScreen.isAltKeyDown();
     }
 
+    static boolean coarseStep() { return KeyModifier.CONTROL.isActive(); }
+
     static boolean lookMatches(int code) {
         return code != Keyboard.KEY_NONE && code == LOOK.getKeyCode() && held(LOOK);
     }

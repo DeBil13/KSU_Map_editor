@@ -2,13 +2,12 @@ package dev.ksu.editor.client;
 
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
-import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 
 final class NumberButtons {
     private static final int WIDTH = 12, GAP = 2;
 
-    static int step() { return GuiScreen.isCtrlKeyDown() ? 10 : 1; }
+    static int step() { return EditorKeys.coarseStep() ? 10 : 1; }
 
     static int adjust(String text, int fallback, int delta, int min, int max) {
         int value = text.isEmpty() ? fallback : Integer.parseInt(text);

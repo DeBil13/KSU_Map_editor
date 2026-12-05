@@ -37,7 +37,7 @@ final class TreeBrush extends World {
     void plantAt(BlockPos sample) {
         BlockPos center = brush.request.a;
         int spacing = brush.settings.get(BrushOptions.SPACING);
-        if (((long)sample.getX()-center.getX()) % spacing != 0 || ((long)sample.getZ()-center.getZ()) % spacing != 0) return;
+        if (!atSite(sample,center,spacing,brush.settings.get(BrushOptions.TREE_SPREAD),brush.dab.seed)) return;
         brush.copies(sample,(soil,bits) -> {
             if (soil.getY() >= 255 || !brush.filter(soil,soil)) return;
             changes.clear();
@@ -51,6 +51,18 @@ final class TreeBrush extends World {
                 if (brush.clip == null || brush.clip.contains(pos)) brush.placeCell(pos,0,state,null,false);
             });
         });
+    }
+
+    static boolean atSite(BlockPos sample,BlockPos center,int spacing,int spread,long seed) {
+        long dx = (long)sample.getX()-center.getX(), dz = (long)sample.getZ()-center.getZ();
+        if (spread == 0) return dx % spacing == 0 && dz % spacing == 0;
+        int left = Math.min(spread,spacing/2), right = Math.min(spread,(spacing-1)/2);
+        long gridX = Math.floorDiv(dx + spacing/2,spacing)*spacing;
+        long gridZ = Math.floorDiv(dz + spacing/2,spacing)*spacing;
+        long key = BrushNoise.mix(gridX+center.getX()) ^ Long.rotateLeft(BrushNoise.mix(gridZ+center.getZ()),32);
+        long range = 1L + left + right;
+        return dx-gridX == (long)(BrushNoise.unit(seed,key,8)*range)-left
+                && dz-gridZ == (long)(BrushNoise.unit(seed,key,9)*range)-left;
     }
 
     private WorldGenAbstractTree generator() {
