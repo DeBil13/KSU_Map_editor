@@ -12,6 +12,7 @@ public final class EditorPresence implements IMessage {
     public int dimension;
     public BlockPos camera, target;
     public String action;
+    public EditorView view;
     public EditorPresence() {}
     public EditorPresence(UUID player,int dimension,BlockPos camera,BlockPos target,String action) {
         this.player=player; this.dimension=dimension; this.camera=camera; this.target=target; this.action=action;
@@ -22,6 +23,7 @@ public final class EditorPresence implements IMessage {
         if (camera==null) return;
         b.writeBlockPos(camera); b.writeBoolean(action!=null);
         if (action!=null) { b.writeBlockPos(target); b.writeString(action); }
+        EditorView.write(b,view);
     }
     public void fromBytes(ByteBuf in) {
         PacketBuffer b=new PacketBuffer(in);
@@ -29,5 +31,6 @@ public final class EditorPresence implements IMessage {
         if (!b.readBoolean()) return;
         camera=b.readBlockPos();
         if (b.readBoolean()) { target=b.readBlockPos(); action=b.readString(80); }
+        view = EditorView.read(b);
     }
 }

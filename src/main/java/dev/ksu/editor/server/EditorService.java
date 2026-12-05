@@ -37,7 +37,7 @@ public final class EditorService {
             if (part.offset == 0) send(player, null, Result.DENIED, part.session, 0);
             return;
         }
-        if (s == null || s.id != part.session || s.dimension != player.dimension) {
+        if (s == null || !s.active || s.id != part.session || s.dimension != player.dimension) {
             if (part.offset == 0) send(player, null, Result.CLOSED, part.session, 0);
             return;
         }
@@ -75,20 +75,32 @@ public final class EditorService {
                 s = new Session(++sequence, player);
                 sessions.put(id, s);
             }
+            else if (!s.active) {
+                s.resumeToken = s.id;
+                s.id = ++sequence;
+                s.active = true;
+            }
             send(player, s, Result.OPENED, s.id, 0);
             return;
         }
-        if (s == null || r.session != s.id || s.dimension != player.dimension) {
+        if (s == null || !s.active || r.session != s.id || s.dimension != player.dimension) {
             send(player, null, Result.CLOSED, r.session, 0);
             return;
         }
         if (r.action == EditRequest.Action.CLOSE) {
-            discard(id);
+            s.uploads.clear();
+            s.chunks.clear();
+            s.structures.draft = null;
+            s.active = false;
+            s.view = null;
+            s.action = null;
+            broadcast(new EditorPresence(id,s.dimension,null,null,null));
             return;
         }
 
         if (r.action == EditRequest.Action.VIEW) {
-            s.chunks.target(r.a, r.viewDistance);
+            if (r.view != null && r.a.equals(r.view.chunkTarget())
+                    && s.chunks.target(r.a,r.viewDistance)) s.view = r.view;
             return;
         }
 
@@ -246,6 +258,7 @@ public final class EditorService {
         reply.count = count;
         reply.limits = ServerRules.current();
         if (s != null) {
+            reply.resumeToken = s.resumeToken;
             reply.data = data;
             reply.clipboard = s.structures.clipboard != null;
             StructureSession.Draft draft = s.structures.draft;
@@ -273,9 +286,14 @@ public final class EditorService {
     @SubscribeEvent public void tick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         for (Session s : sessions.values()) {
+            if (!s.active) continue;
             s.chunks.tick();
-            if (++s.age % 4 == 0) broadcast(new EditorPresence(s.player,s.dimension,s.chunks.camera(),s.target,
-                    s.age-s.actionAt < 40 ? s.action : null));
+            if (++s.age % 4 == 0 && s.view != null) {
+                EditorPresence packet = new EditorPresence(s.player,s.dimension,s.chunks.camera(),s.target,
+                        s.age-s.actionAt < 40 ? s.action : null);
+                packet.view = s.view;
+                broadcast(packet);
+            }
         }
     }
 
@@ -305,7 +323,8 @@ public final class EditorService {
     public void reset() { observers.clear(); for (Session s : sessions.values()) s.uploads.clear(); sessions.clear(); }
 
     private static final class Session {
-        final long id;
+        long id, resumeToken;
+        boolean active = true;
         final int dimension;
         final Deque<ChangeSet> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
         final CameraChunks chunks;
@@ -318,6 +337,7 @@ public final class EditorService {
         final UUID player;
         long age,actionAt;
         String action;
+        EditorView view;
         net.minecraft.util.math.BlockPos target;
         void action(String key,net.minecraft.util.math.BlockPos position) { action=key; target=position; actionAt=age; }
 

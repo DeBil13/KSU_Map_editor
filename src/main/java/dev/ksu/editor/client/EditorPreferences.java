@@ -18,7 +18,7 @@ import net.minecraftforge.common.config.Configuration;
 import net.minecraftforge.fml.common.Loader;
 import dev.ksu.editor.tool.ToolParameters;
 
-/** Client-local preferences shared by worlds, with registry names that survive ID remapping. */
+/** Client-local preferences scoped by server or save directory, with registry names that survive ID remapping. */
 final class EditorPreferences {
     static final int PALETTE_SIZE = 10;
     private static final double[] SPEEDS = {0.25, 0.5, 1, 2, 4, 8};
@@ -37,7 +37,28 @@ final class EditorPreferences {
     }
 
     EditorPreferences(Limits limits) {
-        this(new File(Loader.instance().getConfigDir(), "ksu-editor-client.cfg"), limits);
+        this(scopedFile("client"), limits);
+    }
+
+    static File scopedFile(String section) {
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
+        String key;
+        if (mc.getIntegratedServer() != null) key = "world/"+mc.getIntegratedServer().getFolderName();
+        else if (mc.getCurrentServerData() != null) key = "server/"+mc.getCurrentServerData().serverIP.toLowerCase(java.util.Locale.ROOT);
+        else key = "server/"+mc.getConnection().getNetworkManager().getRemoteAddress();
+        File configDir = Loader.instance().getConfigDir();
+        String id = java.util.UUID.nameUUIDFromBytes(key.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        File target = new File(new File(configDir,"ksu-editor-profiles"),id+"-"+section+".cfg");
+        File legacy = new File(configDir,"ksu-editor-"+section+".cfg");
+        if (!target.exists() && legacy.isFile()) {
+            try {
+                java.nio.file.Files.createDirectories(target.getParentFile().toPath());
+                java.nio.file.Files.copy(legacy.toPath(),target.toPath());
+            } catch (java.io.IOException error) {
+                org.apache.logging.log4j.LogManager.getLogger("ksueditor").warn("Could not migrate editor preferences",error);
+            }
+        }
+        return target;
     }
 
     EditorPreferences(File file) { this(file, Limits.UNLIMITED); }
@@ -89,6 +110,57 @@ final class EditorPreferences {
         if (recent.size() > PALETTE_SIZE) recent.remove(PALETTE_SIZE);
     }
 
+    void restoreWorkspace(EditorModel model) {
+        String active = config.getString("tool","workspace",model.tool.id,"");
+        for (Tool candidate : Tool.values()) if (candidate.id.equals(active)) model.tool = candidate;
+        IBlockState chosen = decode(config.getString("material","workspace","",""));
+        if (model.limits.blocks.material(chosen)) model.material = chosen;
+        try { model.mask = dev.ksu.editor.tool.Mask.valueOf(config.getString("mask","workspace","OFF","")); }
+        catch (IllegalArgumentException unknown) { model.mask = dev.ksu.editor.tool.Mask.OFF; }
+        java.util.Set<Integer> samples = new java.util.LinkedHashSet<>();
+        for (String name : config.get("workspace","samples",new String[0]).getStringList()) {
+            if (name.endsWith("#*")) {
+                try {
+                    ResourceLocation id = new ResourceLocation(name.substring(0,name.length()-2));
+                    if (Block.REGISTRY.containsKey(id)) samples.add(Block.getIdFromBlock(Block.REGISTRY.getObject(id)));
+                } catch (IllegalArgumentException unknown) { /* Missing mod or renamed block. */ }
+            } else {
+                IBlockState state = decode(name);
+                if (state != null) samples.add(dev.ksu.editor.tool.Mask.sample(state));
+            }
+        }
+        model.maskBlocks = Collections.unmodifiableSet(samples);
+        model.brush.usePalette(readPalette(config.get("workspace","materials",new String[0]).getStringList(),model.limits));
+        net.minecraft.world.biome.Biome biome = net.minecraft.world.biome.Biome.getBiome(model.brush.biome);
+        String biomeName = config.getString("biome","workspace",biome.getRegistryName().toString(),"");
+        try {
+            ResourceLocation id = new ResourceLocation(biomeName);
+            if (net.minecraft.world.biome.Biome.REGISTRY.containsKey(id)) model.brush.biome =
+                    net.minecraft.world.biome.Biome.getIdForBiome(net.minecraft.world.biome.Biome.REGISTRY.getObject(id));
+        } catch (IllegalArgumentException unknown) { /* Use the default biome. */ }
+    }
+
+    void saveWorkspace(EditorModel model) {
+        config.get("workspace","tool",model.tool.id).set(model.tool.id);
+        config.get("workspace","material","").set(model.material == null ? "" : encode(model.material));
+        config.get("workspace","mask","OFF").set(model.mask.name());
+        List<String> names = new ArrayList<>();
+        for (int sample : model.maskBlocks) {
+            IBlockState state = dev.ksu.editor.tool.Mask.state(sample);
+            names.add(sample < 0 || sample == 0 ? encode(state) : state.getBlock().getRegistryName()+"#*");
+        }
+        config.get("workspace","samples",new String[0]).set(names.toArray(new String[0]));
+        config.get("workspace","materials",new String[0]).set(writePalette(model.brush.assets.materials));
+        net.minecraft.world.biome.Biome biome = net.minecraft.world.biome.Biome.getBiome(model.brush.biome);
+        if (biome != null) config.get("workspace","biome","").set(biome.getRegistryName().toString());
+        save();
+    }
+
+    private static String encode(IBlockState state) {
+        Block block = state.getBlock();
+        return block.getRegistryName()+"#"+block.getMetaFromState(state);
+    }
+
     private static final String BRUSH_PALETTES = "brushpalettes";
 
     List<String> brushPaletteNames() {
@@ -100,21 +172,28 @@ final class EditorPreferences {
     boolean saveBrushPalette(String name, List<BrushAssets.Material> materials) {
         if (name.isEmpty() || name.length() > 48 || !name.codePoints().allMatch(c ->
                 Character.isLetterOrDigit(c) || c == ' ' || c == '_' || c == '-')) return false;
-        String[] values = new String[materials.size()];
-        for (int i=0; i<values.length; i++) {
-            BrushAssets.Material m = materials.get(i);
-            Block block = m.state.getBlock();
-            values[i] = block.getRegistryName()+"#"+block.getMetaFromState(m.state)+"@"+m.weight;
-        }
-        config.get(BRUSH_PALETTES,name,new String[0]).set(values);
+        config.get(BRUSH_PALETTES,name,new String[0]).set(writePalette(materials));
         config.save();
         return true;
     }
 
+    private static String[] writePalette(List<BrushAssets.Material> materials) {
+        String[] values = new String[materials.size()];
+        for (int i=0; i<values.length; i++) {
+            BrushAssets.Material m = materials.get(i);
+            values[i] = encode(m.state)+"@"+m.weight;
+        }
+        return values;
+    }
+
     List<BrushAssets.Material> brushPalette(String name, Limits rules) {
+        if (!config.hasKey(BRUSH_PALETTES,name)) return Collections.emptyList();
+        return readPalette(config.get(BRUSH_PALETTES,name,new String[0]).getStringList(),rules);
+    }
+
+    private static List<BrushAssets.Material> readPalette(String[] lines,Limits rules) {
         List<BrushAssets.Material> entries = new ArrayList<>();
-        if (!config.hasKey(BRUSH_PALETTES,name)) return entries;
-        for (String line : config.get(BRUSH_PALETTES,name,new String[0]).getStringList()) {
+        for (String line : lines) {
             int split = line.lastIndexOf('@');
             if (split < 1) continue;
             IBlockState state = decode(line.substring(0,split));

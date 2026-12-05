@@ -40,6 +40,33 @@ public class EditorPreferencesTest {
         gameDirectory.set(null, previousDirectory);
     }
 
+    @Test public void restoresTheActiveToolMaskAndWeightedVariantsOnlyInTheirOwnProfile() throws Exception {
+        Bootstrap.register();
+        dev.ksu.editor.network.EditorReply open = new dev.ksu.editor.network.EditorReply(
+                dev.ksu.editor.network.EditorReply.Result.OPENED,1,0);
+        File profile = new File(temp.getRoot(),"local.cfg");
+        EditorModel first = new EditorModel(open,new EditorPreferences(profile));
+        first.tool = Tool.BRUSH;
+        IBlockState grass = Blocks.TALLGRASS.getStateFromMeta(1);
+        first.material = grass;
+        first.mask = dev.ksu.editor.tool.Mask.ONLY;
+        first.maskBlocks = Collections.singleton(dev.ksu.editor.tool.Mask.sample(grass));
+        first.brush.material(grass);
+        first.brush.weight(26);
+        first.preferences.saveWorkspace(first);
+        EditorModel second = new EditorModel(open,new EditorPreferences(profile));
+        assertEquals(Tool.BRUSH,second.tool);
+        assertSame(grass,second.material);
+        assertEquals(first.mask,second.mask);
+        assertEquals(first.maskBlocks,second.maskBlocks);
+        assertSame(grass,second.brush.assets.materials.get(0).state);
+        assertEquals(26,second.brush.assets.materials.get(0).weight);
+        EditorModel other = new EditorModel(open,new EditorPreferences(new File(temp.getRoot(),"remote.cfg")));
+        assertEquals(Tool.SELECT,other.tool);
+        assertTrue(other.maskBlocks.isEmpty());
+        assertTrue(other.brush.assets.materials.isEmpty());
+    }
+
     @Test public void paletteAndFlightSpeedRoundTripWithDistinctBlockVariants() throws Exception {
         Bootstrap.register();
         File file = temp.newFile("client.cfg");

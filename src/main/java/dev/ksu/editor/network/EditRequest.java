@@ -40,6 +40,7 @@ public final class EditRequest implements IMessage {
     public Set<BlockPos> penCenters = Collections.emptySet();
     public BlockPos a = BlockPos.ORIGIN, b = BlockPos.ORIGIN;
     public int viewDistance, material;
+    public EditorView view;
     public Set<Integer> maskBlocks = Collections.emptySet();
     public StructureAction operation;
     public net.minecraft.util.EnumFacing face;
@@ -100,7 +101,10 @@ public final class EditRequest implements IMessage {
         }
         if (action == Action.CENTER) buf.writeLong(a.toLong());
         if (action == Action.RESIZE) buf.writeByte(face.getIndex()).writeInt(faceOffset);
-        if (action == Action.VIEW) buf.writeLong(a.toLong()).writeByte(viewDistance);
+        if (action == Action.VIEW) {
+            buf.writeLong(a.toLong()).writeByte(viewDistance);
+            EditorView.write(buf,view);
+        }
         if (action == Action.APPLY) {
             buf.writeByte(settings.tool.ordinal()).writeLong(a.toLong()).writeLong(b.toLong())
                 .writeInt(material);
@@ -154,6 +158,8 @@ public final class EditRequest implements IMessage {
         if (action == Action.VIEW) {
             a = BlockPos.fromLong(buf.readLong());
             viewDistance = buf.readUnsignedByte();
+            try { view = EditorView.read(buf); }
+            catch (IllegalArgumentException | IndexOutOfBoundsException invalid) { action = null; }
         }
         if (action == Action.APPLY) {
             settings = null;

@@ -18,7 +18,7 @@ public final class EditorReply implements IMessage {
     }
 
     public Result result;
-    public long session;
+    public long session, resumeToken;
     public int dimension, count, undo, redo;
     public Limits limits = Limits.UNLIMITED;
     public Box selection;
@@ -47,7 +47,7 @@ public final class EditorReply implements IMessage {
             buf.writeByte(operation.ordinal()).writeLong(anchor.toLong());
             data.write(buf);
         } else if (result == Result.EXPORT_READY || result == Result.COPIED) data.write(buf);
-        if (result == Result.OPENED) limits.write(buf);
+        if (result == Result.OPENED) { buf.writeLong(resumeToken); limits.write(buf); }
         if (selection != null) buf.writeLong(selection.min.toLong()).writeLong(selection.max.toLong())
                 .writeByte(selection.volume.shape.ordinal()).writeByte(selection.volume.axis);
     }
@@ -71,7 +71,7 @@ public final class EditorReply implements IMessage {
             anchor = BlockPos.fromLong(buf.readLong());
             data = StructureData.read(buf, policy);
         } else if (result == Result.EXPORT_READY || result == Result.COPIED) data = StructureData.read(buf, policy);
-        if (result == Result.OPENED) limits = Limits.read(buf);
+        if (result == Result.OPENED) { resumeToken = buf.readLong(); limits = Limits.read(buf); }
         if (hasSelection) selection = new Box(BlockPos.fromLong(buf.readLong()), BlockPos.fromLong(buf.readLong()),
                 BrushShape.values()[buf.readUnsignedByte()], buf.readUnsignedByte());
     }

@@ -28,7 +28,7 @@ final class EditorScreen extends GuiScreen {
     }
     private static final int BUTTON = 15;
     final EditorModel model;
-    final EditTransfer.Inbox downloads = new EditTransfer.Inbox();
+
     final EditorDesk desk;
     final PathInput pathInput;
     final WorldOverlay worldOverlay;
@@ -65,17 +65,15 @@ final class EditorScreen extends GuiScreen {
     }
     private Tool windowTool;
     private Placement windowPlacement;
-    private BlockPos lastEye;
-    private int lastViewDistance;
     private final TerrainBrushRepeat brushRepeat;
     private boolean previousRepeat;
     private long ticks;
     private long tipSince;
     private String lastTip = "";
 
-    EditorScreen(EditorReply opened) {
+    EditorScreen(EditorModel workspace) {
         connection = Minecraft.getMinecraft().getConnection();
-        model = new EditorModel(opened);
+        model = workspace;
         brushRepeat = new TerrainBrushRepeat(model.limits.get(Limits.COOLDOWN));
         worldOverlay = new WorldOverlay(model.limits);
         pathInput = new PathInput(model, worldOverlay);
@@ -194,19 +192,44 @@ final class EditorScreen extends GuiScreen {
         camera.tick(model.preferences.speed(), (dialog == null || !dialog.input || !dialog.words())
                 && !worldOverlay.handles.dragging() && !model.editingPath() && !placingOnAxis);
         if (ticks % 4 == 1) {
-            BlockPos pos = camera.eye.getPosition();
-            int distance = mc.gameSettings.renderDistanceChunks;
-            if (ticks % 40 == 1 || !pos.equals(lastEye) || lastViewDistance != distance) {
-                EditRequest view = new EditRequest(EditRequest.Action.VIEW, model.token);
-                view.a = pos;
-                view.viewDistance = distance;
-                EditorChannel.request(view);
-                lastEye = pos;
-                lastViewDistance = distance;
-            }
+            EditRequest view = new EditRequest(EditRequest.Action.VIEW,model.token);
+            view.view = snapshotView();
+            view.a = view.view.chunkTarget();
+            view.viewDistance = mc.gameSettings.renderDistanceChunks;
+            EditorChannel.request(view);
         }
         if (dialog != null) dialog.tick();
         desk.refresh(width, height);
+    }
+
+    private EditorView snapshotView() {
+        BlockPos cursor = model.target(worldOverlay.hover);
+        dev.ksu.editor.tool.Box selected = worldOverlay.handles.displayed(model.selection);
+        dev.ksu.editor.tool.shape.ShapeVolume footprint = null;
+        int cone = 0;
+        if (model.placement != null) footprint = model.placement.shape.bounds(model.placement.origin).volume;
+        else if (model.tool == Tool.SELECT) {
+            BlockPos[] corners = selectionCorners();
+            if (corners != null && corners[1] != null && (model.anchor != null || editingSelectionBounds()))
+                selected = dev.ksu.editor.tool.shape.BrushShape.of(model.settings()).selection(corners[0],corners[1]);
+        } else if (model.tool == Tool.BRUSH && cursor != null && worldOverlay.hover != null) {
+            if (BrushOptions.mode(model.settings(),"scatter") && model.settings().get(BrushOptions.SELECTION_SCOPE) && selected != null)
+                footprint = selected.volume;
+            else {
+                dev.ksu.editor.tool.brush.BrushRegion region = new dev.ksu.editor.tool.brush.BrushRegion(model.settings(),cursor,worldOverlay.hover.sideHit);
+                footprint = region.outline();
+                cone = region.coneDirection;
+            }
+        }
+        String mode = model.tool == Tool.BRUSH ? model.settings().get(BrushOptions.MODE) : null;
+        java.util.List<Vec3d> line = java.util.Collections.emptyList();
+        if (model.pathActive() && !model.draft().knots.isEmpty()) {
+            if (model.draft().knots.size()==1 && !model.tool.path.tangents && cursor!=null)
+                line = java.util.Arrays.asList(model.draft().knots.get(0).point,new Vec3d(cursor).add(.5,.5,.5));
+            else line = model.stroke.line;
+        }
+        return new EditorView(camera.eye.getPositionEyes(1),model.tool,mode,cursor,
+                selected == null ? null : selected.volume,footprint,cone,line);
     }
 
     private void updateHeldBrush(long nowMillis) {
@@ -525,7 +548,6 @@ final class EditorScreen extends GuiScreen {
         inventoryOnRelease = null;
         if (picker != null) return;
         worldOverlay.handles.cancel();
-        downloads.clear();
         model.cancelPathDrag();
         brushRepeat.stop();
         if (dialog != null) {
@@ -537,6 +559,6 @@ final class EditorScreen extends GuiScreen {
             EditorChannel.request(new EditRequest(EditRequest.Action.CLOSE, model.token));
         desk.save();
         model.leaveTemporaryEraser();
-        model.preferences.save();
+        model.preferences.saveWorkspace(model);
     }
 }

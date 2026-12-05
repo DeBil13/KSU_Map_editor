@@ -21,7 +21,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraftforge.common.config.Configuration;
-import net.minecraftforge.fml.common.Loader;
 
 final class EditorDesk {
     private final Configuration layout;
@@ -48,7 +47,7 @@ final class EditorDesk {
         this.model = model;
         this.overlay = overlay;
         this.inventory = inventory;
-        layout = new Configuration(new File(Loader.instance().getConfigDir(), "ksu-editor-layout.cfg"));
+        layout = new Configuration(EditorPreferences.scopedFile("layout"));
         layout.load();
         tools = panel("tools", false, false);
         options = panel("options", true, false);

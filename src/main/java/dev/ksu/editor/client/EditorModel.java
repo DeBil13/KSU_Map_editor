@@ -23,7 +23,7 @@ import net.minecraft.world.biome.Biome;
 final class EditorModel {
     enum Pick { NONE, MATERIAL, MASK, HEIGHT, PALETTE, ITEM, BIOME, PIVOT }
 
-    final long token;
+    long token;
     final int dimension;
     final Limits limits;
     final BrushWorkspace brush;
@@ -60,11 +60,15 @@ final class EditorModel {
     private long noticeUntil;
 
     EditorModel(EditorReply opened) {
+        this(opened,new EditorPreferences(opened.limits));
+    }
+
+    EditorModel(EditorReply opened,EditorPreferences preferences) {
         token = opened.session;
         brush = new BrushWorkspace(token);
         dimension = opened.dimension;
         limits = opened.limits;
-        preferences = new EditorPreferences(limits);
+        this.preferences = preferences;
         for (Tool t : Tool.values()) if (t.path != null) drafts.put(t, new PathDraft());
         if (!limits.blocks.material(material)) {
             material = null;
@@ -75,6 +79,7 @@ final class EditorModel {
         for (IBlockState recent : preferences.recent()) {
             if (limits.blocks.material(recent)) { material = recent; break; }
         }
+        preferences.restoreWorkspace(this);
         accept(opened);
     }
 
@@ -377,6 +382,7 @@ final class EditorModel {
 
     void leaveTemporaryEraser() {
         if (beforeEraser != null) {
+            tool = beforeEraser;
             preferences.settings(Tool.BRUSH).set(BrushOptions.MODE,previousBrushMode);
             beforeEraser = null;
         }
@@ -405,6 +411,14 @@ final class EditorModel {
     void note(String key, Object... args) {
         notice = I18n.format(key, args);
         noticeUntil = Minecraft.getSystemTime() + 2400;
+    }
+
+    void resume(EditorReply opened) {
+        token = opened.session;
+        placement = null;
+        submittedMaterial = null;
+        submittedDraft = null;
+        accept(opened);
     }
 
     boolean hasNotice() { return noticeUntil > Minecraft.getSystemTime(); }
