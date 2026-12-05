@@ -1,5 +1,7 @@
 package dev.ksu.editor.tool.brush;
 
+import dev.ksu.editor.structure.StructureData;
+
 import dev.ksu.editor.network.EditRequest;
 import dev.ksu.editor.tool.*;
 import java.util.function.ToIntBiFunction;
@@ -85,7 +87,7 @@ public class TerrainBrushTest {
         r.mask = Mask.ONLY;
         r.maskBlocks = java.util.Collections.singleton(Block.getIdFromBlock(Blocks.GRASS));
         IBlockState grass = Blocks.TALLGRASS.getStateFromMeta(1);
-        r.material = Block.BLOCK_STATE_IDS.get(grass);
+        r.material = StructureData.encode(grass);
         for (boolean fill : new boolean[]{false,true}) {
             r.settings.set(FILL_ONLY,fill);
             BrushPlan result = plan(world,r);
@@ -94,7 +96,7 @@ public class TerrainBrushTest {
         }
         r.mask = Mask.EXCEPT;
         assertTrue(plan(world,r).blocks.isEmpty()); // Stone passes the mask but cannot sustain grass.
-        r.material = Block.BLOCK_STATE_IDS.get(Blocks.PLANKS.getDefaultState());
+        r.material = StructureData.encode(Blocks.PLANKS.getDefaultState());
         BrushPlan inverse = plan(world,r);
         assertTrue(inverse.blocks.containsKey(HIT.east().up()));
         assertFalse(inverse.blocks.containsKey(HIT.up()));
@@ -116,7 +118,7 @@ public class TerrainBrushTest {
         World world = terrain((x,z) -> 64,p -> Blocks.GRASS);
         EditRequest r = dab("sphere","paint");
         r.settings.set(FILL_ONLY,true);
-        r.material = Block.BLOCK_STATE_IDS.get(Blocks.TALLGRASS.getStateFromMeta(1));
+        r.material = StructureData.encode(Blocks.TALLGRASS.getStateFromMeta(1));
         BrushPlan result = plan(world,r);
         assertTrue(result.blocks.containsKey(HIT.up()));
         assertTrue(result.blocks.keySet().stream().allMatch(p -> p.getY() == 65));
@@ -125,7 +127,7 @@ public class TerrainBrushTest {
     @Test public void replacingSoilAndAirInOneStrokeCannotStackUnsupportedGrass() {
         World world = terrain((x,z) -> 64,p -> Blocks.GRASS);
         EditRequest r = dab("cube","paint");
-        r.material = Block.BLOCK_STATE_IDS.get(Blocks.TALLGRASS.getStateFromMeta(1));
+        r.material = StructureData.encode(Blocks.TALLGRASS.getStateFromMeta(1));
         BrushPlan result = plan(world,r);
         assertFalse(result.blocks.isEmpty());
         for (BlockPos pos : result.blocks.keySet()) assertFalse(result.blocks.containsKey(pos.down()));
@@ -236,7 +238,7 @@ public class TerrainBrushTest {
         r.settings.set(FORM,form);
         r.settings.set(RADIUS,4);
         r.settings.set(STEP,8);
-        r.material = Block.BLOCK_STATE_IDS.get(Blocks.DIRT.getDefaultState());
+        r.material = StructureData.encode(Blocks.DIRT.getDefaultState());
         return r;
     }
 

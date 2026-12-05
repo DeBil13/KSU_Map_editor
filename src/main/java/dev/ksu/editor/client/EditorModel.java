@@ -231,7 +231,7 @@ final class EditorModel {
         r.a = tool.twoPoints ? anchor : target;
         r.b = target;
         if (tool == Tool.SELECT) rememberOrder(r.a,r.b);
-        r.material = material == null ? -1 : Block.BLOCK_STATE_IDS.get(material);
+        r.material = material == null ? -1 : StructureData.encode(material);
         r.mask = mask;
         r.maskBlocks = maskBlocks;
         if (tool == Tool.LINE) submittedMaterial = material;
@@ -287,7 +287,7 @@ final class EditorModel {
             note(stroke.errorKey());
             return;
         }
-        r.material = material == null ? -1 : Block.BLOCK_STATE_IDS.get(material);
+        r.material = material == null ? -1 : StructureData.encode(material);
         r.mask = mask;
         r.maskBlocks = maskBlocks;
         submittedMaterial = material;

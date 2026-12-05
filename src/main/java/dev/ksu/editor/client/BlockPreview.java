@@ -44,12 +44,14 @@ final class BlockPreview {
 
     private BrushPlan cachedPlan;
     private BufferBuilder.State brushMesh;
+    private GhostModels brushModels, pathModels;
 
     void clear() {
         cached = null;
         mesh = null;
         cachedPlan = null;
         brushMesh = null;
+        brushModels = pathModels = null;
     }
 
     void draw(BrushPlan plan, BlockPos anchor, Vec3d camera) {
@@ -64,7 +66,12 @@ final class BlockPreview {
             buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
             if (cachedPlan == plan) buf.setVertexState(brushMesh);
             else {
+                brushModels = GhostModels.detailed(plan.blocks.size()) ? new GhostModels() : null;
                 plan.blocks.forEach((pos,cell) -> {
+                    if (brushModels != null) {
+                        brushModels.put(pos,cell.state,cell.tile);
+                        if (GhostModels.renders(cell.state)) return;
+                    }
                     boolean remove = cell.state.getBlock() == Blocks.AIR;
                     int color = remove ? 0xec523c : previewColor(cell.state,world,pos);
                     BlockPos local = pos.subtract(anchor);
@@ -80,8 +87,10 @@ final class BlockPreview {
                 });
                 brushMesh = buf.getVertexState();
                 cachedPlan = plan;
+                if (brushModels != null) brushModels.bake(anchor);
             }
             tess.draw();
+            if (brushModels != null) brushModels.draw();
         }
         GlStateManager.disablePolygonOffset();
         GlStateManager.doPolygonOffset(0,0);
@@ -107,7 +116,7 @@ final class BlockPreview {
         GlStateManager.doPolygonOffset(-1, -2);
         buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
         if (cached == cells && anchor.equals(meshOrigin) && mask == filter && sample == maskBlocks && material == fill
-                && airOnly == fillOnly && (mask == Mask.OFF && !airOnly || interval == maskTick)) buf.setVertexState(mesh);
+                && airOnly == fillOnly && interval == maskTick) buf.setVertexState(mesh);
         else {
             cached = cells;
             meshOrigin = anchor;
@@ -122,8 +131,10 @@ final class BlockPreview {
                 for (BlockPos p : cached)
                     if ((!airOnly || world.isAirBlock(p)) && mask.accepts(world.getBlockState(p), sample)) visible.add(p);
             }
+            pathModels = GhostModels.detailed(visible.size()) && GhostModels.renders(material) ? new GhostModels() : null;
             int color = previewColor(material, world, anchor);
             for (BlockPos p : visible) {
+                if (pathModels != null) { pathModels.put(p,material,null); continue; }
                 BlockPos local = p.subtract(anchor);
                 for (EnumFacing face : EnumFacing.VALUES) {
                     if (visible.contains(p.offset(face))) continue;
@@ -134,8 +145,10 @@ final class BlockPreview {
                 }
             }
             mesh = buf.getVertexState();
+            if (pathModels != null) pathModels.bake(anchor);
         }
         tess.draw();
+        if (pathModels != null) pathModels.draw();
         GlStateManager.disablePolygonOffset();
         GlStateManager.doPolygonOffset(0, 0);
         GlStateManager.popMatrix();

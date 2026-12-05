@@ -88,7 +88,7 @@ public final class BrushAssets {
 
     public void write(ByteBuf out) {
         out.writeInt(materials.size());
-        for (Material m : materials) out.writeInt(Block.BLOCK_STATE_IDS.get(m.state)).writeByte(m.weight);
+        for (Material m : materials) out.writeInt(StructureData.encode(m.state)).writeByte(m.weight);
         out.writeInt(stamps.size());
         for (Stamp s : stamps) {
             out.writeByte(s.intensity).writeBoolean(s.turn).writeInt(s.spreadXZ).writeInt(s.spreadY)
@@ -103,7 +103,7 @@ public final class BrushAssets {
         int count = in.readInt();
         if (count < 0 || count > in.readableBytes() / 5) throw new IllegalArgumentException("palette size");
         for (int i = 0; i < count; i++) {
-            IBlockState state = Block.BLOCK_STATE_IDS.getByValue(in.readInt());
+            IBlockState state = StructureData.decode(in.readInt());
             if (!limits.blocks.material(state)) throw new IllegalArgumentException("palette block");
             materials.add(new Material(state, in.readUnsignedByte()));
         }

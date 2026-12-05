@@ -91,7 +91,7 @@ final class BrushWorkspace {
         EditRequest r = new EditRequest(EditRequest.Action.APPLY,model.token);
         r.a = r.b = target;
         r.settings = model.settings().snapshot();
-        r.material = model.material == null ? -1 : Block.BLOCK_STATE_IDS.get(model.material);
+        r.material = model.material == null ? -1 : StructureData.encode(model.material);
         r.mask = model.mask;
         r.maskBlocks = model.maskBlocks;
         r.dab = new BrushDab();

@@ -170,7 +170,7 @@ public final class EditorService {
         }
         if (r.dab.revision != session.assetRevision) throw new EditFailure(Result.STALE);
         if (BrushOptions.mode(r.settings,"paint") && session.assets.materials.isEmpty()
-                && !ServerRules.current().blocks.material(Block.BLOCK_STATE_IDS.getByValue(r.material)))
+                && !ServerRules.current().blocks.material(StructureData.material(r.material)))
             throw new EditFailure(Result.MATERIAL);
         try {
             BrushPlan plan = BrushPlanner.plan(player.getServerWorld(),session.selection,r,ServerRules.current(),

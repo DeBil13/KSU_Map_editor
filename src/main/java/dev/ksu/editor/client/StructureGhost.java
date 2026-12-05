@@ -16,11 +16,12 @@ import org.lwjgl.opengl.GL11;
 final class StructureGhost {
     private StructureData cached;
     private BufferBuilder.State mesh;
+    private GhostModels models;
     private boolean red, airOnly, clearsAir;
     private BlockPos lastOrigin;
     private long tick;
 
-    void clear() { cached = null; mesh = null; }
+    void clear() { cached = null; mesh = null; models = null; }
 
     void draw(Placement placement, Vec3d camera, boolean fillOnly, boolean includeAir) {
         StructureData data = placement.shape;
@@ -36,7 +37,7 @@ final class StructureGhost {
         net.minecraft.world.World world = Minecraft.getMinecraft().world;
         boolean clears = includeAir && !placement.kind.usesSource() && !fillOnly;
         long now = world.getTotalWorldTime() / 5;
-        if (cached == data && red == deletion && airOnly == filter && clears == clearsAir && (!(filter || clears) || placement.origin.equals(lastOrigin) && now == tick)) buf.setVertexState(mesh);
+        if (cached == data && red == deletion && airOnly == filter && clears == clearsAir && (models == null && !(filter || clears) || placement.origin.equals(lastOrigin) && now == tick)) buf.setVertexState(mesh);
         else {
             airOnly = filter;
             clearsAir = clears;
@@ -50,11 +51,17 @@ final class StructureGhost {
                 if ((empty || filter) && world.isAirBlock(placement.origin.add(data.offset(i))) == empty) continue;
                 visible.set(i);
             }
+            models = !deletion && GhostModels.detailed(visible.cardinality()) ? new GhostModels() : null;
             Map<Integer, Integer> colors = new HashMap<>();
             for (int i = 0; i < data.size(); i++) {
                 int code = data.code(i);
                 if (!visible.get(i)) continue;
                 BlockPos pos = data.offset(i);
+                if (models != null) {
+                    net.minecraft.block.state.IBlockState state = StructureData.decode(code);
+                    models.put(placement.origin.add(pos),state,data.tile(i));
+                    if (GhostModels.renders(state)) continue;
+                }
                 int color = deletion || code == 0 ? 0xff5252 : colors.computeIfAbsent(code, key ->
                         BlockPreview.previewColor(StructureData.decode(key), Minecraft.getMinecraft().world, placement.origin.add(pos)));
                 for (EnumFacing face : EnumFacing.VALUES) {
@@ -69,10 +76,12 @@ final class StructureGhost {
                 }
             }
             mesh = buf.getVertexState();
+            if (models != null) models.bake(placement.origin);
             cached = data;
             red = deletion;
         }
         tess.draw();
+        if (models != null) models.draw();
         GlStateManager.disablePolygonOffset();
         GlStateManager.doPolygonOffset(0, 0);
         GlStateManager.popMatrix();

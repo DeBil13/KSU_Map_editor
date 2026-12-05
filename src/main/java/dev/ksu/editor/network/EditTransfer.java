@@ -76,7 +76,8 @@ public final class EditTransfer implements IMessage {
                         ByteBuf header = Unpooled.wrappedBuffer(part.data);
                         try {
                             header.skipBytes(10); // request action, session, operation
-                            int volume = dev.ksu.editor.structure.StructureData.volume(header.readInt(), header.readInt(), header.readInt());
+                            int width = header.readInt(); // negative width denotes 32-bit cells
+                            int volume = dev.ksu.editor.structure.StructureData.volume(Math.abs(width),header.readInt(),header.readInt());
                             if (limits.exceeds(Limits.VOLUME, volume)) throw new IllegalArgumentException("import volume");
                             // The wire format adds at most 11 bytes per tile, plus a skip bit per cell.
                             long minimumFileBytes = part.total - 64L - 11L * volume - (volume + 7L) / 8;

@@ -119,7 +119,7 @@ public final class BrushPlanner {
     }
 
     IBlockState material(BlockPos pos) {
-        return assets.paint(Block.BLOCK_STATE_IDS.getByValue(request.material), BrushNoise.unit(dab.seed,pos.toLong(),2));
+        return assets.paint(StructureData.material(request.material), BrushNoise.unit(dab.seed,pos.toLong(),2));
     }
 
     BlockPos reflect(BlockPos pos, int bits) {

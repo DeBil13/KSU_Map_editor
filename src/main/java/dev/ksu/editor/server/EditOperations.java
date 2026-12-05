@@ -1,5 +1,7 @@
 package dev.ksu.editor.server;
 
+import dev.ksu.editor.structure.StructureData;
+
 import dev.ksu.editor.tool.shape.BrushShape;
 import dev.ksu.editor.network.EditRequest;
 import dev.ksu.editor.network.EditorReply.Result;
@@ -78,7 +80,7 @@ final class EditOperations {
     }
 
     private static IBlockState material(EntityPlayerMP player, EditRequest r) {
-        IBlockState fill = Block.BLOCK_STATE_IDS.getByValue(r.material);
+        IBlockState fill = StructureData.material(r.material);
         if (!ServerRules.current().blocks.material(fill)) throw new EditFailure(Result.MATERIAL);
         return fill;
     }

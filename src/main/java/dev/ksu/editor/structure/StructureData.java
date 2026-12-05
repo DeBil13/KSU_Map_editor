@@ -86,6 +86,13 @@ public final class StructureData {
         return state;
     }
 
+    /** Optional material on a tool request. The same registry-ID/metadata pair is used by structures. */
+    public static IBlockState material(int code) {
+        if (code < 0) return null;
+        try { return decode(code); }
+        catch (IllegalArgumentException | IndexOutOfBoundsException invalid) { return null; }
+    }
+
     public static NBTTagCompound at(NBTTagCompound tag, BlockPos position) {
         if (tag == null) return null;
         NBTTagCompound copy = tag.copy();
