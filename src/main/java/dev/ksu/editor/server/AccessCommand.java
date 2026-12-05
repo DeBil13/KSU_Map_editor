@@ -39,6 +39,7 @@ public final class AccessCommand extends CommandBase {
             player = server.getPlayerList().getPlayerByUUID(id);
         }
         AccessList.get(server).set(server,id,grant);
+        server.getWorld(0).getMapStorage().saveAllData();
         if (player != null) {
             if (!grant) EditorService.INSTANCE.revoke(player);
             player.sendMessage(new TextComponentTranslation(grant ? "ksu.access.granted" : "ksu.access.revoked"));
