@@ -420,3 +420,4 @@ ksu.param.fill_source.block=Active block
 ksu.param.fill_source.palette=Brush palette
 ksu.param.fill_source.air=Air
 ksu.result.partial=Changed %s cells. Skipped %s cells at confirmation.
+ksu.param.fill_source.tip=Choose the active block, painting palette or air to fill the selection.
