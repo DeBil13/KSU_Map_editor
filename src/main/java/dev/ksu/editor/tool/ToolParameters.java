@@ -15,7 +15,11 @@ public final class ToolParameters {
         }
     };
     public static final IntRange DIAMETER = new IntRange("diameter", 1, 1);
-    public static final Toggle FILL_ONLY = new Toggle("fill_only", false);
+    public static final Toggle FILL_ONLY = new Toggle("fill_only", false) {
+        @Override public boolean visible(ToolSettings settings) {
+            return settings.tool != Tool.BRUSH || !BrushOptions.mode(settings,"erase");
+        }
+    };
     public static final Toggle INCLUDE_AIR = new Toggle("include_air", false) {
         @Override public boolean visible(ToolSettings settings) {
             return settings.tool == Tool.SELECT || BrushOptions.stamps(settings);
