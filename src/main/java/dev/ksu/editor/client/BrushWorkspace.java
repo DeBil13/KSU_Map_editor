@@ -12,7 +12,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.biome.Biome;
-import net.minecraft.block.Block;
 
 /** Local resource library for one editor session. Large stamp data is uploaded only on changes. */
 final class BrushWorkspace {
@@ -98,11 +97,16 @@ final class BrushWorkspace {
         r.dab.face = face == null ? EnumFacing.UP : face;
         r.dab.biome = biome;
         r.dab.seed = seed;
-        r.dab.revision = revision;
+        int group = BrushOptions.mode(r.settings,"paint") ? 1 : BrushOptions.stamps(r.settings) ? 2 : 0;
+        r.dab.revision = revision * 3 + group;
         r.dab.pivot = pivot;
         if (send) {
-            submitted = revision;
-            if (uploaded != revision) r.dab.upload = assets;
+            submitted = r.dab.revision;
+            if (uploaded != submitted) {
+                if (group == 1) r.dab.upload = new BrushAssets(assets.materials,java.util.Collections.emptyList());
+                else if (group == 2) r.dab.upload = new BrushAssets(java.util.Collections.emptyList(),assets.stamps);
+                else r.dab.upload = BrushAssets.EMPTY;
+            }
         }
         return r;
     }

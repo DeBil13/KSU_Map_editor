@@ -40,6 +40,10 @@ public final class BrushAssets {
         return low;
     }
 
+    boolean paintsNothing() {
+        return materialWeights.length > 0 && materialWeights[materialWeights.length-1] == 0;
+    }
+
     public IBlockState paint(IBlockState fallback, double sample) {
         if (materials.isEmpty()) return fallback;
         int index = pick(materialWeights,sample,100);

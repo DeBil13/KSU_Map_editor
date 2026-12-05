@@ -411,5 +411,6 @@ ksu.param.tree_species.jungle=Jungle
 ksu.param.tree_species.acacia=Acacia
 ksu.param.tree_species.dark_oak=Dark oak
 ksu.param.brush_mode.erase=Eraser
+ksu.result.memory=Not enough heap for this brush area. Reduce its radius or constrain it with a selection.
 ksu.param.tree_spread=Tree spread, blocks
 ksu.param.tree_spread.tip=Random X/Z offset per site within its spacing cell. Zero keeps the grid.

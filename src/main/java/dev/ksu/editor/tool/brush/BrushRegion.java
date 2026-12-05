@@ -41,6 +41,17 @@ public final class BrushRegion {
         return d <= footprint.radius && h >= low(d) && h <= high(d);
     }
 
+    double candidateCells(dev.ksu.editor.tool.Box clip) {
+        ShapeVolume v = outline();
+        long x0 = v.x0, x1 = v.x1, y0 = Math.max(0,v.y0), y1 = Math.min(255,v.y1), z0 = v.z0, z1 = v.z1;
+        if (clip != null) {
+            x0 = Math.max(x0,clip.min.getX()); x1 = Math.min(x1,clip.max.getX());
+            y0 = Math.max(y0,clip.min.getY()); y1 = Math.min(y1,clip.max.getY());
+            z0 = Math.max(z0,clip.min.getZ()); z1 = Math.min(z1,clip.max.getZ());
+        }
+        return (double)Math.max(0,x1-x0+1)*Math.max(0,y1-y0+1)*Math.max(0,z1-z0+1);
+    }
+
     public ShapeVolume outline() {
         long r = footprint.radius, lo = low(0), hi = high(0);
         BrushShape shape = footprint.square ? BrushShape.CUBE

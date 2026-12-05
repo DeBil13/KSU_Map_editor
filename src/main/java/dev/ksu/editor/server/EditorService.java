@@ -183,7 +183,8 @@ public final class EditorService {
             if (!plan.biomes.isEmpty() || !plan.removed.isEmpty() || !plan.drops.isEmpty())
                 edit.include(new BrushWorldChanges(player.getServerWorld(),plan));
             return edit;
-        } catch (PathTool.Rejected e) {
+        } catch (BrushPlanner.InsufficientMemory e) { throw new EditFailure(Result.MEMORY); }
+        catch (PathTool.Rejected e) {
             throw new EditFailure(e.reason == PathTool.Problem.RANGE ? Result.RANGE : Result.LIMIT);
         } catch (BrushPlanner.Restricted e) { throw new EditFailure(Result.MATERIAL); }
         catch (IllegalArgumentException e) { throw new EditFailure(Result.INVALID); }

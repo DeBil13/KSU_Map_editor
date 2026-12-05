@@ -37,7 +37,7 @@ final class BrushPreview {
         BrushWorkspace b = m.brush;
         EnumFacing side = screen.worldOverlay.hover.sideHit;
         World world = Minecraft.getMinecraft().world;
-        long now = world.getTotalWorldTime() / 5, detail = BlockPreview.budget();
+        long now = world.getTotalWorldTime() / 5, detail = Math.max(1,BlockPreview.budget()/8);
         if (!target.equals(anchor) || side != face || selection != m.selection || mask != m.mask || samples != m.maskBlocks
                 || assets != b.assets || material != m.material || biome != b.biome || seed != b.seed || !Objects.equals(pivot,b.pivot)
                 || revision != s.revision() || tick != now || budget != detail) {
@@ -47,7 +47,7 @@ final class BrushPreview {
             plan = null;
             if (s.missing() == null) {
                 try {
-                    plan = BrushPlanner.plan(world,selection,b.request(m,target,side,false),m.limits,assets,detail * 8,p -> {
+                    plan = BrushPlanner.plan(world,selection,b.request(m,target,side,false),m.limits,assets,detail,p -> {
                         if (!world.isBlockLoaded(p,false)) throw new BlockPreview.Full();
                     });
                 } catch (BlockPreview.Full | BrushPlanner.Restricted | IllegalArgumentException unavailable) {

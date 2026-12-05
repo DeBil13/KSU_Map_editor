@@ -20,6 +20,26 @@ import static org.junit.Assert.*;
 public class BrushTest {
     @BeforeClass public static void blocks() { Bootstrap.register(); }
 
+    @Test public void materialWeightsHaveExactEndpointsAndSkipZeroWidthIntervals() {
+        net.minecraft.block.state.IBlockState stone = Blocks.STONE.getDefaultState(), dirt = Blocks.DIRT.getDefaultState();
+        java.util.List<BrushAssets.Material> entries = new java.util.ArrayList<>();
+        for (int i=0;i<500;i++) entries.add(new BrushAssets.Material(dirt,0));
+        entries.add(new BrushAssets.Material(stone,1));
+        BrushAssets one = new BrushAssets(entries,java.util.Collections.emptyList());
+        assertSame(stone,one.paint(null,0));
+        assertNull(one.paint(null,.01));
+        entries.add(new BrushAssets.Material(dirt,99));
+        BrushAssets hundred = new BrushAssets(entries,java.util.Collections.emptyList());
+        assertSame(dirt,hundred.paint(null,.01));
+        assertSame(dirt,hundred.paint(null,Math.nextDown(1.0)));
+        entries.set(500,new BrushAssets.Material(stone,100));
+        entries.set(501,new BrushAssets.Material(dirt,100));
+        BrushAssets normalized = new BrushAssets(entries,java.util.Collections.emptyList());
+        assertSame(stone,normalized.paint(null,Math.nextDown(.5)));
+        assertSame(dirt,normalized.paint(null,.5));
+        assertSame(stone,BrushAssets.EMPTY.paint(stone,.99));
+    }
+
     @Test public void projectedFootprintFollowsHitFaceAndRespectsWorldHeight() {
         BlockPos centre = new BlockPos(-8,0,-11);
         BrushFootprint disk = new BrushFootprint("circle",2);

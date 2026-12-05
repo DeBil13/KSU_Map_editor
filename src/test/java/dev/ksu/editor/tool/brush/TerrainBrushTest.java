@@ -228,6 +228,21 @@ public class TerrainBrushTest {
         assertTrue(BrushPlanner.plan(world,null,r,Limits.UNLIMITED,stamps,p -> {}).blocks.isEmpty());
     }
 
+    @Test public void emptyAndOversizedPaintStrokesReturnBeforeReadingTheWorld() {
+        World floor = terrain((x,z) -> 0);
+        EditRequest r = dab("cube","paint");
+        r.settings.set(RADIUS,100000);
+        BrushAssets zero = new BrushAssets(java.util.Collections.singletonList(
+                new BrushAssets.Material(Blocks.STONE.getDefaultState(),0)),java.util.Collections.emptyList());
+        assertTrue(BrushPlanner.plan(floor,null,r,Limits.UNLIMITED,zero,p -> fail("zero-weight read")).blocks.isEmpty());
+        try {
+            BrushPlanner.plan(floor,null,r,Limits.UNLIMITED,BrushAssets.EMPTY,p -> fail("oversized read"));
+            fail("unbounded paint plan");
+        } catch (BrushPlanner.InsufficientMemory expected) { }
+        Box clip = new Box(HIT,HIT);
+        assertEquals(java.util.Collections.singleton(HIT),BrushPlanner.plan(floor,clip,r,Limits.UNLIMITED,BrushAssets.EMPTY,p -> {}).blocks.keySet());
+    }
+
     @Test public void treeJitterIsReproducibleBoundedAndIncludesNegativeCoordinates() {
         int spacing = 6;
         java.util.Set<BlockPos> cells = new java.util.HashSet<>();

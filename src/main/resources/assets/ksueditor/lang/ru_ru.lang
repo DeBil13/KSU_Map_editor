@@ -411,5 +411,6 @@ ksu.param.tree_species.jungle=Тропическое дерево
 ksu.param.tree_species.acacia=Акация
 ksu.param.tree_species.dark_oak=Тёмный дуб
 ksu.param.brush_mode.erase=Ластик
+ksu.result.memory=Недостаточно памяти для этой области кисти. Уменьшите радиус или ограничьте мазок выделением.
 ksu.param.tree_spread=Разброс деревьев
 ksu.param.tree_spread.tip=Случайное смещение по X/Z в блоках внутри ячейки расстановки. При 0 сохраняется сетка.

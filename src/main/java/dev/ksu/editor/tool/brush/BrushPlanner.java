@@ -6,6 +6,7 @@ import dev.ksu.editor.tool.*;
 import java.util.function.Consumer;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
+import net.minecraft.init.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityList;
@@ -41,12 +42,16 @@ public final class BrushPlanner {
     private final long mirrorX, mirrorY, mirrorZ;
     final int axes;
     private long work;
+    private final IBlockState paintMaterial;
+    private final boolean preview;
 
-    private BrushPlanner(World world, Box clip, EditRequest r, Limits limits, BrushAssets assets, long workLimit, Consumer<BlockPos> checked) {
+    private BrushPlanner(World world, Box clip, EditRequest r, Limits limits, BrushAssets assets, long workLimit, boolean preview, Consumer<BlockPos> checked) {
         this.world = world;
         this.clip = clip;
         this.request = r;
         this.assets = assets;
+        this.preview = preview;
+        paintMaterial = assets.materials.isEmpty() ? StructureData.material(r.material) : null;
         this.limits = limits;
         this.checked = checked;
         this.workLimit = workLimit;
@@ -76,7 +81,7 @@ public final class BrushPlanner {
                                  long previewWork, Consumer<BlockPos> check) {
         long max = limits.get(Limits.BRUSH_WORK);
         if (previewWork > 0 && (max == 0 || previewWork < max)) max = previewWork;
-        BrushPlanner brush = new BrushPlanner(world, clip, r, limits, assets,max,check);
+        BrushPlanner brush = new BrushPlanner(world, clip, r, limits, assets,max,previewWork > 0,check);
         brush.generate();
         return brush.plan;
     }
@@ -93,6 +98,18 @@ public final class BrushPlanner {
     private void generate() {
         if (settings.get(STRENGTH) == 0) return;
         if (settings.get(MIN_SLOPE) > settings.get(MAX_SLOPE)) throw new IllegalArgumentException("slope range");
+        if (mode.equals("paint") && assets.paintsNothing()) return;
+        if (mode.equals("paint") || mode.equals("erase") || mode.equals("tree")) {
+            double cells = region.candidateCells(axes == 0 ? clip : null);
+            if (cells == 0) return;
+            if (preview && cells > workLimit) throw new PathTool.Rejected(PathTool.Problem.LIMIT);
+            Runtime vm = Runtime.getRuntime();
+            long available = vm.maxMemory() - (vm.totalMemory() - vm.freeMemory());
+            // Allow room for the world, block snapshots, rollback data and other editors.
+            // Budget the whole gesture before allocating its first per-cell object.
+            double copies = 1 << Integer.bitCount(axes);
+            if (cells * copies * 512 > available / 3) throw new InsufficientMemory();
+        }
         if (mode.equals("entities")) { entities(); return; }
         if (mode.equals("paint") || mode.equals("erase") || mode.equals("tree")) { new PaintBrush(this).run(); return; }
         if (stamps(settings)) { new StampBrush(this).run(); return; }
@@ -119,7 +136,7 @@ public final class BrushPlanner {
     }
 
     IBlockState material(BlockPos pos) {
-        return assets.paint(StructureData.material(request.material), BrushNoise.unit(dab.seed,pos.toLong(),2));
+        return assets.paint(paintMaterial, BrushNoise.unit(dab.seed,pos.toLong(),2));
     }
 
     BlockPos reflect(BlockPos pos, int bits) {
@@ -245,5 +262,6 @@ public final class BrushPlanner {
         // Riding graphs can contain players or extend beyond the stroke. Edit only independent entities.
         return !(e instanceof EntityPlayer) && !e.isDead && !e.isRiding() && !e.isBeingRidden();
     }
+    public static final class InsufficientMemory extends IllegalArgumentException {}
     public static final class Restricted extends RuntimeException {}
 }
