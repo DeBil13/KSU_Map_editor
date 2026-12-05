@@ -43,7 +43,7 @@ public final class BrushPlanner {
     final int axes;
     private long work;
     private final IBlockState paintMaterial;
-    private final boolean preview;
+    private final boolean preview, maskedTerrain;
 
     private BrushPlanner(World world, Box clip, EditRequest r, Limits limits, BrushAssets assets, long workLimit, boolean preview, Consumer<BlockPos> checked) {
         this.world = world;
@@ -60,7 +60,8 @@ public final class BrushPlanner {
         mode = settings.get(MODE);
         region = new BrushRegion(settings,r.a,dab.face);
         footprint = region.footprint;
-        surface = new BrushSurface(world, limits, this::read);
+        maskedTerrain = sculpts(settings) && r.mask != Mask.OFF;
+        surface = new BrushSurface(world, limits, this::read,state -> !maskedTerrain || r.mask.accepts(state,r.maskBlocks));
         String mirror = settings.get(MIRROR);
         axes = (mirror.contains("x") ? 1 : 0) | (mirror.contains("y") ? 2 : 0) | (mirror.contains("z") ? 4 : 0);
         BlockPos pivot = dab.pivot == null ? r.a : dab.pivot;
@@ -190,6 +191,8 @@ public final class BrushPlanner {
 
     void placeCell(BlockPos dest,int bits,IBlockState state,NBTTagCompound tile,boolean exact) {
         IBlockState before = surface.state(dest);
+        if (maskedTerrain && before.getBlock()!=Blocks.AIR
+                && !request.mask.accepts(before,request.maskBlocks)) return;
         if (!mode.equals("erase") && settings.get(FILL_ONLY) && !world.isAirBlock(dest)) return;
         IBlockState oriented = state;
         if (bits != 0) {

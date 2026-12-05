@@ -17,6 +17,7 @@ final class TerrainBrush {
     private final BrushPlanner brush;
     private final Set<BlockPos> transferred = new HashSet<>();
     private final Map<BlockPos,Integer> neighbors = new HashMap<>();
+    private Integer cursorLevel;
     TerrainBrush(BrushPlanner brush) { this.brush = brush; }
 
     void face(BlockPos point, double distance) {
@@ -57,11 +58,11 @@ final class TerrainBrush {
     private boolean exposed(BlockPos p, EnumFacing normal) {
         if (p.getY() < 0 || p.getY() > 255) return false;
         brush.read(p);
-        if (brush.world.isAirBlock(p)) return false;
+        if (brush.world.isAirBlock(p) || !matches(p)) return false;
         BlockPos outside = p.offset(normal);
         if (outside.getY() < 0 || outside.getY() > 255) return true;
         brush.read(outside);
-        return brush.world.isAirBlock(outside);
+        return brush.world.isAirBlock(outside) || !matches(outside);
     }
 
     private int layers(double distance) {
@@ -95,10 +96,14 @@ final class TerrainBrush {
             case "raise": delta = step; break;
             case "lower": delta = -step; break;
             case "level":
-                if (!FIXED.equals(brush.settings.get(HEIGHT_SOURCE)) && !matches(brush.request.a)) return;
-                int target = FIXED.equals(brush.settings.get(HEIGHT_SOURCE)) ? brush.settings.get(HEIGHT) : brush.request.a.getY();
+                if (cursorLevel == null) {
+                    if (FIXED.equals(brush.settings.get(HEIGHT_SOURCE))) cursorLevel = brush.settings.get(HEIGHT);
+                    else if (brush.request.mask == dev.ksu.editor.tool.Mask.OFF) cursorLevel = brush.request.a.getY();
+                    else cursorLevel = height(brush.request.a,0);
+                }
+                if (cursorLevel < 0) return;
                 int limit = Math.min(step,brush.limits.bound(Limits.LEVEL_STEP,255));
-                delta = clamp(target-ground.getY(),limit);
+                delta = clamp(cursorLevel-ground.getY(),limit);
                 break;
             case "smooth": delta = clamp(smoothedHeight(ground) - ground.getY(), step); break;
             default: delta = relief(ground,step);

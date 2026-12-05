@@ -175,7 +175,7 @@ public final class EditorService {
         try {
             BrushPlan plan = BrushPlanner.plan(player.getServerWorld(),session.selection,r,ServerRules.current(),
                     session.assets,pos -> ChangeSet.checkLocation(player,pos));
-            ChangeSet edit = new ChangeSet();
+            ChangeSet edit = new ChangeSet(BrushOptions.sculpts(r.settings) && r.mask != Mask.OFF);
             plan.blocks.forEach((pos,cell) -> {
                 if (cell.fromStructure) edit.put(player,pos,new BlockSnapshot(cell.state,cell.tile));
                 else edit.add(player,null,pos,cell.state);

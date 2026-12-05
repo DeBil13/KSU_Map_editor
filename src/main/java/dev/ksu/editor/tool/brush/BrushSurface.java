@@ -14,9 +14,11 @@ final class BrushSurface {
     final World world;
     private final Consumer<BlockPos> read;
     private final int reach;
+    private final java.util.function.Predicate<IBlockState> included;
     private final Map<BlockPos,Integer> heights = new HashMap<>();
 
-    BrushSurface(World world, Limits limits, Consumer<BlockPos> read) {
+    BrushSurface(World world, Limits limits, Consumer<BlockPos> read, java.util.function.Predicate<IBlockState> included) {
+        this.included = included;
         this.world = world;
         this.read = read;
         this.reach = limits.bound(Limits.SEARCH, world.getHeight() - 1);
@@ -49,7 +51,12 @@ final class BrushSurface {
     }
 
     private boolean exposed(BlockPos pos) {
-        return ground(state(pos)) && (pos.getY() == 255 || !ground(state(pos.up())));
+        return terrainAt(pos) && (pos.getY() == 255 || !terrainAt(pos.up()));
+    }
+
+    boolean terrainAt(BlockPos pos) {
+        IBlockState block = state(pos);
+        return ground(block) && included.test(block);
     }
 
     double slope(BlockPos center) {

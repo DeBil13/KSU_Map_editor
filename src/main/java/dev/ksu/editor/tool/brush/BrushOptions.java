@@ -40,6 +40,13 @@ public final class BrushOptions {
             FEATHER, MIN_SLOPE, MAX_SLOPE, MIRROR, ENTITY_GROUP, SPACING, SELECTION_SCOPE, INCLUDE_AIR};
 
     public static boolean mode(ToolSettings settings, String id) { return id.equals(settings.get(MODE)); }
+    public static boolean sculpts(ToolSettings settings) {
+        switch (settings.get(MODE)) {
+            case "raise": case "lower": case "smooth": case "level": case "extrude": case "inset":
+            case "slide": case "erode": case "melt": case "deposit": return true;
+            default: return false;
+        }
+    }
     public static boolean stamps(ToolSettings settings) { return mode(settings, "stamp") || mode(settings, "scatter"); }
     public static boolean filters(ToolParameter<?> p) {
         return p == FEATHER || p == MIN_SLOPE || p == MAX_SLOPE || p == MIRROR || p == FILL_ONLY;

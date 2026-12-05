@@ -228,6 +228,18 @@ public class TerrainBrushTest {
         assertTrue(BrushPlanner.plan(world,null,r,Limits.UNLIMITED,stamps,p -> {}).blocks.isEmpty());
     }
 
+    @Test public void maskedLowerFindsSoilUnderAnExcludedSolidCap() {
+        World floor = terrain((x,z) -> 65,p -> p.getY()==65 ? Blocks.GLASS : Blocks.DIRT);
+        EditRequest r = dab("sphere","lower");
+        r.a = HIT.up();
+        r.settings.set(STEP,1);
+        r.mask = Mask.ONLY;
+        r.maskBlocks = java.util.Collections.singleton(Mask.sample(Blocks.DIRT.getDefaultState()));
+        BrushPlan result = plan(floor,r);
+        assertTrue(result.blocks.containsKey(HIT));
+        assertTrue(result.blocks.keySet().stream().allMatch(p -> p.getY()==64 && floor.getBlockState(p).getBlock()==Blocks.DIRT));
+    }
+
     @Test public void emptyAndOversizedPaintStrokesReturnBeforeReadingTheWorld() {
         World floor = terrain((x,z) -> 0);
         EditRequest r = dab("cube","paint");
