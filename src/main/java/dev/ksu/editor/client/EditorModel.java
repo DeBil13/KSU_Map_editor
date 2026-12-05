@@ -311,6 +311,20 @@ final class EditorModel {
         submit(new EditRequest(action, token));
     }
 
+    void fillSelection() {
+        if (pending || placement != null) return;
+        if (selection == null) { note("ksu.result.no_selection"); return; }
+        EditRequest r = new EditRequest(EditRequest.Action.FILL,token);
+        String source = preferences.settings(Tool.SELECT).get(FILL_SOURCE);
+        r.material = source.equals("air") ? 0 : source.equals("palette") ? -1 :
+                material == null ? -2 : StructureData.encode(material);
+        if (r.material == -1) r.palette = brush.assets.materials;
+        r.mask = mask;
+        r.maskBlocks = maskBlocks;
+        r.fillOnly = structureFillOnly();
+        submit(r);
+    }
+
     boolean structureFillOnly() { return preferences.settings(Tool.SELECT).get(FILL_ONLY); }
     void toggleStructureFill() { preferences.settings(Tool.SELECT).set(FILL_ONLY, !structureFillOnly()); }
 

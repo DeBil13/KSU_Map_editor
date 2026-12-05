@@ -20,6 +20,7 @@ public final class ToolParameters {
             return settings.tool != Tool.BRUSH || !BrushOptions.mode(settings,"erase");
         }
     };
+    public static final Choice FILL_SOURCE = new Choice("fill_source","block","block","palette","air");
     public static final Toggle INCLUDE_AIR = new Toggle("include_air", false) {
         @Override public boolean visible(ToolSettings settings) {
             return settings.tool == Tool.SELECT || BrushOptions.stamps(settings);

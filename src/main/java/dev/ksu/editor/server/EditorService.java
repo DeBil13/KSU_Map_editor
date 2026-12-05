@@ -122,6 +122,13 @@ public final class EditorService {
             if (tick < s.nextEdit) throw new EditFailure(Result.BUSY);
             long delay = ServerRules.current().get(Limits.COOLDOWN);
             s.nextEdit = tick + Math.min(delay, Long.MAX_VALUE - tick);
+            if (r.action == EditRequest.Action.FILL) {
+                ChangeSet changes = SelectionFill.plan(player,s.selection,r);
+                if (changes.size() > 0) s.apply(player,changes);
+                s.action("ksu.key.fill",s.selection.centerCell());
+                send(player,s,changes.size()==0 ? Result.NO_CHANGE : Result.CHANGED,s.id,changes.size());
+                return;
+            }
             if (r.action == EditRequest.Action.STRUCTURE) {
                 StructureAction operation = r.operation == StructureAction.CONFIRM && s.structures.draft != null ? s.structures.draft.kind : r.operation;
                 structure(player, s, r);

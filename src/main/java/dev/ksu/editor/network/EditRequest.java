@@ -28,7 +28,7 @@ import dev.ksu.editor.tool.brush.BrushDab;
 
 /** Gestures and bounded structure snapshots. The server plans every world write. */
 public final class EditRequest implements IMessage {
-    public enum Action { OPEN, CLOSE, APPLY, CLEAR, UNDO, REDO, VIEW, STRUCTURE, RESIZE, CENTER, WATCH }
+    public enum Action { OPEN, CLOSE, APPLY, CLEAR, UNDO, REDO, VIEW, STRUCTURE, RESIZE, CENTER, WATCH, FILL }
 
     public Action action;
     public long session;
@@ -45,6 +45,7 @@ public final class EditRequest implements IMessage {
     public StructureAction operation;
     public net.minecraft.util.EnumFacing face;
     public int faceOffset;
+    public List<dev.ksu.editor.tool.brush.BrushAssets.Material> palette = Collections.emptyList();
     public BrushDab dab;
     public boolean fillOnly, includeAir;
     public net.minecraft.util.EnumFacing placementFace = net.minecraft.util.EnumFacing.UP;
@@ -60,6 +61,7 @@ public final class EditRequest implements IMessage {
     }
 
     public EditTransfer.Kind transferKind() {
+        if (action == Action.FILL) return EditTransfer.Kind.BRUSH;
         if (action == Action.STRUCTURE && operation == StructureAction.IMPORT) return EditTransfer.Kind.IMPORT;
         if (action == Action.APPLY && settings != null && settings.tool == Tool.BRUSH) return EditTransfer.Kind.BRUSH;
         if (action == Action.APPLY && settings != null && profile != null) return EditTransfer.Kind.PROFILE;
@@ -88,6 +90,11 @@ public final class EditRequest implements IMessage {
 
     @Override public void toBytes(ByteBuf buf) {
         buf.writeByte(action.ordinal()).writeLong(session);
+        if (action == Action.FILL) {
+            buf.writeInt(material).writeBoolean(fillOnly);
+            writeMask(buf);
+            dev.ksu.editor.tool.brush.BrushAssets.writeMaterials(buf,palette);
+        }
         if (action == Action.STRUCTURE) {
             buf.writeByte(operation.ordinal());
             if (operation == StructureAction.CONFIRM || operation == StructureAction.CANCEL) buf.writeInt(stage);
@@ -130,6 +137,12 @@ public final class EditRequest implements IMessage {
         int code = buf.readUnsignedByte();
         action = code < Action.values().length ? Action.values()[code] : null;
         session = buf.readLong();
+        if (action == Action.FILL) {
+            material = buf.readInt(); fillOnly = buf.readBoolean();
+            readMask(buf);
+            if (limits.exceeds(Limits.ASSET_BYTES,buf.readableBytes())) throw new IllegalArgumentException("fill palette size");
+            palette = dev.ksu.editor.tool.brush.BrushAssets.readMaterials(buf,limits);
+        }
         if (action == Action.STRUCTURE) {
             try {
                 code = buf.readUnsignedByte();

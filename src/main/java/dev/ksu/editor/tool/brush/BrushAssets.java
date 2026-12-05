@@ -91,8 +91,16 @@ public final class BrushAssets {
     }
 
     public void write(ByteBuf out) {
+        writeMaterials(out,materials);
+        writeStamps(out);
+    }
+
+    public static void writeMaterials(ByteBuf out,List<Material> materials) {
         out.writeInt(materials.size());
         for (Material m : materials) out.writeInt(StructureData.encode(m.state)).writeByte(m.weight);
+    }
+
+    private void writeStamps(ByteBuf out) {
         out.writeInt(stamps.size());
         for (Stamp s : stamps) {
             out.writeByte(s.intensity).writeBoolean(s.turn).writeInt(s.spreadXZ).writeInt(s.spreadY)
@@ -103,6 +111,11 @@ public final class BrushAssets {
     }
 
     public static BrushAssets read(ByteBuf in, Limits limits) {
+        List<Material> materials = readMaterials(in,limits);
+        return new BrushAssets(materials,readStamps(in,limits));
+    }
+
+    public static List<Material> readMaterials(ByteBuf in,Limits limits) {
         List<Material> materials = new ArrayList<>();
         int count = in.readInt();
         if (count < 0 || count > in.readableBytes() / 5) throw new IllegalArgumentException("palette size");
@@ -111,8 +124,12 @@ public final class BrushAssets {
             if (!limits.blocks.material(state)) throw new IllegalArgumentException("palette block");
             materials.add(new Material(state, in.readUnsignedByte()));
         }
+        return materials;
+    }
+
+    private static List<Stamp> readStamps(ByteBuf in,Limits limits) {
         List<Stamp> stamps = new ArrayList<>();
-        count = in.readInt();
+        int count = in.readInt();
         if (count < 0 || count > in.readableBytes() / 13) throw new IllegalArgumentException("stamp count");
         for (int i = 0; i < count; i++) {
             int intensity = in.readUnsignedByte();
@@ -132,6 +149,6 @@ public final class BrushAssets {
             } else data = StructureData.readImport(in, limits);
             stamps.add(new Stamp(data, item, meta, intensity, turn, xz, y, surface, height));
         }
-        return new BrushAssets(materials, stamps);
+        return stamps;
     }
 }

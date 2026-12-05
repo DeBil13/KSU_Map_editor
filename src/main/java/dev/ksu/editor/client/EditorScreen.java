@@ -479,6 +479,7 @@ final class EditorScreen extends GuiScreen {
             model.toggleEraser();
             return;
         }
+        if (EditorKeys.FILL.isActiveAndMatches(code)) { model.fillSelection(); return; }
         if (EditorKeys.COPY.isActiveAndMatches(code)) { model.structure(StructureAction.COPY, null); return; }
         if (EditorKeys.CUT.isActiveAndMatches(code)) { model.structure(StructureAction.CUT, null); return; }
         if (EditorKeys.PASTE.isActiveAndMatches(code)) { model.structure(StructureAction.PASTE, null); return; }
