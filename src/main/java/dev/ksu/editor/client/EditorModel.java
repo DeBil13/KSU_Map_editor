@@ -90,8 +90,10 @@ final class EditorModel {
         submittedMaterial = null;
         pending = false;
         brush.reply(reply.result);
-        if (reply.result == EditorReply.Result.COPIED) brush.clipboard = reply.data;
-        if (placement != null && reply.stage == 0 && (placement.kind == StructureAction.CUT || placement.kind == StructureAction.IMPORT)
+        if (reply.data != null && (reply.result == EditorReply.Result.COPIED ||
+                reply.result == EditorReply.Result.CHANGED || reply.result == EditorReply.Result.NO_CHANGE))
+            brush.clipboard = reply.data;
+        if (placement != null && reply.stage == 0 && placement.kind == StructureAction.IMPORT
                 && (reply.result == EditorReply.Result.CHANGED || reply.result == EditorReply.Result.NO_CHANGE))
             brush.clipboard = placement.original;
         if (proposedBounds && reply.result == EditorReply.Result.SELECTED) cornerOrder = proposedOrder;
@@ -108,6 +110,7 @@ final class EditorModel {
         if (reply.result == EditorReply.Result.SELECTED || reply.result == EditorReply.Result.CHANGED
                 || reply.result == EditorReply.Result.CLEARED) anchor = null;
         if (reply.result == EditorReply.Result.STAGED) note(reply.result.key(), EditorKeys.CONFIRM.getDisplayName());
+        else if (reply.skipped > 0) note("ksu.result.partial",reply.count,reply.skipped);
         else if (reply.failureAt != null) note(reply.result.key()+".at",reply.failureAt.getX(),reply.failureAt.getY(),reply.failureAt.getZ());
         else if (reply.result != EditorReply.Result.OPENED) note(reply.result.key(), reply.count);
     }

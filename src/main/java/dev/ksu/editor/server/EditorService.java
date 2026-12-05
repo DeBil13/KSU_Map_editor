@@ -224,8 +224,10 @@ public final class EditorService {
                 return;
             case CONFIRM:
                 StructureSession.Draft draft = structures.require(r.stage);
+                BitSet omitted = new BitSet();
+                StructureData current = draft.current(player,omitted);
                 StructureData oriented;
-                try { oriented = draft.kind == StructureAction.DELETE ? draft.original : draft.original.transformed(r.orientation); }
+                try { oriented = draft.kind == StructureAction.DELETE ? current : current.transformed(r.orientation); }
                 catch (IllegalArgumentException unsupported) { throw new EditFailure(Result.ORIENTATION); }
                 if (!draft.kind.usesSource() && r.mask != Mask.OFF) {
                     net.minecraft.util.math.BlockPos support = oriented.bounds(r.a).contactCell(r.placementFace)
@@ -234,15 +236,20 @@ public final class EditorService {
                     if (!r.mask.accepts(player.world.getBlockState(support),r.maskBlocks))
                         throw new EditFailure(Result.MASKED);
                 }
-                ChangeSet changes = draft.plan(player, r.a, oriented, r.orientation, r.fillOnly, r.includeAir);
-                if (changes.size() > 0) s.apply(player, changes);
+                ChangeSet changes = draft.plan(player,r.a,current,oriented,r.orientation,r.fillOnly,r.includeAir,omitted);
+                try { s.apply(player,changes); }
+                finally { changes.onOmitted = null; }
                 if (draft.kind == StructureAction.CUT || draft.kind == StructureAction.IMPORT) {
-                    structures.clipboard = draft.original;
+                    structures.clipboard = current.without(omitted);
                     structures.clipboardRegion = draft.region;
                 }
                 s.selection = draft.kind == StructureAction.DELETE ? null : draft.bounds(oriented, r.a, r.orientation);
                 structures.draft = null;
-                send(player, s, changes.size() == 0 ? Result.NO_CHANGE : Result.CHANGED, s.id, changes.size());
+                int skipped = 0;
+                for (int i=omitted.nextSetBit(0); i>=0; i=omitted.nextSetBit(i+1))
+                    if (!draft.original.skipped(i)) skipped++;
+                send(player,s,changes.size()==0 ? Result.NO_CHANGE : Result.CHANGED,s.id,changes.size(),
+                        draft.kind==StructureAction.CUT ? structures.clipboard : null,null,skipped);
                 return;
             default:
                 structures.prepare(player, s.selection, r.operation, r.data);
@@ -260,7 +267,13 @@ public final class EditorService {
 
     private void send(EntityPlayerMP player, Session s, Result result, long token, int count, StructureData data,
                       net.minecraft.util.math.BlockPos failureAt) {
+        send(player,s,result,token,count,data,failureAt,0);
+    }
+
+    private void send(EntityPlayerMP player, Session s, Result result, long token, int count, StructureData data,
+                      net.minecraft.util.math.BlockPos failureAt,int skipped) {
         EditorReply reply = new EditorReply(result, token, player.dimension);
+        reply.skipped = skipped;
         reply.failureAt = failureAt;
         reply.count = count;
         reply.limits = ServerRules.current();

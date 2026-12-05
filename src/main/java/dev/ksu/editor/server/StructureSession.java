@@ -23,6 +23,10 @@ final class StructureSession {
     private int sequence;
 
     static StructureData capture(EntityPlayerMP player, Box box) {
+        return capture(player,box,null);
+    }
+
+    private static StructureData capture(EntityPlayerMP player, Box box, StructureData expected) {
         if (box == null) throw new EditFailure(Result.NO_SELECTION);
         if (box.exceedsVolume(ServerRules.current().get(Limits.VOLUME))) throw new EditFailure(Result.LIMIT);
         int w = box.max.getX() - box.min.getX() + 1;
@@ -38,12 +42,17 @@ final class StructureSession {
         for (int y = 0; y < h; y++) for (int z = 0; z < l; z++) for (int x = 0; x < w; x++) {
             BlockPos pos = box.min.add(x, y, z);
             int i = (y * l + z) * w + x;
-            if (!box.contains(pos)) {
+            if (!box.contains(pos) || expected != null && expected.skipped(i)) {
                 skipped.set(i);
                 continue;
             }
             ChangeSet.checkLocation(player, pos);
             IBlockState state = world.getBlockState(pos);
+            if (expected != null) {
+                try {
+                    if (StructureData.encode(state) != expected.code(i)) { skipped.set(i); continue; }
+                } catch (RuntimeException unreadable) { skipped.set(i); continue; }
+            }
             if (!ServerRules.current().blocks.editable(state)) throw new EditFailure(Result.MATERIAL);
             net.minecraft.tileentity.TileEntity tile = world.getTileEntity(pos);
             if (tile != null) BlockSnapshot.checkAccess(player,tile);
@@ -112,11 +121,29 @@ final class StructureSession {
                     orientation.mappedAxis(region.volume.axis));
         }
 
-        ChangeSet plan(EntityPlayerMP player, BlockPos anchor, StructureData oriented, Orientation orientation, boolean fillOnly, boolean includeAir) {
+        StructureData current(EntityPlayerMP player, BitSet omitted) {
+            if (source == null) return original;
+            return reconcile(capture(player,source,original),omitted);
+        }
+
+        StructureData reconcile(StructureData live, BitSet omitted) {
+            for (int i=0; i<original.size(); i++) {
+                if (original.skipped(i) || live.skipped(i) || original.code(i)!=live.code(i)) omitted.set(i);
+            }
+            return live.without(omitted);
+        }
+
+        ChangeSet plan(EntityPlayerMP player, BlockPos anchor, StructureData current, StructureData oriented,
+                       Orientation orientation, boolean fillOnly, boolean includeAir, BitSet omitted) {
             ChangeSet change = new ChangeSet();
             Map<BlockPos, BlockSnapshot> desired = new LinkedHashMap<>();
             if (source != null) {
-                StructureData live = capture(player, source);
+                change.onOmitted = pos -> {
+                    if (source.contains(pos)) {
+                        BlockPos local = pos.subtract(source.min);
+                        omitted.set(original.index(local.getX(),local.getY(),local.getZ()));
+                    }
+                };
                 for (int i = 0; i < original.size(); i++) {
                     BlockPos offset = original.offset(i);
                     BlockPos from = source.min.add(offset);
@@ -132,13 +159,11 @@ final class StructureSession {
                             continue;
                         }
                     }
-                    if (live.skipped(i)) { change.omit(from); continue; }
-                    if (original.code(i) != live.code(i) || !java.util.Objects.equals(original.tile(i),live.tile(i)))
-                        throw new EditFailure(Result.CONFLICT,from);
+                    if (current.skipped(i)) { change.omit(from); continue; }
                     if (fillOnly && kind != StructureAction.DELETE) {
                         BlockPos dest = anchor.add(orientation.offset(offset, original.width, original.height, original.length));
                         ChangeSet.checkLocation(player, dest);
-                        if (!player.world.isAirBlock(dest)) continue;
+                        if (!player.world.isAirBlock(dest)) { change.omit(from); continue; }
                     }
                     desired.put(source.min.add(offset), new BlockSnapshot(Blocks.AIR.getDefaultState(), null));
                 }

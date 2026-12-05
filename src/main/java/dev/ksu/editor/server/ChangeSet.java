@@ -23,6 +23,8 @@ final class ChangeSet {
     private final Set<BlockPos> omitted = new HashSet<>();
     private final Map<BlockPos,BlockPos> destinations = new HashMap<>(), sources = new HashMap<>();
 
+    java.util.function.Consumer<BlockPos> onOmitted;
+
     void omit(BlockPos pos) { omitted.add(pos); }
 
     void link(BlockPos from, BlockPos to) {
@@ -42,6 +44,7 @@ final class ChangeSet {
             if (b != null && omitted.add(b)) queue.addLast(b);
         }
         changes.removeIf(c -> omitted.contains(c.pos));
+        if (onOmitted != null) omitted.forEach(onOmitted);
         omitted.clear();
     }
 

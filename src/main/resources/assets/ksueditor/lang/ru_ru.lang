@@ -419,3 +419,4 @@ ksu.param.fill_source=Источник заливки
 ksu.param.fill_source.block=Активный блок
 ksu.param.fill_source.palette=Палитра кисти
 ksu.param.fill_source.air=Воздух
+ksu.result.partial=Изменено ячеек: %s. Пропущено при подтверждении: %s.

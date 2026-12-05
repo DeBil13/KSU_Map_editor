@@ -22,7 +22,7 @@ public final class EditorReply implements IMessage {
     public int dimension, count, undo, redo;
     public Limits limits = Limits.UNLIMITED;
     public Box selection;
-    public int stage;
+    public int stage, skipped;
     public boolean clipboard;
     public StructureData data;
     public StructureAction operation;
@@ -42,6 +42,10 @@ public final class EditorReply implements IMessage {
         if (result == Result.CONFLICT || result == Result.WRITE_FAILED) {
             buf.writeBoolean(failureAt != null);
             if (failureAt != null) buf.writeLong(failureAt.toLong());
+        }
+        if (result == Result.CHANGED || result == Result.NO_CHANGE) {
+            buf.writeInt(skipped).writeBoolean(data != null);
+            if (data != null) data.write(buf);
         }
         if (result == Result.STAGED) {
             buf.writeByte(operation.ordinal()).writeLong(anchor.toLong());
@@ -66,6 +70,10 @@ public final class EditorReply implements IMessage {
         stage = buf.readInt();
         if ((result == Result.CONFLICT || result == Result.WRITE_FAILED) && buf.readBoolean())
             failureAt = BlockPos.fromLong(buf.readLong());
+        if (result == Result.CHANGED || result == Result.NO_CHANGE) {
+            skipped = buf.readInt();
+            if (buf.readBoolean()) data = StructureData.read(buf,policy);
+        }
         if (result == Result.STAGED) {
             operation = StructureAction.values()[buf.readUnsignedByte()];
             anchor = BlockPos.fromLong(buf.readLong());
