@@ -24,6 +24,7 @@ import net.minecraft.network.PacketBuffer;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
+import dev.ksu.editor.tool.brush.BrushAssets;
 import dev.ksu.editor.tool.brush.BrushDab;
 
 /** Gestures and bounded structure snapshots. The server plans every world write. */
@@ -45,7 +46,7 @@ public final class EditRequest implements IMessage {
     public StructureAction operation;
     public net.minecraft.util.EnumFacing face;
     public int faceOffset;
-    public List<dev.ksu.editor.tool.brush.BrushAssets.Material> palette = Collections.emptyList();
+    public List<BrushAssets.Material> palette = Collections.emptyList();
     public BrushDab dab;
     public boolean fillOnly, includeAir;
     public net.minecraft.util.EnumFacing placementFace = net.minecraft.util.EnumFacing.UP;
@@ -93,7 +94,7 @@ public final class EditRequest implements IMessage {
         if (action == Action.FILL) {
             buf.writeInt(material).writeBoolean(fillOnly);
             writeMask(buf);
-            dev.ksu.editor.tool.brush.BrushAssets.writeMaterials(buf,palette);
+            BrushAssets.writeMaterials(buf,palette);
         }
         if (action == Action.STRUCTURE) {
             buf.writeByte(operation.ordinal());
@@ -141,7 +142,7 @@ public final class EditRequest implements IMessage {
             material = buf.readInt(); fillOnly = buf.readBoolean();
             readMask(buf);
             if (limits.exceeds(Limits.ASSET_BYTES,buf.readableBytes())) throw new IllegalArgumentException("fill palette size");
-            palette = dev.ksu.editor.tool.brush.BrushAssets.readMaterials(buf,limits);
+            palette = BrushAssets.readMaterials(buf,limits);
         }
         if (action == Action.STRUCTURE) {
             try {
@@ -328,6 +329,7 @@ public final class EditRequest implements IMessage {
             result.parse(p, packet.readString(ToolParameter.MAX_TOKEN_LENGTH));
         }
         remaining.remove(dev.ksu.editor.tool.ToolParameters.INCLUDE_AIR.id);
+        remaining.remove(dev.ksu.editor.tool.ToolParameters.FILL_SOURCE.id);
         remaining.remove(BrushShape.PARAMETER.id);
         remaining.remove(dev.ksu.editor.tool.ToolParameters.FILL_ONLY.id);
         return remaining.isEmpty() && !packet.isReadable() && result.ready() ? result : null;

@@ -19,8 +19,9 @@ final class SelectionFill {
         if (box.exceedsVolume(limits.get(Limits.VOLUME))) throw new EditFailure(Result.LIMIT);
         IBlockState material = StructureData.material(r.material);
         boolean palette = r.material == -1;
-        if (palette ? r.palette.isEmpty() : !r.palette.isEmpty() || material == null ||
-                r.material != 0 && !limits.blocks.material(material)) throw new EditFailure(Result.MATERIAL);
+        if (palette && r.palette.isEmpty()) throw new EditFailure(Result.MATERIAL);
+        if (!palette && (!r.palette.isEmpty() || material == null || r.material != 0 && !limits.blocks.material(material)))
+            throw new EditFailure(Result.MATERIAL);
         ChangeSet changes = new ChangeSet();
         BrushAssets assets = new BrushAssets(r.palette,Collections.emptyList());
         long seed = player.getServerWorld().rand.nextLong();
