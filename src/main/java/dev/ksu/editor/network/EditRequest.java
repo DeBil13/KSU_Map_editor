@@ -330,6 +330,7 @@ public final class EditRequest implements IMessage {
         }
         remaining.remove(dev.ksu.editor.tool.ToolParameters.INCLUDE_AIR.id);
         remaining.remove(dev.ksu.editor.tool.ToolParameters.FILL_SOURCE.id);
+        remaining.remove(dev.ksu.editor.tool.brush.BrushOptions.FACE_ANCHOR.id);
         remaining.remove(BrushShape.PARAMETER.id);
         remaining.remove(dev.ksu.editor.tool.ToolParameters.FILL_ONLY.id);
         return remaining.isEmpty() && !packet.isReadable() && result.ready() ? result : null;

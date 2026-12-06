@@ -114,6 +114,27 @@ public class TerrainBrushTest {
         assertEquals(java.util.Collections.singleton(HIT.east()),plan(world,r).blocks.keySet());
     }
 
+    @Test public void faceAnchorMovesTheVolumeAndSurfacePaintUsesTheFirstExposedLayer() {
+        World floor = terrain((x,z) -> 64);
+        EditRequest r = dab("sphere","paint");
+        r.settings.set(RADIUS,1);
+        r.settings.set(FACE_ANCHOR,true);
+        for (EnumFacing face : EnumFacing.values()) {
+            r.dab.face = face;
+            BlockPos center = HIT.offset(face);
+            assertEquals(center,new BrushRegion(r.settings,HIT,face).center);
+            assertTrue(plan(floor,r).blocks.containsKey(center.offset(face)));
+            assertFalse(plan(floor,r).blocks.containsKey(HIT.offset(face.getOpposite())));
+        }
+        r.dab.face = EnumFacing.UP;
+        r.settings.set(PAINT_ON_BLOCKS,true);
+        r.settings.set(RADIUS,0);
+        for (boolean face : new boolean[]{false,true}) {
+            r.settings.set(FACE_ANCHOR,face);
+            assertEquals(java.util.Collections.singleton(HIT.up()),plan(floor,r).blocks.keySet());
+        }
+    }
+
     @Test public void ordinaryFilledSphereAlsoSkipsUnsupportedGrass() {
         World world = terrain((x,z) -> 64,p -> Blocks.GRASS);
         EditRequest r = dab("sphere","paint");

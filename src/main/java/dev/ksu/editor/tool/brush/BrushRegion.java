@@ -22,7 +22,9 @@ public final class BrushRegion {
         axis = face.getAxis().ordinal();
         boolean adding = mode(settings,"raise") || mode(settings,"extrude") || mode(settings,"paint") && settings.get(PAINT_ON_BLOCKS);
         // A single layer applied outwards occupies the adjacent cell, including a radius-zero dab.
-        center = adding && (footprint.flat || footprint.radius == 0) ? target.offset(face) : target;
+        boolean surfaceLayer = adding && (footprint.flat || footprint.radius == 0);
+        boolean faceAnchor = mode(settings, "paint") && settings.get(FACE_ANCHOR);
+        center = surfaceLayer || faceAnchor ? target.offset(face) : target;
         int sign = face.getAxisDirection().getOffset();
         coneDirection = footprint.form.equals("cone") ? (directional && !adding ? -sign : sign) : 0;
     }

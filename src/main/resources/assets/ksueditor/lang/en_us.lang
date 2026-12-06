@@ -421,3 +421,7 @@ ksu.param.fill_source.palette=Brush palette
 ksu.param.fill_source.air=Air
 ksu.result.partial=Changed %s cells. Skipped %s cells at confirmation.
 ksu.param.fill_source.tip=Choose the active block, painting palette or air to fill the selection.
+ksu.param.paint_face_anchor=Brush anchor
+ksu.param.paint_face_anchor.true=At block face
+ksu.param.paint_face_anchor.false=At block center
+ksu.param.paint_face_anchor.tip=Center the brush in the cell beyond the hit face or in the targeted block.

@@ -421,3 +421,7 @@ ksu.param.fill_source.palette=Палитра кисти
 ksu.param.fill_source.air=Воздух
 ksu.result.partial=Изменено ячеек: %s. Пропущено при подтверждении: %s.
 ksu.param.fill_source.tip=Выберите активный блок, палитру рисования или воздух для заливки выделения.
+ksu.param.paint_face_anchor=Привязка кисти
+ksu.param.paint_face_anchor.true=На грани блока
+ksu.param.paint_face_anchor.false=В центре блока
+ksu.param.paint_face_anchor.tip=Поместить центр кисти в соседнюю ячейку за указанной гранью или в блок под курсором.
