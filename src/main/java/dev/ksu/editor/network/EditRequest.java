@@ -64,7 +64,7 @@ public final class EditRequest implements IMessage {
     public EditTransfer.Kind transferKind() {
         if (action == Action.FILL) return EditTransfer.Kind.BRUSH;
         if (action == Action.STRUCTURE && operation == StructureAction.IMPORT) return EditTransfer.Kind.IMPORT;
-        if (action == Action.APPLY && settings != null && settings.tool == Tool.BRUSH) return EditTransfer.Kind.BRUSH;
+        if (action == Action.APPLY && settings != null && settings.tool.brush) return EditTransfer.Kind.BRUSH;
         if (action == Action.APPLY && settings != null && profile != null) return EditTransfer.Kind.PROFILE;
         if (action == Action.APPLY && settings != null && settings.tool == Tool.PEN) return EditTransfer.Kind.PEN;
         if (action == Action.APPLY && settings != null && settings.tool == Tool.LINE && LineStroke.INSTANCE.editsNodes(settings))
@@ -118,7 +118,7 @@ public final class EditRequest implements IMessage {
                 .writeInt(material);
             writeMask(buf);
             PacketBuffer packet = new PacketBuffer(buf);
-            if (settings.tool == Tool.BRUSH) dab.write(packet);
+            if (settings.tool.brush) dab.write(packet);
             if (profile != null) {
                 packet.writeVarInt(-1);
                 profile.write(packet);
@@ -186,7 +186,7 @@ public final class EditRequest implements IMessage {
                 material = buf.readInt();
                 readMask(buf);
                 PacketBuffer packet = new PacketBuffer(buf);
-                if (tool == Tool.BRUSH) dab = BrushDab.read(packet,limits);
+                if (tool.brush) dab = BrushDab.read(packet,limits);
                 profile = null;
                 if (tool.path != null) {
                     int offset = packet.readerIndex();

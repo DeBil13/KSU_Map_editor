@@ -64,7 +64,7 @@ public final class BrushPlanner {
         this.workLimit = workLimit;
         settings = r.settings;
         dab = r.dab;
-        mode = settings.get(MODE);
+        mode = settings.get(operation(settings.tool));
         region = new BrushRegion(settings,r.a,dab.face);
         footprint = region.footprint;
         maskedTerrain = sculpts(settings) && r.mask != Mask.OFF;
@@ -90,7 +90,7 @@ public final class BrushPlanner {
         boolean entireSelection = mode.equals("scatter") && settings.get(SELECTION_SCOPE) && clip != null;
         if (footprint.radius <= span && !entireSelection) return null;
         BlockPos center = region.center;
-        boolean mirroredPaint = axes != 0 && (mode.equals("paint") || mode.equals("erase") || mode.equals("tree"));
+        boolean mirroredPaint = axes != 0 && (settings.tool == Tool.SCULPT || mode.equals("paint") || mode.equals("erase") || mode.equals("tree"));
         if (clip == null || mirroredPaint) return new Box(center.add(-span,-span,-span),center.add(span,span,span));
 
         int x = Math.max(clip.min.getX(),Math.min(center.getX(),clip.max.getX()));
@@ -137,9 +137,9 @@ public final class BrushPlanner {
 
     private void generate() {
         if (settings.get(STRENGTH) == 0) return;
-        if (settings.get(MIN_SLOPE) > settings.get(MAX_SLOPE)) throw new IllegalArgumentException("slope range");
+        if (settings.tool != Tool.SCULPT && settings.get(MIN_SLOPE) > settings.get(MAX_SLOPE)) throw new IllegalArgumentException("slope range");
         if (mode.equals("paint") && assets.paintsNothing()) return;
-        if (!preview && (mode.equals("paint") || mode.equals("erase") || mode.equals("tree"))) {
+        if (!preview && (settings.tool == Tool.SCULPT || mode.equals("paint") || mode.equals("erase") || mode.equals("tree"))) {
             double cells = region.candidateCells(axes == 0 ? clip : null);
             if (cells == 0) return;
             Runtime vm = Runtime.getRuntime();
@@ -149,6 +149,7 @@ public final class BrushPlanner {
             double copies = 1 << Integer.bitCount(axes);
             if (cells * copies * 512 > available / 3) throw new InsufficientMemory();
         }
+        if (settings.tool == Tool.SCULPT) { new SculptBrush(this).run(); return; }
         if (mode.equals("entities")) { entities(); return; }
         if (mode.equals("paint") || mode.equals("erase") || mode.equals("tree")) { new PaintBrush(this).run(); return; }
         if (stamps(settings)) { new StampBrush(this).run(); return; }
@@ -168,6 +169,39 @@ public final class BrushPlanner {
                 else terrain.column(ground, distance);
             }
         });
+    }
+
+    void visitVolume(Consumer<BlockPos> visit) {
+        if (region.center.getY()<0 || region.center.getY()>255) return;
+        EnumFacing normal = EnumFacing.getFacingFromAxis(EnumFacing.AxisDirection.POSITIVE,dab.face.getAxis());
+        // A source outside the selection may reflect to a destination inside it.
+        Box bounds = previewWindow != null ? previewWindow : axes == 0 ? clip : null;
+        footprint.visit(region.center,normal,bounds,(point,distance) -> visitColumn(point,distance,normal,bounds,visit));
+    }
+
+    private void visitColumn(BlockPos point,double distance,EnumFacing axis,Box clip,Consumer<BlockPos> visit) {
+        sample();
+        int normal = region.axis;
+        long center = BrushFootprint.coordinate(point,normal);
+        long low = region.low(distance), high = region.high(distance);
+        if (normal == 1) {
+            low = Math.max(low,-center);
+            high = Math.min(high,255-center);
+        }
+        if (clip != null) {
+            low = Math.max(low,BrushFootprint.coordinate(clip.min,normal)-center);
+            high = Math.min(high,BrushFootprint.coordinate(clip.max,normal)-center);
+        }
+        for (long offset = low; offset <= high; offset++) {
+            sample();
+            BlockPos dest = BrushFootprint.position(point.getX()+offset*axis.getXOffset(),
+                    point.getY()+offset*axis.getYOffset(),point.getZ()+offset*axis.getZOffset());
+            double edge = distance;
+            if (footprint.form.equals("sphere")) edge = Math.hypot(distance,offset);
+            else if (footprint.form.equals("cube")) edge = Math.max(distance,Math.abs(offset));
+            if (!hit(dest,edge)) continue;
+            visit.accept(dest);
+        }
     }
 
     boolean hit(BlockPos pos, double distance) {
@@ -231,7 +265,7 @@ public final class BrushPlanner {
         IBlockState before = surface.state(dest);
         if (maskedTerrain && before.getBlock()!=Blocks.AIR
                 && !request.mask.accepts(before,request.maskBlocks)) return;
-        if (!mode.equals("erase") && settings.get(FILL_ONLY) && !world.isAirBlock(dest)) return;
+        if (!mode.equals("erase") && !mode.equals("carve") && settings.get(FILL_ONLY) && !world.isAirBlock(dest)) return;
         IBlockState oriented = state;
         if (bits != 0) {
             Orientation orientation = Orientation.IDENTITY;

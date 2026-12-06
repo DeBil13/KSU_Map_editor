@@ -171,10 +171,10 @@ public final class EditorService {
                 send(player, s, Result.SELECTED, s.id, 0);
                 return;
             }
-            ChangeSet changes = tool == Tool.BRUSH ? brush(player,s,r) : EditOperations.plan(player, s.selection, r);
+            ChangeSet changes = tool.brush ? brush(player,s,r) : EditOperations.plan(player, s.selection, r);
             if (changes.size() == 0) throw new EditFailure(Result.NO_CHANGE);
             s.apply(player, changes);
-            s.action(tool==Tool.BRUSH ? "ksu.param.brush_mode."+r.settings.get(BrushOptions.MODE) : tool.key(),r.a);
+            s.action(tool.brush ? BrushOptions.operation(tool).key()+"."+r.settings.get(BrushOptions.operation(tool)) : tool.key(),r.a);
             send(player, s, changes.size() == 0 ? Result.NO_CHANGE : Result.CHANGED, s.id, changes.size());
         } catch (EditFailure e) {
             send(player,s,e.reason,s.id,0,null,e.pos);

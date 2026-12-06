@@ -17,7 +17,7 @@ public final class ToolParameters {
     public static final IntRange DIAMETER = new IntRange("diameter", 1, 1);
     public static final Toggle FILL_ONLY = new Toggle("fill_only", false) {
         @Override public boolean visible(ToolSettings settings) {
-            return settings.tool != Tool.BRUSH || !BrushOptions.mode(settings,"erase");
+            return !settings.tool.brush || !(BrushOptions.mode(settings,"erase") || BrushOptions.mode(settings,"carve"));
         }
     };
     public static final Choice FILL_SOURCE = new Choice("fill_source","block","block","palette","air");

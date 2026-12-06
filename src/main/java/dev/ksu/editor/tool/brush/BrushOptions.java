@@ -1,6 +1,7 @@
 package dev.ksu.editor.tool.brush;
 
 import dev.ksu.editor.tool.ToolParameter;
+import dev.ksu.editor.tool.Tool;
 import dev.ksu.editor.tool.ToolSettings;
 import static dev.ksu.editor.tool.ToolParameter.*;
 import static dev.ksu.editor.tool.ToolParameters.*;
@@ -42,8 +43,11 @@ public final class BrushOptions {
     public static final ToolParameter<?>[] OPTIONS = {MODE, TREE, TREE_SPREAD, FACE_ANCHOR, PAINT_ON_BLOCKS, STRENGTH, FORM, STEP, SMOOTHING, HEIGHT_SOURCE, HEIGHT,
             FEATHER, MIN_SLOPE, MAX_SLOPE, MIRROR, ENTITY_GROUP, SPACING, SELECTION_SCOPE, INCLUDE_AIR};
 
-    public static boolean mode(ToolSettings settings, String id) { return id.equals(settings.get(MODE)); }
+    public static Choice operation(Tool tool) { return tool == Tool.SCULPT ? SculptBrush.MODE : MODE; }
+    public static Choice form(Tool tool) { return tool == Tool.SCULPT ? SculptBrush.FORM : FORM; }
+    public static boolean mode(ToolSettings settings, String id) { return id.equals(settings.get(operation(settings.tool))); }
     public static boolean sculpts(ToolSettings settings) {
+        if (settings.tool == Tool.SCULPT) return true;
         switch (settings.get(MODE)) {
             case "raise": case "lower": case "smooth": case "level": case "extrude": case "inset":
             case "slide": case "erode": case "melt": case "deposit": return true;

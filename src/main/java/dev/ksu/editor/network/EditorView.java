@@ -43,7 +43,7 @@ public final class EditorView {
         if (v == null) return;
         out.writeDouble(v.camera.x).writeDouble(v.camera.y).writeDouble(v.camera.z);
         out.writeByte(v.tool.ordinal());
-        if (v.tool == Tool.BRUSH) out.writeByte(BrushOptions.MODE.choices.indexOf(v.mode));
+        if (v.tool.brush) out.writeByte(BrushOptions.operation(v.tool).choices.indexOf(v.mode));
         out.writeBoolean(v.cursor != null);
         if (v.cursor != null) out.writeLong(v.cursor.toLong());
         writeShape(out,v.selection);
@@ -58,7 +58,7 @@ public final class EditorView {
         if (!Double.isFinite(camera.x) || !Double.isFinite(camera.y) || !Double.isFinite(camera.z) || camera.y < 0 || camera.y > 258)
             throw new IllegalArgumentException("Invalid editor camera");
         Tool tool = Tool.values()[in.readUnsignedByte()];
-        String mode = tool == Tool.BRUSH ? BrushOptions.MODE.choices.get(in.readUnsignedByte()) : null;
+        String mode = tool.brush ? BrushOptions.operation(tool).choices.get(in.readUnsignedByte()) : null;
         BlockPos cursor = in.readBoolean() ? BlockPos.fromLong(in.readLong()) : null;
         ShapeVolume selection = readShape(in), footprint = readShape(in);
         int cone = in.readByte();

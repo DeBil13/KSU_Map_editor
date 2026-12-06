@@ -8,12 +8,14 @@ import java.util.HashSet;
 import java.util.Set;
 import static dev.ksu.editor.tool.ToolParameters.*;
 import dev.ksu.editor.tool.brush.BrushOptions;
+import dev.ksu.editor.tool.brush.SculptBrush;
 
 public enum Tool {
     SELECT("select", true, false, null, INCLUDE_AIR, FILL_SOURCE),
     BRUSH("brush", false, true, RADIUS, BrushOptions.OPTIONS),
     LINE("line", true, LineStroke.INSTANCE, LineStroke.OPTIONS),
-    PEN("pen", false, PenStroke.INSTANCE, PenStroke.OPTIONS);
+    PEN("pen", false, PenStroke.INSTANCE, PenStroke.OPTIONS),
+    SCULPT("sculpt", false, true, RADIUS, SculptBrush.OPTIONS);
 
     public final String id;
     public final PathTool path;

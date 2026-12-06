@@ -1,5 +1,6 @@
 package dev.ksu.editor.tool.brush;
 
+import dev.ksu.editor.tool.Tool;
 import dev.ksu.editor.tool.ToolSettings;
 import java.util.Arrays;
 import java.util.function.BiConsumer;
@@ -19,11 +20,11 @@ public final class BrushRegion {
     public final int axis, coneDirection;
 
     public BrushRegion(ToolSettings settings, BlockPos target, EnumFacing hit) {
-        footprint = new BrushFootprint(settings.get(FORM), settings.get(RADIUS));
-        boolean directional = mode(settings,"tree") || mode(settings,"erase") || mode(settings,"paint") || mode(settings,"extrude") || mode(settings,"inset");
+        footprint = new BrushFootprint(settings.get(form(settings.tool)), settings.get(RADIUS));
+        boolean directional = settings.tool == Tool.SCULPT || mode(settings,"tree") || mode(settings,"erase") || mode(settings,"paint") || mode(settings,"extrude") || mode(settings,"inset");
         EnumFacing face = directional ? hit : EnumFacing.UP;
         axis = face.getAxis().ordinal();
-        boolean adding = mode(settings,"raise") || mode(settings,"extrude") || mode(settings,"paint") && settings.get(PAINT_ON_BLOCKS);
+        boolean adding = mode(settings,"grow") || mode(settings,"raise") || mode(settings,"extrude") || mode(settings,"paint") && settings.get(PAINT_ON_BLOCKS);
         // A single layer applied outwards occupies the adjacent cell, including a radius-zero dab.
         boolean surfaceLayer = adding && (footprint.flat || footprint.radius == 0);
         boolean faceAnchor = mode(settings, "paint") && settings.get(FACE_ANCHOR);
