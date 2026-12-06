@@ -44,6 +44,10 @@ final class BlockPreview {
 
     private BrushPlan cachedPlan;
     private int brushFaces;
+    private GhostModels coarseModels;
+    private int coarseFaces;
+    private BrushRenderLayout layout;
+    private java.util.List<BrushRenderLayout.Part> parts;
     private GhostModels brushModels, pathModels;
 
     /** Finish the current batch and cache its draw command in the OpenGL compatibility context. */
@@ -66,7 +70,22 @@ final class BlockPreview {
         return list;
     }
 
+    private void releaseCoarse() {
+        if (coarseModels != null) coarseModels.releaseBrush();
+        if (coarseFaces != 0) GLAllocation.deleteDisplayLists(coarseFaces);
+        coarseModels = null;
+        coarseFaces = 0;
+    }
+
     void releaseBrush() {
+        releaseCoarse();
+        releaseCurrentBrush();
+    }
+
+    private void releaseCurrentBrush() {
+        if (layout != null) layout.cancel();
+        layout = null;
+        parts = null;
         if (brushModels != null) brushModels.releaseBrush();
         brushModels = null;
         cachedPlan = null;
@@ -83,7 +102,7 @@ final class BlockPreview {
         pathModels = null;
     }
 
-    void draw(BrushPlan plan, BlockPos anchor, Vec3d camera) {
+    void draw(BrushPlan plan, BlockPos anchor, Vec3d camera, boolean refine) {
         World world = Minecraft.getMinecraft().world;
         GlStateManager.pushMatrix();
         GlStateManager.translate(anchor.getX()-camera.x, anchor.getY()-camera.y, anchor.getZ()-camera.z);
@@ -92,35 +111,44 @@ final class BlockPreview {
         Tessellator tess = Tessellator.getInstance();
         BufferBuilder buf = tess.getBuffer();
         if (cachedPlan != plan) {
-            releaseBrush();
+            releaseCoarse();
+            if (refine) {
+                coarseModels = brushModels;
+                coarseFaces = brushFaces;
+                brushModels = null;
+                brushFaces = 0;
+            }
+            releaseCurrentBrush();
+            brushModels = new GhostModels();
+            plan.blocks.forEach((pos,cell) -> brushModels.put(pos,cell.state,cell.tile));
+            layout = brushModels.prepareBrushLayout();
+            cachedPlan = plan;
+        }
+        if (layout != null && (parts = layout.completed()) != null) {
+            layout = null;
             buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-            brushModels = plan.blocks.isEmpty() ? null : new GhostModels();
-            plan.blocks.forEach((pos,cell) -> {
-                if (brushModels != null) {
-                    brushModels.put(pos,cell.state,cell.tile);
-                    if (GhostModels.renders(cell.state)) return;
-                }
-                boolean remove = cell.state.getBlock() == Blocks.AIR;
-                int color = remove ? 0xec523c : previewColor(cell.state,world,pos);
-                BlockPos local = pos.subtract(anchor);
-                for (EnumFacing face : EnumFacing.VALUES) {
-                    BrushPlan.Cell neighbor = plan.blocks.get(pos.offset(face));
-                    if (neighbor != null && (neighbor.state.getBlock() == Blocks.AIR) == remove) continue;
-                    VoxelFace.emit(buf,local,face,color >> 16 & 255,color >> 8 & 255,color & 255,140);
-                }
-            });
+            for (BrushRenderLayout.Part part : parts) {
+                part.coloredFaces.forEach((pos,faces) -> {
+                    IBlockState state = plan.blocks.get(pos).state;
+                    int color = state.getBlock() == Blocks.AIR ? 0xec523c : previewColor(state,world,pos);
+                    BlockPos local = pos.subtract(anchor);
+                    for (EnumFacing face : EnumFacing.VALUES)
+                        if ((faces & (1 << face.ordinal())) != 0)
+                            VoxelFace.emit(buf,local,face,color >> 16 & 255,color >> 8 & 255,color & 255,140);
+                });
+            }
             plan.biomes.forEach((pos,id) -> {
                 int color = Biome.getBiome(id).getGrassColorAtPos(pos);
                 VoxelFace.emit(buf,pos.subtract(anchor),EnumFacing.UP,color >> 16 & 255,color >> 8 & 255,color & 255,170);
             });
             brushFaces = upload(tess);
-            cachedPlan = plan;
         }
+        if (parts != null) brushModels.advanceBrush(anchor,parts);
+        if (parts != null && (brushFaces != 0 || brushModels.readyToDraw())) releaseCoarse();
+        if (coarseFaces != 0) GlStateManager.callList(coarseFaces);
+        if (coarseModels != null) coarseModels.draw();
         if (brushFaces != 0) GlStateManager.callList(brushFaces);
-        if (brushModels != null) {
-            brushModels.advanceBrush(anchor);
-            brushModels.draw();
-        }
+        if (parts != null) brushModels.draw();
         GlStateManager.disablePolygonOffset();
         GlStateManager.doPolygonOffset(0,0);
         GlStateManager.popMatrix();

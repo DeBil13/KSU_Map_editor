@@ -29,7 +29,8 @@ final class GhostModels implements IBlockAccess {
     private BlockPos origin;
     private boolean fallback;
     private final List<Integer> brushLists = new ArrayList<>();
-    private Iterator<Map.Entry<BlockPos,IBlockState>> cursor;
+    private int partIndex;
+    private Iterator<BlockPos> cursor;
     private int layerIndex;
     private static final BlockRenderLayer[] LAYERS = BlockRenderLayer.values();
     private final java.util.Set<BlockPos> tileFallback = new java.util.HashSet<>();
@@ -86,9 +87,13 @@ final class GhostModels implements IBlockAccess {
         }
     }
 
+    BrushRenderLayout prepareBrushLayout() {
+        return new BrushRenderLayout(states);
+    }
+
     // Build only on the render thread: baked models and modded tiles may access the live world.
     // Each completed slice can be drawn while the remaining layers are still being prepared.
-    void advanceBrush(BlockPos anchor) {
+    void advanceBrush(BlockPos anchor,List<BrushRenderLayout.Part> parts) {
         origin = anchor;
         if (fallback || layerIndex >= LAYERS.length || states.isEmpty()) return;
         long deadline = System.nanoTime() + 2_000_000L;
@@ -102,17 +107,17 @@ final class GhostModels implements IBlockAccess {
             while (layerIndex < LAYERS.length) {
                 BlockRenderLayer layer = LAYERS[layerIndex];
                 ForgeHooksClient.setRenderLayer(layer);
-                if (cursor == null) cursor = states.entrySet().iterator();
-                while (cursor.hasNext()) {
-                    Map.Entry<BlockPos,IBlockState> entry = cursor.next();
-                    IBlockState state = entry.getValue();
-                    EnumBlockRenderType type = state.getRenderType();
-                    if ((type == EnumBlockRenderType.MODEL || type == EnumBlockRenderType.LIQUID)
-                            && state.getBlock().canRenderInLayer(state,layer))
-                        renderer.renderBlock(state,entry.getKey(),this,buf);
-                    if (System.nanoTime() >= deadline) return;
+                while (partIndex < parts.size()) {
+                    if (cursor == null) cursor = parts.get(partIndex).layers.get(layerIndex).iterator();
+                    while (cursor.hasNext()) {
+                        BlockPos pos = cursor.next();
+                        renderer.renderBlock(states.get(pos),pos,this,buf);
+                        if (System.nanoTime() >= deadline) return;
+                    }
+                    cursor = null;
+                    partIndex++;
                 }
-                cursor = null;
+                partIndex = 0;
                 layerIndex++;
             }
         } catch (RuntimeException incompatibleModel) {
@@ -128,6 +133,10 @@ final class GhostModels implements IBlockAccess {
                 if (list != 0) brushLists.add(list);
             }
         }
+    }
+
+    boolean readyToDraw() {
+        return fallback || layerIndex == LAYERS.length || !brushLists.isEmpty() || !tiles.isEmpty() || states.isEmpty();
     }
 
     void releaseBrush() {

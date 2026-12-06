@@ -63,6 +63,7 @@ final class BrushPreview {
         boolean changed = newTarget || selection != m.selection || mask != m.mask || samples != m.maskBlocks
                 || assets != b.assets || material != m.material || biome != b.biome || seed != b.seed || !Objects.equals(pivot,b.pivot)
                 || revision != s.revision() || poll || changes.dirty || resources != resourceModel;
+        boolean refine = !changed && moving && !coarse;
         if (changed || moving != coarse) {
             changes.reset(target);
             moving = coarse;
@@ -87,7 +88,7 @@ final class BrushPreview {
             }
         }
         screen.brushPreviewHint = hint;
-        if (plan != null) blocks.draw(plan,target,camera);
+        if (plan != null) blocks.draw(plan,target,camera,refine);
         else blocks.releaseBrush();
         if (mode(s,"scatter") && s.get(SELECTION_SCOPE) && selection != null) {
             WorldOverlay.outline(selection,camera,.95f,.73f,.36f);
