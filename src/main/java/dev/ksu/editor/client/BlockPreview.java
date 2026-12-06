@@ -66,7 +66,7 @@ final class BlockPreview {
             buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
             if (cachedPlan == plan) buf.setVertexState(brushMesh);
             else {
-                brushModels = GhostModels.detailed(plan.blocks.size()) ? new GhostModels() : null;
+                brushModels = plan.blocks.isEmpty() ? null : new GhostModels();
                 plan.blocks.forEach((pos,cell) -> {
                     if (brushModels != null) {
                         brushModels.put(pos,cell.state,cell.tile);

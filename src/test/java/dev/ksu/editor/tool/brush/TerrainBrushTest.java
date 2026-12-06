@@ -338,6 +338,45 @@ public class TerrainBrushTest {
         }
     }
 
+    @Test public void brushPreviewKeepsMaterialAndOriginalShapeAtLargeRadii() {
+        World floor = terrain((x,z) -> 64);
+        for (String form : new String[]{"circle","sphere"}) {
+            EditRequest r = dab(form,"paint");
+            for (int radius : new int[]{7,8,12,13,32,80,Integer.MAX_VALUE}) {
+                r.settings.set(RADIUS,radius);
+                BrushPlan ghost = BrushPlanner.plan(floor,null,r,Limits.UNLIMITED,BrushAssets.EMPTY,
+                        BrushPlanner.PREVIEW_WORK,p -> {});
+                assertSame(Blocks.DIRT.getDefaultState(),ghost.blocks.get(HIT).state);
+                assertTrue(ghost.blocks.size() <= 8192);
+                assertEquals(radius > (form.equals("circle") ? 32 : 10),ghost.partial);
+                if (radius <= 13) {
+                    BrushPlan full = plan(floor,r);
+                    assertTrue(full.blocks.keySet().containsAll(ghost.blocks.keySet()));
+                    if (!ghost.partial) assertEquals(full.blocks.keySet(),ghost.blocks.keySet());
+                }
+            }
+        }
+    }
+
+    @Test public void smallDistantSelectionGetsFullDetailInsideLargeBrush() {
+        EditRequest r = dab("sphere","paint");
+        r.settings.set(RADIUS,100);
+        BlockPos far = HIT.east(60);
+        Box selection = new Box(far,far.up(2));
+        BrushPlan ghost = BrushPlanner.plan(terrain((x,z) -> 64),selection,r,Limits.UNLIMITED,
+                BrushAssets.EMPTY,BrushPlanner.PREVIEW_WORK,p -> {});
+        assertFalse(ghost.partial);
+        assertEquals(3,ghost.blocks.size());
+        assertSame(Blocks.DIRT.getDefaultState(),ghost.blocks.get(far).state);
+    }
+
+    @Test public void clientWorkLimitKeepsAlreadyPlannedCells() {
+        EditRequest r = dab("cube","paint");
+        BrushPlan ghost = BrushPlanner.plan(terrain((x,z) -> 64),null,r,Limits.UNLIMITED,BrushAssets.EMPTY,100,p -> {});
+        assertTrue(ghost.partial);
+        assertFalse(ghost.blocks.isEmpty());
+    }
+
     @Test public void flatRaiseAndRadiusZeroStillAddOneCellAboveTheHitLayer() {
         World floor = terrain((x,z) -> 64);
         for (String form : FORM.choices) {

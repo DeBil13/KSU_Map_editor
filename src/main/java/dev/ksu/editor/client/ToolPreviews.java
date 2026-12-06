@@ -36,6 +36,7 @@ final class ToolPreviews {
 
     void draw(EditorScreen screen, BlockPos target, Vec3d camera, float scale) {
         EditorModel m = screen.model;
+        screen.brushPreviewHint = null;
         Renderer renderer = renderers.get(m.tool);
         if (m.placement != null || renderer == null) { blocks.clear(); return; }
         renderer.draw(screen, m.pick == EditorModel.Pick.NONE ? target : null, camera, scale);

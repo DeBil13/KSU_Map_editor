@@ -425,3 +425,6 @@ ksu.param.paint_face_anchor=Brush anchor
 ksu.param.paint_face_anchor.true=At block face
 ksu.param.paint_face_anchor.false=At block center
 ksu.param.paint_face_anchor.tip=Center the brush in the cell beyond the hit face or in the targeted block.
+ksu.brush.preview.partial=Partial preview · outline shows full stroke
+ksu.brush.preview.unloaded=Outline only · chunk data unavailable
+ksu.brush.preview.restricted=Outline only · check brush settings and limits

@@ -23,7 +23,7 @@ final class PaintBrush {
         region = brush.region;
         axis = EnumFacing.getFacingFromAxis(EnumFacing.AxisDirection.POSITIVE,brush.dab.face.getAxis());
         // A source outside the selection can reflect to a destination inside it.
-        clip = brush.axes == 0 ? brush.clip : null;
+        clip = brush.previewWindow != null ? brush.previewWindow : brush.axes == 0 ? brush.clip : null;
         onBlocks = brush.mode.equals("paint") && brush.settings.get(BrushOptions.PAINT_ON_BLOCKS);
     }
 

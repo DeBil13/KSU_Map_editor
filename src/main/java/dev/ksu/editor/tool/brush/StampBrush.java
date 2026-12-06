@@ -31,6 +31,10 @@ final class StampBrush {
             z0 = Math.max(z0,b.clip.min.getZ()); z1 = Math.min(z1,b.clip.max.getZ());
         }
         long gridX = entire ? x0 : center.getX(), gridZ = entire ? z0 : center.getZ();
+        if (b.previewWindow != null) {
+            x0 = Math.max(x0,b.previewWindow.min.getX()); x1 = Math.min(x1,b.previewWindow.max.getX());
+            z0 = Math.max(z0,b.previewWindow.min.getZ()); z1 = Math.min(z1,b.previewWindow.max.getZ());
+        }
         long firstX = x0+Math.floorMod(gridX-x0,spacing), firstZ = z0+Math.floorMod(gridZ-z0,spacing);
         if (firstZ > z1) return;
         for (long x=firstX; x<=x1; x+=spacing) {

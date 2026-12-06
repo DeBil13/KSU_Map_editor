@@ -27,6 +27,7 @@ public final class BrushPlan {
         Drop(BlockPos pos, BrushAssets.Stamp entry, int yaw) { this.pos = pos; this.entry = entry; this.yaw = yaw; }
     }
 
+    public boolean partial;
     public final Map<BlockPos,Cell> blocks = new LinkedHashMap<>();
     public final Map<BlockPos,Integer> biomes = new LinkedHashMap<>();
     public final Map<UUID,Entity> removed = new LinkedHashMap<>();

@@ -52,7 +52,10 @@ final class EditorScreen extends GuiScreen {
         return new BlockPos[]{model.corner(box,false),model.corner(box,true)};
     }
 
+    String brushPreviewHint;
     private String statusHint() {
+        if (brushPreviewHint != null && model.tool == Tool.BRUSH && !model.hasNotice() && model.placement == null)
+            return EditorDesk.tr(brushPreviewHint);
         if (model.tool == Tool.SELECT && model.placement == null && !model.hasNotice()) {
             BlockPos[] corners = selectionCorners();
             if (corners != null) return "§cA " + xyz(corners[0]) + "  §9B " + xyz(corners[1]);

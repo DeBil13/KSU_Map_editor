@@ -27,8 +27,9 @@ final class BrushPreview {
     private BrushAssets assets;
     private IBlockState material;
     private int biome;
-    private long seed, revision = -1, tick, budget;
+    private long seed, revision = -1, tick;
     private BrushPlan plan;
+    private String hint;
 
     void draw(EditorScreen screen, BlockPreview blocks, BlockPos target, Vec3d camera) {
         if (target == null || screen.worldOverlay.hover == null) return;
@@ -37,24 +38,29 @@ final class BrushPreview {
         BrushWorkspace b = m.brush;
         EnumFacing side = screen.worldOverlay.hover.sideHit;
         World world = Minecraft.getMinecraft().world;
-        long now = world.getTotalWorldTime() / 5, detail = Math.max(1,BlockPreview.budget()/8);
+        long now = world.getTotalWorldTime() / 5;
         if (!target.equals(anchor) || side != face || selection != m.selection || mask != m.mask || samples != m.maskBlocks
                 || assets != b.assets || material != m.material || biome != b.biome || seed != b.seed || !Objects.equals(pivot,b.pivot)
-                || revision != s.revision() || tick != now || budget != detail) {
+                || revision != s.revision() || tick != now) {
             anchor = target; face = side; selection = m.selection; mask = m.mask; samples = m.maskBlocks;
             assets = b.assets; material = m.material; biome = b.biome; seed = b.seed; pivot = b.pivot;
-            revision = s.revision(); tick = now; budget = detail;
+            revision = s.revision(); tick = now;
+            hint = null;
             plan = null;
             if (s.missing() == null) {
                 try {
-                    plan = BrushPlanner.plan(world,selection,b.request(m,target,side,false),m.limits,assets,detail,p -> {
+                    plan = BrushPlanner.plan(world,selection,b.request(m,target,side,false),m.limits,assets,BrushPlanner.PREVIEW_WORK,p -> {
                         if (!world.isBlockLoaded(p,false)) throw new BlockPreview.Full();
                     });
-                } catch (BlockPreview.Full | BrushPlanner.Restricted | IllegalArgumentException unavailable) {
-                    // Keep the footprint when an operation exceeds available detail or server limits.
+                    if (plan.partial) hint = "ksu.brush.preview.partial";
+                } catch (BlockPreview.Full unloaded) {
+                    hint = "ksu.brush.preview.unloaded";
+                } catch (BrushPlanner.Restricted | IllegalArgumentException unavailable) {
+                    hint = "ksu.brush.preview.restricted";
                 }
             }
         }
+        screen.brushPreviewHint = hint;
         if (plan != null) blocks.draw(plan,target,camera);
         if (mode(s,"scatter") && s.get(SELECTION_SCOPE) && selection != null) {
             WorldOverlay.outline(selection,camera,.95f,.73f,.36f);

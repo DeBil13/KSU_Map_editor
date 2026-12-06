@@ -44,6 +44,13 @@ public final class BrushPlanner {
     private long work;
     private final IBlockState paintMaterial;
     private final boolean preview, maskedTerrain;
+    final Box previewWindow;
+    private static final int PREVIEW_CELLS = 8192;
+    public static final long PREVIEW_WORK = 262144;
+
+    private static final class DetailLimit extends RuntimeException {
+        DetailLimit() { super(null,null,false,false); }
+    }
 
     private BrushPlanner(World world, Box clip, EditRequest r, Limits limits, BrushAssets assets, long workLimit, boolean preview, Consumer<BlockPos> checked) {
         this.world = world;
@@ -64,6 +71,8 @@ public final class BrushPlanner {
         surface = new BrushSurface(world, limits, this::read,state -> !maskedTerrain || r.mask.accepts(state,r.maskBlocks));
         String mirror = settings.get(MIRROR);
         axes = (mirror.contains("x") ? 1 : 0) | (mirror.contains("y") ? 2 : 0) | (mirror.contains("z") ? 4 : 0);
+        previewWindow = preview ? detailWindow() : null;
+        plan.partial = previewWindow != null;
         BlockPos pivot = dab.pivot == null ? r.a : dab.pivot;
         if (dab.pivot == null && clip != null) {
             mirrorX = (long)clip.min.getX() + clip.max.getX();
@@ -72,6 +81,25 @@ public final class BrushPlanner {
         } else {
             mirrorX = 2L*pivot.getX(); mirrorY = 2L*pivot.getY(); mirrorZ = 2L*pivot.getZ();
         }
+    }
+
+    // Limit source iteration, keeping the real shape, selection and mirror pivot for planning.
+    private Box detailWindow() {
+        if (mode.equals("stamp") || mode.equals("entities")) return null;
+        int span = footprint.flat ? 32 : 10;
+        boolean entireSelection = mode.equals("scatter") && settings.get(SELECTION_SCOPE) && clip != null;
+        if (footprint.radius <= span && !entireSelection) return null;
+        BlockPos center = region.center;
+        boolean mirroredPaint = axes != 0 && (mode.equals("paint") || mode.equals("erase") || mode.equals("tree"));
+        if (clip == null || mirroredPaint) return new Box(center.add(-span,-span,-span),center.add(span,span,span));
+
+        int x = Math.max(clip.min.getX(),Math.min(center.getX(),clip.max.getX()));
+        int y = Math.max(clip.min.getY(),Math.min(center.getY(),clip.max.getY()));
+        int z = Math.max(clip.min.getZ(),Math.min(center.getZ(),clip.max.getZ()));
+        BlockPos low = new BlockPos(Math.max(clip.min.getX(),x-span),Math.max(clip.min.getY(),y-span),Math.max(clip.min.getZ(),z-span));
+        BlockPos high = new BlockPos(Math.min(clip.max.getX(),x+span),Math.min(clip.max.getY(),y+span),Math.min(clip.max.getZ(),z+span));
+        if (low.equals(clip.min) && high.equals(clip.max)) return null;
+        return new Box(low,high);
     }
 
     public static BrushPlan plan(World world, Box clip, EditRequest r, Limits limits, BrushAssets assets, Consumer<BlockPos> check) {
@@ -83,12 +111,18 @@ public final class BrushPlanner {
         long max = limits.get(Limits.BRUSH_WORK);
         if (previewWork > 0 && (max == 0 || previewWork < max)) max = previewWork;
         BrushPlanner brush = new BrushPlanner(world, clip, r, limits, assets,max,previewWork > 0,check);
-        brush.generate();
+        try { brush.generate(); }
+        catch (DetailLimit exhausted) { brush.plan.partial = true; }
         return brush.plan;
     }
 
     void sample() {
-        if (workLimit > 0 && ++work > workLimit) throw new PathTool.Rejected(PathTool.Problem.LIMIT);
+        if (workLimit > 0 && ++work > workLimit) {
+            if (preview && !limits.exceeds(Limits.BRUSH_WORK,work)) throw new DetailLimit();
+            throw new PathTool.Rejected(PathTool.Problem.LIMIT);
+        }
+        if (preview && plan.blocks.size() + plan.biomes.size() + plan.drops.size() + plan.removed.size() >= PREVIEW_CELLS)
+            throw new DetailLimit();
     }
 
     void read(BlockPos pos) {
@@ -100,10 +134,9 @@ public final class BrushPlanner {
         if (settings.get(STRENGTH) == 0) return;
         if (settings.get(MIN_SLOPE) > settings.get(MAX_SLOPE)) throw new IllegalArgumentException("slope range");
         if (mode.equals("paint") && assets.paintsNothing()) return;
-        if (mode.equals("paint") || mode.equals("erase") || mode.equals("tree")) {
+        if (!preview && (mode.equals("paint") || mode.equals("erase") || mode.equals("tree"))) {
             double cells = region.candidateCells(axes == 0 ? clip : null);
             if (cells == 0) return;
-            if (preview && cells > workLimit) throw new PathTool.Rejected(PathTool.Problem.LIMIT);
             Runtime vm = Runtime.getRuntime();
             long available = vm.maxMemory() - (vm.totalMemory() - vm.freeMemory());
             // Allow room for the world, block snapshots, rollback data and other editors.
@@ -118,7 +151,7 @@ public final class BrushPlanner {
             throw new IllegalArgumentException("biome id");
         boolean facing = mode.equals("extrude") || mode.equals("inset");
         TerrainBrush terrain = new TerrainBrush(this);
-        footprint.visit(request.a, facing ? dab.face : EnumFacing.UP, clip, (point, distance) -> {
+        footprint.visit(request.a, facing ? dab.face : EnumFacing.UP, previewWindow == null ? clip : previewWindow, (point, distance) -> {
             read(point);
             if (!hit(point, distance)) return;
             if (facing) terrain.face(point, distance);
