@@ -29,6 +29,8 @@ public final class BlockPolicy {
         entries = Collections.unmodifiableSet(parsed);
     }
 
+    public boolean unrestricted() { return !whitelist && entries.isEmpty(); }
+
     public boolean allows(Block block) {
         if (block == null || block.getRegistryName() == null) return false;
         String name = block.getRegistryName().toString();

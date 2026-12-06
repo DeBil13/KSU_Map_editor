@@ -35,8 +35,12 @@ final class BrushPreview {
     private Object resourceModel;
     private BrushPlan plan;
     private String hint;
+    private final PaintShell shell = new PaintShell();
+    private boolean usingShell;
 
     void close() {
+        shell.clear();
+        usingShell = false;
         changes.attach(null);
         plan = null;
         anchor = null;
@@ -55,25 +59,28 @@ final class BrushPreview {
         World world = Minecraft.getMinecraft().world;
         changes.attach(world);
         boolean newTarget = !target.equals(anchor) || face != side;
-        boolean coarse = s.get(RADIUS) > 10 && newTarget;
+        boolean immediate = s.get(RADIUS) <= BrushRegion.MAX_SHELL_RADIUS;
+        boolean coarse = newTarget && s.get(RADIUS)>10;
         // Entity movement and biome packets need not produce block update notifications.
         long now = world.getTotalWorldTime() / 5;
-        boolean poll = tick != now && (plan == null || mode(s,"entities") || mode(s,"biome"));
+        boolean poll = tick != now && !usingShell && (plan == null || mode(s,"entities") || mode(s,"biome"));
         Object resources = Minecraft.getMinecraft().getBlockRendererDispatcher().getBlockModelShapes().getModelManager().getMissingModel();
         boolean changed = newTarget || selection != m.selection || mask != m.mask || samples != m.maskBlocks
                 || assets != b.assets || material != m.material || biome != b.biome || seed != b.seed || !Objects.equals(pivot,b.pivot)
                 || revision != s.revision() || poll || changes.dirty || resources != resourceModel;
         boolean refine = !changed && moving && !coarse;
-        if (changed || moving != coarse) {
+        if (changed || refine) {
             changes.reset(target);
-            moving = coarse;
             resourceModel = resources;
             anchor = target; face = side; selection = m.selection; mask = m.mask; samples = m.maskBlocks;
             assets = b.assets; material = m.material; biome = b.biome; seed = b.seed; pivot = b.pivot;
             revision = s.revision(); tick = now;
             hint = null;
             plan = null;
-            if (s.missing() == null) {
+            usingShell = immediate && s.missing() == null && shell.build(m,s,new BrushRegion(s,target,side),changes);
+            moving = coarse && !usingShell;
+            if (!usingShell) shell.clear();
+            if (s.missing() == null && !usingShell) {
                 try {
                     plan = BrushPlanner.plan(world,selection,b.request(m,target,side,false),m.limits,assets,coarse ? MOVING_WORK : BrushPlanner.PREVIEW_WORK,coarse,p -> {
                         changes.include(p);
@@ -88,7 +95,10 @@ final class BrushPreview {
             }
         }
         screen.brushPreviewHint = hint;
-        if (plan != null) blocks.draw(plan,target,camera,refine);
+        if (usingShell) {
+            blocks.releaseBrush();
+            shell.draw(camera);
+        } else if (plan != null) blocks.draw(plan,target,camera,refine,immediate && plan.blocks.size() <= BrushRenderLayout.PARALLEL_THRESHOLD);
         else blocks.releaseBrush();
         if (mode(s,"scatter") && s.get(SELECTION_SCOPE) && selection != null) {
             WorldOverlay.outline(selection,camera,.95f,.73f,.36f);

@@ -93,7 +93,7 @@ final class GhostModels implements IBlockAccess {
 
     // Build only on the render thread: baked models and modded tiles may access the live world.
     // Each completed slice can be drawn while the remaining layers are still being prepared.
-    void advanceBrush(BlockPos anchor,List<BrushRenderLayout.Part> parts) {
+    void advanceBrush(BlockPos anchor,List<BrushRenderLayout.Part> parts,boolean immediate) {
         origin = anchor;
         if (fallback || layerIndex >= LAYERS.length || states.isEmpty()) return;
         long deadline = System.nanoTime() + 2_000_000L;
@@ -112,7 +112,7 @@ final class GhostModels implements IBlockAccess {
                     while (cursor.hasNext()) {
                         BlockPos pos = cursor.next();
                         renderer.renderBlock(states.get(pos),pos,this,buf);
-                        if (System.nanoTime() >= deadline) return;
+                        if (!immediate && System.nanoTime() >= deadline) return;
                     }
                     cursor = null;
                     partIndex++;

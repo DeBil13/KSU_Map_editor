@@ -102,7 +102,7 @@ final class BlockPreview {
         pathModels = null;
     }
 
-    void draw(BrushPlan plan, BlockPos anchor, Vec3d camera, boolean refine) {
+    void draw(BrushPlan plan, BlockPos anchor, Vec3d camera, boolean refine, boolean immediate) {
         World world = Minecraft.getMinecraft().world;
         GlStateManager.pushMatrix();
         GlStateManager.translate(anchor.getX()-camera.x, anchor.getY()-camera.y, anchor.getZ()-camera.z);
@@ -143,7 +143,7 @@ final class BlockPreview {
             });
             brushFaces = upload(tess);
         }
-        if (parts != null) brushModels.advanceBrush(anchor,parts);
+        if (parts != null) brushModels.advanceBrush(anchor,parts,immediate);
         if (parts != null && (brushFaces != 0 || brushModels.readyToDraw())) releaseCoarse();
         if (coarseFaces != 0) GlStateManager.callList(coarseFaces);
         if (coarseModels != null) coarseModels.draw();

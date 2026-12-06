@@ -22,7 +22,7 @@ import net.minecraft.util.math.BlockPos;
 /** Read-only stroke topology. Workers handle coordinates and flags, never a world, model or GL context. */
 final class BrushRenderLayout {
     private static final int THREADS = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors()-1));
-    private static final int PARALLEL_THRESHOLD = 512;
+    static final int PARALLEL_THRESHOLD = 512;
     private static final BlockRenderLayer[] LAYERS = BlockRenderLayer.values();
     private static final int OPAQUE = 1 << LAYERS.length;
     private static final int COLORED = OPAQUE << 1;
@@ -55,12 +55,13 @@ final class BrushRenderLayout {
             positions[index++] = entry.getKey();
             flags.put(entry.getKey(), types.computeIfAbsent(entry.getValue(), BrushRenderLayout::flags));
         }
-        int count = positions.length <= PARALLEL_THRESHOLD ? 1 : THREADS;
+        boolean inline = positions.length <= PARALLEL_THRESHOLD;
+        int count = inline ? 1 : THREADS;
         for (int i=0; i<count; i++) {
             int from = i*positions.length/count, to = (i+1)*positions.length/count;
             FutureTask<Part> task = new FutureTask<>(() -> classify(positions,flags,from,to));
             tasks.add(task);
-            if (positions.length <= PARALLEL_THRESHOLD) task.run();
+            if (inline) task.run();
             else POOL.execute(task);
         }
     }
