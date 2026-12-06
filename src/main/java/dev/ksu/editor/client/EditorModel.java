@@ -215,7 +215,7 @@ final class EditorModel {
             return false;
         }
         BlockPos target = target(hit);
-        if (tool == Tool.BRUSH) {
+        if (tool.brush) {
             if (BrushOptions.stamps(settings()) && brush.assets.stamps.isEmpty()) {
                 note("ksu.brush.needStamp");
                 return false;

@@ -72,7 +72,7 @@ final class EditorPreferences {
             for (ToolParameter<?> p : tool.parameters) {
                 String fallback = settings.preferred(p);
                 String legacy = p == ToolParameters.HEIGHT || p == ToolParameters.HEIGHT_SOURCE ? "tools.level" : "tools.raise";
-                if (tool.brush && config.hasKey(legacy,p.id)) fallback = config.get(legacy,p.id,fallback).getString();
+                if (tool == Tool.BRUSH && config.hasKey(legacy,p.id)) fallback = config.get(legacy,p.id,fallback).getString();
                 String text = config.get("tools." + tool.id, p.id, fallback).getString();
                 try { settings.restore(p, text); }
                 catch (IllegalArgumentException malformed) { /* Keep this field's default. */ }

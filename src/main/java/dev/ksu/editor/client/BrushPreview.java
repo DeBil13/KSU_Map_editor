@@ -29,6 +29,7 @@ final class BrushPreview {
     private BrushAssets assets;
     private IBlockState material;
     private int biome;
+    private ToolSettings currentSettings;
     private long seed, revision = -1, tick;
     private final PreviewWorldChanges changes = new PreviewWorldChanges();
     private boolean moving;
@@ -65,12 +66,13 @@ final class BrushPreview {
         long now = world.getTotalWorldTime() / 5;
         boolean poll = tick != now && !usingShell && (plan == null || mode(s,"entities") || mode(s,"biome"));
         Object resources = Minecraft.getMinecraft().getBlockRendererDispatcher().getBlockModelShapes().getModelManager().getMissingModel();
-        boolean changed = newTarget || selection != m.selection || mask != m.mask || samples != m.maskBlocks
+        boolean changed = s != currentSettings || newTarget || selection != m.selection || mask != m.mask || samples != m.maskBlocks
                 || assets != b.assets || material != m.material || biome != b.biome || seed != b.seed || !Objects.equals(pivot,b.pivot)
                 || revision != s.revision() || poll || changes.dirty || resources != resourceModel;
         boolean refine = !changed && moving && !coarse;
         if (changed || refine) {
             changes.reset(target);
+            currentSettings = s;
             resourceModel = resources;
             anchor = target; face = side; selection = m.selection; mask = m.mask; samples = m.maskBlocks;
             assets = b.assets; material = m.material; biome = b.biome; seed = b.seed; pivot = b.pivot;

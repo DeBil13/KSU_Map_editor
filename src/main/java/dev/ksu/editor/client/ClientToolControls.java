@@ -12,7 +12,8 @@ abstract class ClientToolControls {
     private static final EnumMap<Tool, ClientToolControls> TOOLS = new EnumMap<>(Tool.class);
     static {
         TOOLS.put(Tool.SELECT,new SelectionControls());
-        TOOLS.put(Tool.BRUSH, new BrushControls());
+        BrushControls brushes = new BrushControls();
+        for (Tool tool : Tool.values()) if (tool.brush) TOOLS.put(tool,brushes);
         PathControls paths = new PathControls();
         for (Tool tool : Tool.values()) if (tool.path != null) TOOLS.put(tool, paths);
     }

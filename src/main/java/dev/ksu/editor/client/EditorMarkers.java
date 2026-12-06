@@ -1,5 +1,6 @@
 package dev.ksu.editor.client;
 
+import dev.ksu.editor.tool.brush.BrushOptions;
 import dev.ksu.editor.network.EditorPresence;
 import java.util.HashMap;
 import java.util.Map;
@@ -35,7 +36,7 @@ final class EditorMarkers {
             EditorView peer = marker.view;
             Vec3d camera = peer == null ? new Vec3d(marker.camera).add(.5,0,.5) : peer.camera;
             String name = info.getGameProfile().getName();
-            String tool = editing && peer != null ? " · "+I18n.format(peer.mode == null ? peer.tool.key() : "ksu.param.brush_mode."+peer.mode) : "";
+            String tool = editing && peer != null ? " · "+I18n.format(peer.mode == null ? peer.tool.key() : BrushOptions.operation(peer.tool).key()+"."+peer.mode) : "";
             drawLabel(mc,camera,name+tool,info);
             if (editing && peer != null) drawView(mc,peer);
             if (editing && marker.action!=null) drawLabel(mc,new Vec3d(marker.target).add(.5,1.4,.5),info.getGameProfile().getName()+" · "+I18n.format(marker.action),null);

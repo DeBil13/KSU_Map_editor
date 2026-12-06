@@ -1,4 +1,5 @@
 package dev.ksu.editor.client;
+import dev.ksu.editor.tool.Tool;
 import net.minecraft.util.math.RayTraceResult;
 
 import dev.ksu.editor.tool.ToolParameter;
@@ -13,12 +14,15 @@ import java.util.Locale;
 
 final class BrushControls extends ClientToolControls {
     @Override void blockActions(WorldContext menu,EditorModel m,RayTraceResult hit) {
-        menu.add("ksu.key.height",() -> m.sample(EditorModel.Pick.HEIGHT,hit));
-        menu.add("ksu.brush.sampleBiome",() -> m.sample(EditorModel.Pick.BIOME,hit));
+        if (m.tool == Tool.BRUSH) {
+            menu.add("ksu.key.height",() -> m.sample(EditorModel.Pick.HEIGHT,hit));
+            menu.add("ksu.brush.sampleBiome",() -> m.sample(EditorModel.Pick.BIOME,hit));
+        }
         menu.add("ksu.context.pivot",() -> m.sample(EditorModel.Pick.PIVOT,hit));
     }
 
     @Override void header(FloatingPanel p, EditorModel m, Consumer<EditorDialog.Mode> dialog) {
+        if (m.tool == Tool.SCULPT && m.brush.page == Page.RESOURCES) m.brush.page = Page.TOOL;
         for (Page page : Page.values()) {
             if (page == Page.RESOURCES && !BrushOptions.stamps(m.settings()) && !BrushOptions.mode(m.settings(),"paint")
                     && !BrushOptions.mode(m.settings(),"biome")) continue;
@@ -27,9 +31,9 @@ final class BrushControls extends ClientToolControls {
                     m.brush.page == page,() -> m.brush.page = page);
         }
         if (m.brush.page == Page.TOOL) {
-            choice(p,m,BrushOptions.MODE,() -> dialog.accept(EditorDialog.Mode.BRUSH_MODE));
+            choice(p,m,BrushOptions.operation(m.tool),() -> dialog.accept(EditorDialog.Mode.BRUSH_MODE));
             if (BrushOptions.TREE.visible(m.settings())) choice(p,m,BrushOptions.TREE,() -> dialog.accept(EditorDialog.Mode.BRUSH_TREE));
-            choice(p,m,BrushOptions.FORM,() -> dialog.accept(EditorDialog.Mode.BRUSH_SHAPE));
+            choice(p,m,BrushOptions.form(m.tool),() -> dialog.accept(EditorDialog.Mode.BRUSH_SHAPE));
         }
     }
 
@@ -39,7 +43,7 @@ final class BrushControls extends ClientToolControls {
     }
 
     @Override boolean shows(ToolParameter<?> parameter, EditorModel m) {
-        return parameter != BrushOptions.TREE && parameter != BrushOptions.MODE && parameter != BrushOptions.FORM && m.brush.page != Page.RESOURCES && (m.brush.page == Page.FILTERS) == BrushOptions.filters(parameter);
+        return parameter != BrushOptions.TREE && parameter != BrushOptions.operation(m.tool) && parameter != BrushOptions.form(m.tool) && m.brush.page != Page.RESOURCES && (m.brush.page == Page.FILTERS) == BrushOptions.filters(parameter);
     }
 
     @Override void populate(FloatingPanel p, EditorModel m, Consumer<EditorDialog.Mode> dialog) {

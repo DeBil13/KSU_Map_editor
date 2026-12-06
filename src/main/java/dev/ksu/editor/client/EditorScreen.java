@@ -54,7 +54,7 @@ final class EditorScreen extends GuiScreen {
 
     String brushPreviewHint;
     private String statusHint() {
-        if (brushPreviewHint != null && model.tool == Tool.BRUSH && !model.hasNotice() && model.placement == null)
+        if (brushPreviewHint != null && model.tool.brush && !model.hasNotice() && model.placement == null)
             return EditorDesk.tr(brushPreviewHint);
         if (model.tool == Tool.SELECT && model.placement == null && !model.hasNotice()) {
             BlockPos[] corners = selectionCorners();
@@ -122,9 +122,9 @@ final class EditorScreen extends GuiScreen {
         BlockPos fallback = worldOverlay.inspected == null ? mc.player.getPosition() : worldOverlay.inspected;
         switch (mode) {
             case BRUSH_ENTRY: dialog = new BrushEntryDialog(model,this::closeDialog); break;
-            case BRUSH_MODE: dialog = new BrushChoiceDialog(model,BrushOptions.MODE,this::closeDialog); break;
+            case BRUSH_MODE: dialog = new BrushChoiceDialog(model,BrushOptions.operation(model.tool),this::closeDialog); break;
             case BRUSH_TREE: dialog = new BrushChoiceDialog(model,BrushOptions.TREE,this::closeDialog); break;
-            case BRUSH_SHAPE: dialog = new BrushChoiceDialog(model,BrushOptions.FORM,this::closeDialog); break;
+            case BRUSH_SHAPE: dialog = new BrushChoiceDialog(model,BrushOptions.form(model.tool),this::closeDialog); break;
             default: dialog = new EditorDialog(mode,model,fallback,data,this::closeDialog);
         }
         showWindow(dialog);
@@ -215,7 +215,7 @@ final class EditorScreen extends GuiScreen {
             BlockPos[] corners = selectionCorners();
             if (corners != null && corners[1] != null && (model.anchor != null || editingSelectionBounds()))
                 selected = dev.ksu.editor.tool.shape.BrushShape.of(model.settings()).selection(corners[0],corners[1]);
-        } else if (model.tool == Tool.BRUSH && cursor != null && worldOverlay.hover != null) {
+        } else if (model.tool.brush && cursor != null && worldOverlay.hover != null) {
             if (BrushOptions.mode(model.settings(),"scatter") && model.settings().get(BrushOptions.SELECTION_SCOPE) && selected != null)
                 footprint = selected.volume;
             else {
@@ -224,7 +224,7 @@ final class EditorScreen extends GuiScreen {
                 cone = region.coneDirection;
             }
         }
-        String mode = model.tool == Tool.BRUSH ? model.settings().get(BrushOptions.MODE) : null;
+        String mode = model.tool.brush ? model.settings().get(BrushOptions.operation(model.tool)) : null;
         java.util.List<Vec3d> line = java.util.Collections.emptyList();
         if (model.pathActive() && !model.draft().knots.isEmpty()) {
             if (model.draft().knots.size()==1 && !model.tool.path.tangents && cursor!=null)
