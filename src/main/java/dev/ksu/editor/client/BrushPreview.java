@@ -20,7 +20,6 @@ import static dev.ksu.editor.tool.brush.BrushOptions.*;
 
 /** Reuse a dab until its inputs or observed world change. Planning never mutates the client world. */
 final class BrushPreview {
-    private static final long SETTLE_NANOS = 100_000_000L;
     private static final long MOVING_WORK = 16_384;
     private BlockPos anchor, pivot;
     private EnumFacing face;
@@ -33,7 +32,6 @@ final class BrushPreview {
     private long seed, revision = -1, tick;
     private final PreviewWorldChanges changes = new PreviewWorldChanges();
     private boolean moving;
-    private long lastMove;
     private Object resourceModel;
     private BrushPlan plan;
     private String hint;
@@ -45,23 +43,27 @@ final class BrushPreview {
     }
 
     void draw(EditorScreen screen, BlockPreview blocks, BlockPos target, Vec3d camera) {
-        if (target == null || screen.worldOverlay.hover == null) return;
+        if (target == null || screen.worldOverlay.hover == null) {
+            close();
+            blocks.releaseBrush();
+            return;
+        }
         EditorModel m = screen.model;
         ToolSettings s = m.settings();
         BrushWorkspace b = m.brush;
         EnumFacing side = screen.worldOverlay.hover.sideHit;
         World world = Minecraft.getMinecraft().world;
         changes.attach(world);
-        long time = System.nanoTime();
-        if (!target.equals(anchor) || face != side) lastMove = time;
-        boolean coarse = s.get(RADIUS) > 10 && time-lastMove < SETTLE_NANOS;
+        boolean newTarget = !target.equals(anchor) || face != side;
+        boolean coarse = s.get(RADIUS) > 10 && newTarget;
         // Entity movement and biome packets need not produce block update notifications.
         long now = world.getTotalWorldTime() / 5;
         boolean poll = tick != now && (plan == null || mode(s,"entities") || mode(s,"biome"));
         Object resources = Minecraft.getMinecraft().getBlockRendererDispatcher().getBlockModelShapes().getModelManager().getMissingModel();
-        if (!target.equals(anchor) || side != face || selection != m.selection || mask != m.mask || samples != m.maskBlocks
+        boolean changed = newTarget || selection != m.selection || mask != m.mask || samples != m.maskBlocks
                 || assets != b.assets || material != m.material || biome != b.biome || seed != b.seed || !Objects.equals(pivot,b.pivot)
-                || revision != s.revision() || poll || changes.dirty || moving != coarse || resources != resourceModel) {
+                || revision != s.revision() || poll || changes.dirty || resources != resourceModel;
+        if (changed || moving != coarse) {
             changes.reset(target);
             moving = coarse;
             resourceModel = resources;
