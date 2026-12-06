@@ -41,6 +41,35 @@ public class TerrainBrushTest {
         };
     }
 
+    @Test public void shellFacesMatchPaintVolumeOnEveryAxisAndWorldHeightBoundary() {
+        for (String form : new String[]{"circle","square","sphere","cube","cone","cylinder"}) {
+            EditRequest r = dab(form,"paint");
+            for (int radius : new int[]{0,3}) for (int y : new int[]{0,64,255}) for (EnumFacing hit : EnumFacing.VALUES) {
+                r.settings.set(RADIUS,radius);
+                BrushRegion region = new BrushRegion(r.settings,new BlockPos(-17,y,18),hit);
+                java.util.Map<BlockPos,Integer> expected = new java.util.HashMap<>();
+                java.util.Map<BlockPos,Integer> actual = new java.util.HashMap<>();
+                for (BlockPos p : BlockPos.getAllInBox(region.center.add(-radius,-radius,-radius),
+                        region.center.add(radius,radius,radius))) {
+                    if (p.getY()<0 || p.getY()>255 || !region.contains(p)) continue;
+                    int faces = 0;
+                    for (EnumFacing side : EnumFacing.VALUES) {
+                        BlockPos neighbor = p.offset(side);
+                        if (neighbor.getY()<0 || neighbor.getY()>255 || !region.contains(neighbor))
+                            faces |= 1 << side.ordinal();
+                    }
+                    if (faces != 0) expected.put(p,faces);
+                }
+                region.visitFaces((p,side) -> {
+                    int bit = 1 << side.ordinal(), old = actual.getOrDefault(p,0);
+                    assertEquals("duplicate face",0,old & bit);
+                    actual.put(p,old | bit);
+                });
+                assertEquals(form + " r=" + radius + " y=" + y + " hit=" + hit,expected,actual);
+            }
+        }
+    }
+
     @Test public void eraserRemovesOnlyMaskedCellsInsideTheBrushEvenWithFillOrSurfacePaintEnabled() {
         World floor = terrain((x,z) -> 64,p -> p.getX() < 0 ? Blocks.GRASS : Blocks.STONE);
         EditRequest r = dab("sphere","erase");
