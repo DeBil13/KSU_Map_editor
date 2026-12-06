@@ -15,10 +15,13 @@ import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
+import static dev.ksu.editor.tool.ToolParameters.RADIUS;
 import static dev.ksu.editor.tool.brush.BrushOptions.*;
 
 /** Reuse a dab until its inputs or observed world change. Planning never mutates the client world. */
 final class BrushPreview {
+    private static final long SETTLE_NANOS = 100_000_000L;
+    private static final long MOVING_WORK = 16_384;
     private BlockPos anchor, pivot;
     private EnumFacing face;
     private Box selection;
@@ -28,8 +31,18 @@ final class BrushPreview {
     private IBlockState material;
     private int biome;
     private long seed, revision = -1, tick;
+    private final PreviewWorldChanges changes = new PreviewWorldChanges();
+    private boolean moving;
+    private long lastMove;
+    private Object resourceModel;
     private BrushPlan plan;
     private String hint;
+
+    void close() {
+        changes.attach(null);
+        plan = null;
+        anchor = null;
+    }
 
     void draw(EditorScreen screen, BlockPreview blocks, BlockPos target, Vec3d camera) {
         if (target == null || screen.worldOverlay.hover == null) return;
@@ -38,10 +51,20 @@ final class BrushPreview {
         BrushWorkspace b = m.brush;
         EnumFacing side = screen.worldOverlay.hover.sideHit;
         World world = Minecraft.getMinecraft().world;
+        changes.attach(world);
+        long time = System.nanoTime();
+        if (!target.equals(anchor) || face != side) lastMove = time;
+        boolean coarse = s.get(RADIUS) > 10 && time-lastMove < SETTLE_NANOS;
+        // Entity movement and biome packets need not produce block update notifications.
         long now = world.getTotalWorldTime() / 5;
+        boolean poll = tick != now && (plan == null || mode(s,"entities") || mode(s,"biome"));
+        Object resources = Minecraft.getMinecraft().getBlockRendererDispatcher().getBlockModelShapes().getModelManager().getMissingModel();
         if (!target.equals(anchor) || side != face || selection != m.selection || mask != m.mask || samples != m.maskBlocks
                 || assets != b.assets || material != m.material || biome != b.biome || seed != b.seed || !Objects.equals(pivot,b.pivot)
-                || revision != s.revision() || tick != now) {
+                || revision != s.revision() || poll || changes.dirty || moving != coarse || resources != resourceModel) {
+            changes.reset(target);
+            moving = coarse;
+            resourceModel = resources;
             anchor = target; face = side; selection = m.selection; mask = m.mask; samples = m.maskBlocks;
             assets = b.assets; material = m.material; biome = b.biome; seed = b.seed; pivot = b.pivot;
             revision = s.revision(); tick = now;
@@ -49,7 +72,8 @@ final class BrushPreview {
             plan = null;
             if (s.missing() == null) {
                 try {
-                    plan = BrushPlanner.plan(world,selection,b.request(m,target,side,false),m.limits,assets,BrushPlanner.PREVIEW_WORK,p -> {
+                    plan = BrushPlanner.plan(world,selection,b.request(m,target,side,false),m.limits,assets,coarse ? MOVING_WORK : BrushPlanner.PREVIEW_WORK,coarse,p -> {
+                        changes.include(p);
                         if (!world.isBlockLoaded(p,false)) throw new BlockPreview.Full();
                     });
                     if (plan.partial) hint = "ksu.brush.preview.partial";
@@ -62,6 +86,7 @@ final class BrushPreview {
         }
         screen.brushPreviewHint = hint;
         if (plan != null) blocks.draw(plan,target,camera);
+        else blocks.releaseBrush();
         if (mode(s,"scatter") && s.get(SELECTION_SCOPE) && selection != null) {
             WorldOverlay.outline(selection,camera,.95f,.73f,.36f);
             return;

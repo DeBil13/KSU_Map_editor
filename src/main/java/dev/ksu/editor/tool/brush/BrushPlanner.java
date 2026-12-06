@@ -52,7 +52,7 @@ public final class BrushPlanner {
         DetailLimit() { super(null,null,false,false); }
     }
 
-    private BrushPlanner(World world, Box clip, EditRequest r, Limits limits, BrushAssets assets, long workLimit, boolean preview, Consumer<BlockPos> checked) {
+    private BrushPlanner(World world, Box clip, EditRequest r, Limits limits, BrushAssets assets, long workLimit, boolean preview, boolean moving, Consumer<BlockPos> checked) {
         this.world = world;
         this.clip = clip;
         this.request = r;
@@ -71,7 +71,7 @@ public final class BrushPlanner {
         surface = new BrushSurface(world, limits, this::read,state -> !maskedTerrain || r.mask.accepts(state,r.maskBlocks));
         String mirror = settings.get(MIRROR);
         axes = (mirror.contains("x") ? 1 : 0) | (mirror.contains("y") ? 2 : 0) | (mirror.contains("z") ? 4 : 0);
-        previewWindow = preview ? detailWindow() : null;
+        previewWindow = preview ? detailWindow(moving) : null;
         plan.partial = previewWindow != null;
         BlockPos pivot = dab.pivot == null ? r.a : dab.pivot;
         if (dab.pivot == null && clip != null) {
@@ -84,9 +84,9 @@ public final class BrushPlanner {
     }
 
     // Limit source iteration, keeping the real shape, selection and mirror pivot for planning.
-    private Box detailWindow() {
+    private Box detailWindow(boolean moving) {
         if (mode.equals("stamp") || mode.equals("entities")) return null;
-        int span = footprint.flat ? 32 : 10;
+        int span = moving ? 3 : footprint.flat ? 32 : 10;
         boolean entireSelection = mode.equals("scatter") && settings.get(SELECTION_SCOPE) && clip != null;
         if (footprint.radius <= span && !entireSelection) return null;
         BlockPos center = region.center;
@@ -108,9 +108,14 @@ public final class BrushPlanner {
 
     public static BrushPlan plan(World world, Box clip, EditRequest r, Limits limits, BrushAssets assets,
                                  long previewWork, Consumer<BlockPos> check) {
+        return plan(world,clip,r,limits,assets,previewWork,false,check);
+    }
+
+    public static BrushPlan plan(World world, Box clip, EditRequest r, Limits limits, BrushAssets assets,
+                                 long previewWork, boolean moving, Consumer<BlockPos> check) {
         long max = limits.get(Limits.BRUSH_WORK);
         if (previewWork > 0 && (max == 0 || previewWork < max)) max = previewWork;
-        BrushPlanner brush = new BrushPlanner(world, clip, r, limits, assets,max,previewWork > 0,check);
+        BrushPlanner brush = new BrushPlanner(world, clip, r, limits, assets,max,previewWork > 0,moving,check);
         try { brush.generate(); }
         catch (DetailLimit exhausted) { brush.plan.partial = true; }
         return brush.plan;

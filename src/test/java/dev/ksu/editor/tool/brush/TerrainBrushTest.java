@@ -358,6 +358,20 @@ public class TerrainBrushTest {
         }
     }
 
+    @Test public void movingPreviewKeepsTheSamePaintAndBoundsItsWork() {
+        World floor = terrain((x,z) -> 64);
+        EditRequest r = dab("sphere","paint");
+        r.settings.set(RADIUS,32);
+        BrushPlan moving = BrushPlanner.plan(floor,null,r,Limits.UNLIMITED,BrushAssets.EMPTY,16384,true,p -> {});
+        BrushPlan settled = BrushPlanner.plan(floor,null,r,Limits.UNLIMITED,BrushAssets.EMPTY,
+                BrushPlanner.PREVIEW_WORK,p -> {});
+        assertTrue(moving.partial);
+        assertTrue(moving.blocks.containsKey(HIT));
+        assertTrue(moving.blocks.size() <= 343);
+        assertTrue(settled.blocks.size() > moving.blocks.size());
+        moving.blocks.forEach((pos,cell) -> assertSame(cell.state,settled.blocks.get(pos).state));
+    }
+
     @Test public void smallDistantSelectionGetsFullDetailInsideLargeBrush() {
         EditRequest r = dab("sphere","paint");
         r.settings.set(RADIUS,100);
