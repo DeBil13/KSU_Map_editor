@@ -28,6 +28,7 @@ final class WorldOverlay {
     private final ToolPreviews previews = new ToolPreviews();
     private final Limits limits;
     WorldOverlay(Limits limits) { this.limits = limits; }
+    void close() { previews.close(); }
     RayTraceResult hover;
     BlockPos inspected;
 

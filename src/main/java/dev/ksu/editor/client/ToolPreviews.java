@@ -32,11 +32,16 @@ final class ToolPreviews {
         });
     }
 
+    void close() {
+        blocks.clear();
+    }
+
     void register(Tool tool, Renderer renderer) { renderers.put(tool, renderer); }
 
     void draw(EditorScreen screen, BlockPos target, Vec3d camera, float scale) {
         EditorModel m = screen.model;
         screen.brushPreviewHint = null;
+        if (m.tool != Tool.BRUSH) blocks.releaseBrush();
         Renderer renderer = renderers.get(m.tool);
         if (m.placement != null || renderer == null) { blocks.clear(); return; }
         renderer.draw(screen, m.pick == EditorModel.Pick.NONE ? target : null, camera, scale);

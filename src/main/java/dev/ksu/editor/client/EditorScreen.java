@@ -551,6 +551,7 @@ final class EditorScreen extends GuiScreen {
     @Override public void onGuiClosed() {
         inventoryOnRelease = null;
         if (picker != null) return;
+        worldOverlay.close();
         worldOverlay.handles.cancel();
         model.cancelPathDrag();
         brushRepeat.stop();

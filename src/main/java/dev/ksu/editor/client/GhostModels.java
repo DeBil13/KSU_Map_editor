@@ -1,5 +1,8 @@
 package dev.ksu.editor.client;
 
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.block.state.IBlockState;
@@ -25,6 +28,10 @@ final class GhostModels implements IBlockAccess {
     private BufferBuilder.State mesh;
     private BlockPos origin;
     private boolean fallback;
+    private final List<Integer> brushLists = new ArrayList<>();
+    private Iterator<Map.Entry<BlockPos,IBlockState>> cursor;
+    private int layerIndex;
+    private static final BlockRenderLayer[] LAYERS = BlockRenderLayer.values();
     private final java.util.Set<BlockPos> tileFallback = new java.util.HashSet<>();
 
     static boolean detailed(int size) {
@@ -79,13 +86,62 @@ final class GhostModels implements IBlockAccess {
         }
     }
 
+    // Build only on the render thread: baked models and modded tiles may access the live world.
+    // Each completed slice can be drawn while the remaining layers are still being prepared.
+    void advanceBrush(BlockPos anchor) {
+        origin = anchor;
+        if (fallback || layerIndex >= LAYERS.length || states.isEmpty()) return;
+        long deadline = System.nanoTime() + 2_000_000L;
+        Tessellator tess = Tessellator.getInstance();
+        BufferBuilder buf = tess.getBuffer();
+        buf.begin(GL11.GL_QUADS,DefaultVertexFormats.BLOCK);
+        buf.setTranslation(-anchor.getX(),-anchor.getY(),-anchor.getZ());
+        BlockRenderLayer previous = MinecraftForgeClient.getRenderLayer();
+        BlockRendererDispatcher renderer = Minecraft.getMinecraft().getBlockRendererDispatcher();
+        try {
+            while (layerIndex < LAYERS.length) {
+                BlockRenderLayer layer = LAYERS[layerIndex];
+                ForgeHooksClient.setRenderLayer(layer);
+                if (cursor == null) cursor = states.entrySet().iterator();
+                while (cursor.hasNext()) {
+                    Map.Entry<BlockPos,IBlockState> entry = cursor.next();
+                    IBlockState state = entry.getValue();
+                    EnumBlockRenderType type = state.getRenderType();
+                    if ((type == EnumBlockRenderType.MODEL || type == EnumBlockRenderType.LIQUID)
+                            && state.getBlock().canRenderInLayer(state,layer))
+                        renderer.renderBlock(state,entry.getKey(),this,buf);
+                    if (System.nanoTime() >= deadline) return;
+                }
+                cursor = null;
+                layerIndex++;
+            }
+        } catch (RuntimeException incompatibleModel) {
+            fallback = true;
+        } finally {
+            buf.setTranslation(0,0,0);
+            ForgeHooksClient.setRenderLayer(previous);
+            if (fallback) {
+                buf.finishDrawing();
+                buf.reset();
+            } else {
+                int list = BlockPreview.upload(tess);
+                if (list != 0) brushLists.add(list);
+            }
+        }
+    }
+
+    void releaseBrush() {
+        for (int list : brushLists) GLAllocation.deleteDisplayLists(list);
+        brushLists.clear();
+    }
+
     /** The caller has translated into anchor space and enabled blending. */
     void draw() {
         if (fallback) {
             states.forEach((pos,state) -> { if (renders(state)) drawBounds(pos,state); });
             return;
         }
-        if (mesh == null && tiles.isEmpty() && tileFallback.isEmpty()) return;
+        if (mesh == null && brushLists.isEmpty() && tiles.isEmpty() && tileFallback.isEmpty()) return;
         Minecraft mc = Minecraft.getMinecraft();
         GlStateManager.enableTexture2D();
         mc.getTextureManager().bindTexture(TextureMap.LOCATION_BLOCKS_TEXTURE);
@@ -93,6 +149,7 @@ final class GhostModels implements IBlockAccess {
         GL14.glBlendColor(1,1,1,.57f);
         GlStateManager.tryBlendFuncSeparate(org.lwjgl.opengl.EXTBlendColor.GL_CONSTANT_ALPHA_EXT,org.lwjgl.opengl.EXTBlendColor.GL_ONE_MINUS_CONSTANT_ALPHA_EXT,GL11.GL_ONE,GL11.GL_ZERO);
         try {
+            for (int list : brushLists) GlStateManager.callList(list);
             if (mesh != null) {
                 Tessellator tess = Tessellator.getInstance();
                 tess.getBuffer().begin(GL11.GL_QUADS,DefaultVertexFormats.BLOCK);

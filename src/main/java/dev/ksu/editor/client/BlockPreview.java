@@ -43,15 +43,44 @@ final class BlockPreview {
     }
 
     private BrushPlan cachedPlan;
-    private BufferBuilder.State brushMesh;
+    private int brushFaces;
     private GhostModels brushModels, pathModels;
+
+    /** Finish the current batch and cache its draw command in the OpenGL compatibility context. */
+    static int upload(Tessellator tess) {
+        BufferBuilder buf = tess.getBuffer();
+        if (buf.getVertexCount() == 0) {
+            buf.finishDrawing();
+            buf.reset();
+            return 0;
+        }
+        int list = GLAllocation.generateDisplayLists(1);
+        GL11.glNewList(list,GL11.GL_COMPILE);
+        try {
+            try { tess.draw(); }
+            finally { GL11.glEndList(); }
+        } catch (RuntimeException failure) {
+            GLAllocation.deleteDisplayLists(list);
+            throw failure;
+        }
+        return list;
+    }
+
+    void releaseBrush() {
+        if (brushModels != null) brushModels.releaseBrush();
+        brushModels = null;
+        cachedPlan = null;
+        if (brushFaces != 0) {
+            GLAllocation.deleteDisplayLists(brushFaces);
+            brushFaces = 0;
+        }
+    }
 
     void clear() {
         cached = null;
         mesh = null;
-        cachedPlan = null;
-        brushMesh = null;
-        brushModels = pathModels = null;
+        releaseBrush();
+        pathModels = null;
     }
 
     void draw(BrushPlan plan, BlockPos anchor, Vec3d camera) {
@@ -62,35 +91,35 @@ final class BlockPreview {
         GlStateManager.doPolygonOffset(-1,-2);
         Tessellator tess = Tessellator.getInstance();
         BufferBuilder buf = tess.getBuffer();
-        if (!plan.blocks.isEmpty() || !plan.biomes.isEmpty()) {
+        if (cachedPlan != plan) {
+            releaseBrush();
             buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-            if (cachedPlan == plan) buf.setVertexState(brushMesh);
-            else {
-                brushModels = plan.blocks.isEmpty() ? null : new GhostModels();
-                plan.blocks.forEach((pos,cell) -> {
-                    if (brushModels != null) {
-                        brushModels.put(pos,cell.state,cell.tile);
-                        if (GhostModels.renders(cell.state)) return;
-                    }
-                    boolean remove = cell.state.getBlock() == Blocks.AIR;
-                    int color = remove ? 0xec523c : previewColor(cell.state,world,pos);
-                    BlockPos local = pos.subtract(anchor);
-                    for (EnumFacing face : EnumFacing.VALUES) {
-                        BrushPlan.Cell neighbor = plan.blocks.get(pos.offset(face));
-                        if (neighbor != null && (neighbor.state.getBlock() == Blocks.AIR) == remove) continue;
-                        VoxelFace.emit(buf,local,face,color >> 16 & 255,color >> 8 & 255,color & 255,140);
-                    }
-                });
-                plan.biomes.forEach((pos,id) -> {
-                    int color = Biome.getBiome(id).getGrassColorAtPos(pos);
-                    VoxelFace.emit(buf,pos.subtract(anchor),EnumFacing.UP,color >> 16 & 255,color >> 8 & 255,color & 255,170);
-                });
-                brushMesh = buf.getVertexState();
-                cachedPlan = plan;
-                if (brushModels != null) brushModels.bake(anchor);
-            }
-            tess.draw();
-            if (brushModels != null) brushModels.draw();
+            brushModels = plan.blocks.isEmpty() ? null : new GhostModels();
+            plan.blocks.forEach((pos,cell) -> {
+                if (brushModels != null) {
+                    brushModels.put(pos,cell.state,cell.tile);
+                    if (GhostModels.renders(cell.state)) return;
+                }
+                boolean remove = cell.state.getBlock() == Blocks.AIR;
+                int color = remove ? 0xec523c : previewColor(cell.state,world,pos);
+                BlockPos local = pos.subtract(anchor);
+                for (EnumFacing face : EnumFacing.VALUES) {
+                    BrushPlan.Cell neighbor = plan.blocks.get(pos.offset(face));
+                    if (neighbor != null && (neighbor.state.getBlock() == Blocks.AIR) == remove) continue;
+                    VoxelFace.emit(buf,local,face,color >> 16 & 255,color >> 8 & 255,color & 255,140);
+                }
+            });
+            plan.biomes.forEach((pos,id) -> {
+                int color = Biome.getBiome(id).getGrassColorAtPos(pos);
+                VoxelFace.emit(buf,pos.subtract(anchor),EnumFacing.UP,color >> 16 & 255,color >> 8 & 255,color & 255,170);
+            });
+            brushFaces = upload(tess);
+            cachedPlan = plan;
+        }
+        if (brushFaces != 0) GlStateManager.callList(brushFaces);
+        if (brushModels != null) {
+            brushModels.advanceBrush(anchor);
+            brushModels.draw();
         }
         GlStateManager.disablePolygonOffset();
         GlStateManager.doPolygonOffset(0,0);
