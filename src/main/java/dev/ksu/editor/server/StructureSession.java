@@ -135,7 +135,8 @@ final class StructureSession {
 
         ChangeSet plan(EntityPlayerMP player, BlockPos anchor, StructureData current, StructureData oriented,
                        Orientation orientation, boolean fillOnly, boolean includeAir, BitSet omitted) {
-            ChangeSet change = new ChangeSet();
+            // Replace the region as a batch, without invoking breakBlock on outgoing blocks.
+            ChangeSet change = new ChangeSet(kind == StructureAction.DELETE);
             Map<BlockPos, BlockSnapshot> desired = new LinkedHashMap<>();
             if (source != null) {
                 change.onOmitted = pos -> {
