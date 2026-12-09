@@ -21,7 +21,7 @@ final class PaintBrush {
 
     void run() {
         brush.visitVolume(this::cell);
-        if (brush.mode.equals("paint") && !onBlocks) checkPaintedSupports();
+        if (brush.mode.equals("paint") && !onBlocks && brush.usesPlants()) brush.onFinish(this::checkPaintedSupports);
     }
 
     // The first placement check sees the original terrain. Another cell of a volume stroke may replace the soil.
@@ -37,7 +37,7 @@ final class PaintBrush {
             if (support == null) continue;
             BlockBush plant = (BlockBush)brush.plan.blocks.get(pos).state.getBlock();
             if (!support.state.getBlock().canSustainPlant(support.state,brush.world,below,EnumFacing.UP,plant))
-                brush.plan.blocks.remove(pos);
+                brush.plan.block(pos,null);
         }
     }
 

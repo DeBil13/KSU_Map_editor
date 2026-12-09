@@ -51,7 +51,7 @@ final class StructureGhost {
                 if ((empty || filter) && world.isAirBlock(placement.origin.add(data.offset(i))) == empty) continue;
                 visible.set(i);
             }
-            models = !deletion && GhostModels.detailed(visible.cardinality()) ? new GhostModels() : null;
+            models = !deletion && GhostModels.detailedStructure(visible.cardinality()) ? new GhostModels() : null;
             Map<Integer, Integer> colors = new HashMap<>();
             for (int i = 0; i < data.size(); i++) {
                 int code = data.code(i);

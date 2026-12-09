@@ -46,6 +46,7 @@ public final class ClientProxy extends CommonProxy {
     }
 
     @Override public void init() {
+        PreviewConfig.load(new java.io.File(net.minecraftforge.fml.common.Loader.instance().getConfigDir(),"ksu-editor-preview.cfg"));
         EditorKeys.init();
         MinecraftForge.EVENT_BUS.register(this);
     }

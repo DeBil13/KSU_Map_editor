@@ -182,8 +182,8 @@ final class TerrainBrush {
             if (fromState.getBlock().hasTileEntity(fromState) || !BrushSurface.ground(fromState) || !brush.world.isAirBlock(to)
                     || !brush.filter(from,from)) return;
             if (!brush.limits.blocks.editable(fromState) || !brush.limits.blocks.editable(brush.surface.state(to))) throw new BrushPlanner.Restricted();
-            brush.plan.blocks.put(from,new BrushPlan.Cell(Blocks.AIR.getDefaultState(),null,false));
-            brush.plan.blocks.put(to,new BrushPlan.Cell(fromState,null,false));
+            brush.plan.block(from,new BrushPlan.Cell(Blocks.AIR.getDefaultState(),null,false));
+            brush.plan.block(to,new BrushPlan.Cell(fromState,null,false));
             transferred.add(from);
             transferred.add(to);
             brush.plan.checkSize(brush.limits);

@@ -21,8 +21,7 @@ import net.minecraft.util.math.BlockPos;
 
 /** Read-only stroke topology. Workers handle coordinates and flags, never a world, model or GL context. */
 final class BrushRenderLayout {
-    private static final int THREADS = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors()-1));
-    static final int PARALLEL_THRESHOLD = 512;
+    private static final int THREADS = PreviewConfig.workers;
     private static final BlockRenderLayer[] LAYERS = BlockRenderLayer.values();
     private static final int OPAQUE = 1 << LAYERS.length;
     private static final int COLORED = OPAQUE << 1;
@@ -47,6 +46,10 @@ final class BrushRenderLayout {
     private final List<FutureTask<Part>> tasks = new ArrayList<>();
 
     BrushRenderLayout(Map<BlockPos,IBlockState> states) {
+        this(states,null);
+    }
+
+    BrushRenderLayout(Map<BlockPos,IBlockState> states,dev.ksu.editor.tool.brush.BrushPlan scene) {
         Map<IBlockState,Integer> types = new IdentityHashMap<>();
         Map<BlockPos,Integer> flags = new HashMap<>();
         BlockPos[] positions = new BlockPos[states.size()];
@@ -55,8 +58,19 @@ final class BrushRenderLayout {
             positions[index++] = entry.getKey();
             flags.put(entry.getKey(), types.computeIfAbsent(entry.getValue(), BrushRenderLayout::flags));
         }
-        boolean inline = positions.length <= PARALLEL_THRESHOLD;
-        int count = inline ? 1 : THREADS;
+        if (scene != null) {
+            // Include the halo in visibility tests. Only this section contributes geometry.
+            for (BlockPos p : positions) for (EnumFacing face : EnumFacing.VALUES) {
+                int axis = face.getAxis()==EnumFacing.Axis.X ? p.getX() : face.getAxis()==EnumFacing.Axis.Y ? p.getY() : p.getZ();
+                int edge = face.getAxisDirection()==EnumFacing.AxisDirection.POSITIVE ? 15 : 0;
+                if ((axis & 15) != edge) continue;
+                BlockPos q = p.offset(face);
+                dev.ksu.editor.tool.brush.BrushPlan.Cell cell = scene.blocks.get(q);
+                if (cell != null) flags.put(q,types.computeIfAbsent(cell.state,BrushRenderLayout::flags));
+            }
+        }
+        boolean inline = positions.length <= PreviewConfig.parallelThreshold;
+        int count = inline ? 1 : Math.min(positions.length,THREADS);
         for (int i=0; i<count; i++) {
             int from = i*positions.length/count, to = (i+1)*positions.length/count;
             FutureTask<Part> task = new FutureTask<>(() -> classify(positions,flags,from,to));

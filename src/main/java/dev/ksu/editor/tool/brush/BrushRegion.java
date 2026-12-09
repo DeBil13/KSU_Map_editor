@@ -2,7 +2,7 @@ package dev.ksu.editor.tool.brush;
 
 import dev.ksu.editor.tool.Tool;
 import dev.ksu.editor.tool.ToolSettings;
-import java.util.Arrays;
+import java.util.function.BooleanSupplier;
 import java.util.function.BiConsumer;
 import dev.ksu.editor.tool.shape.BrushShape;
 import dev.ksu.editor.tool.shape.ShapeVolume;
@@ -14,7 +14,6 @@ import static dev.ksu.editor.tool.brush.BrushOptions.*;
 
 /** The occupied cells of a single dab. Offsets are measured along the positive world axis. */
 public final class BrushRegion {
-    public static final int MAX_SHELL_RADIUS = 30;
     final BrushFootprint footprint;
     public final BlockPos center;
     public final int axis, coneDirection;
@@ -60,42 +59,75 @@ public final class BrushRegion {
 
     /** Visit the voxel surface as differences between adjacent runs along the brush normal. */
     public void visitFaces(BiConsumer<BlockPos,EnumFacing> visit) {
-        int radius = footprint.radius;
-        if (radius > MAX_SHELL_RADIUS) throw new IllegalArgumentException("shell radius");
-        int stride = 2 * radius + 3;
-        int[] bottom = new int[stride * stride], top = new int[bottom.length];
-        Arrays.fill(top,-1);
+        BooleanSupplier columns = surfaceColumns(visit);
+        while (columns.getAsBoolean()) { /* Synchronous shortcut for small shells. */ }
+    }
+
+    BooleanSupplier surfaceColumns(BiConsumer<BlockPos,EnumFacing> visit) {
+        if (center.getY()<0 || center.getY()>255) return () -> false;
         EnumFacing normal = EnumFacing.getFacingFromAxis(EnumFacing.AxisDirection.POSITIVE,EnumFacing.Axis.values()[axis]);
-        EnumFacing u = axis == 0 ? EnumFacing.UP : EnumFacing.EAST;
-        EnumFacing v = axis == 2 ? EnumFacing.UP : EnumFacing.SOUTH;
-        for (int a=-radius; a<=radius; a++) for (int b=-radius; b<=radius; b++) {
-            double d = footprint.distance(a,b);
-            if (d > radius) continue;
-            int index = (a+radius+1)*stride+b+radius+1;
-            BlockPos base = center.offset(u,a).offset(v,b);
-            if (axis != 1 && (base.getY()<0 || base.getY()>255)) continue;
-            bottom[index] = axis == 1 ? Math.max(low(d),-base.getY()) : low(d);
-            top[index] = axis == 1 ? Math.min(high(d),255-base.getY()) : high(d);
-        }
-        int[] shifts = {-stride,stride,-1,1};
-        EnumFacing[] sides = {u.getOpposite(),u,v.getOpposite(),v};
-        for (int a=-radius; a<=radius; a++) for (int b=-radius; b<=radius; b++) {
-            int index = (a+radius+1)*stride+b+radius+1;
-            int lo = bottom[index], hi = top[index];
-            if (lo > hi) continue;
-            BlockPos base = center.offset(u,a).offset(v,b);
-            visit.accept(base.offset(normal,lo),normal.getOpposite());
-            visit.accept(base.offset(normal,hi),normal);
-            for (int side=0; side<4; side++) {
-                int neighbor = index + shifts[side];
-                int start = bottom[neighbor], end = top[neighbor];
-                for (int h=lo; h<=hi;) {
-                    if (h>=start && h<=end) h=end+1;
-                    else visit.accept(base.offset(normal,h++),sides[side]);
+        // A side of a horizontally oriented cube can span the whole diameter in one column.
+        // Advance by one exposed voxel face so these runs can also yield between frames.
+        return new BooleanSupplier() {
+            final BooleanSupplier columns = footprint.columns(center,normal,null,this::begin);
+            BlockPos base;
+            int bottom, top, face;
+            long height, coveredLow, coveredHigh;
+
+            private void begin(BlockPos point,double distance) {
+                base = point;
+                bottom = bottom(point,distance);
+                top = top(point,distance);
+                face = 0;
+                height = bottom;
+                prepareSide();
+            }
+
+            private void prepareSide() {
+                if (face >= EnumFacing.VALUES.length) return;
+                EnumFacing side = EnumFacing.VALUES[face];
+                coveredLow = 0;
+                coveredHigh = -1;
+                if (side.getAxis()==normal.getAxis()) return;
+                BlockPos neighbor = base.offset(side);
+                double d = distance(neighbor);
+                if (neighbor.getY()>=0 && neighbor.getY()<=255 && d<=footprint.radius) {
+                    coveredLow = bottom(neighbor,d);
+                    coveredHigh = top(neighbor,d);
                 }
             }
-        }
+
+            public boolean getAsBoolean() {
+                if (base == null) {
+                    if (!columns.getAsBoolean()) return false;
+                    if (base == null) return true;
+                }
+                while (face < EnumFacing.VALUES.length) {
+                    EnumFacing side = EnumFacing.VALUES[face];
+                    if (side.getAxis()==normal.getAxis()) {
+                        int h = side==normal ? top : bottom;
+                        face++;
+                        prepareSide();
+                        visit.accept(base.offset(normal,h),side);
+                        return true;
+                    }
+                    if (height>=coveredLow && height<=coveredHigh) height = coveredHigh+1;
+                    if (height<=top) {
+                        visit.accept(base.offset(normal,(int)height++),side);
+                        return true;
+                    }
+                    face++;
+                    height = bottom;
+                    prepareSide();
+                }
+                base = null;
+                return true;
+            }
+        };
     }
+
+    private int bottom(BlockPos p,double d) { return axis == 1 ? Math.max(low(d),-p.getY()) : low(d); }
+    private int top(BlockPos p,double d) { return axis == 1 ? Math.min(high(d),255-p.getY()) : high(d); }
 
     public ShapeVolume outline() {
         long r = footprint.radius, lo = low(0), hi = high(0);

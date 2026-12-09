@@ -27,7 +27,30 @@ public final class BrushPlan {
         Drop(BlockPos pos, BrushAssets.Stamp entry, int yaw) { this.pos = pos; this.entry = entry; this.yaw = yaw; }
     }
 
-    public boolean partial;
+    BrushRegion solidRegion;
+    IBlockState solidMaterial;
+
+    /** Models on a uniform shell must see the filled interior when checking neighbours. */
+    public IBlockState stateAt(BlockPos pos) {
+        Cell cell = blocks.get(pos);
+        if (cell != null) return cell.state;
+        return solidRegion != null && pos.getY()>=0 && pos.getY()<=255 && solidRegion.contains(pos) ? solidMaterial : null;
+    }
+
+    private java.util.function.Consumer<BlockPos> listener;
+
+    public void onChange(java.util.function.Consumer<BlockPos> listener) { this.listener = listener; }
+
+    public void previewBlock(BlockPos pos, IBlockState material) { block(pos,new Cell(material,null,false)); }
+
+    void block(BlockPos pos, Cell value) {
+        if (value == null) {
+            if (blocks.remove(pos) == null) return;
+        } else blocks.put(pos,value);
+        changed(pos);
+    }
+
+    void changed(BlockPos pos) { if (listener != null) listener.accept(pos); }
     public final Map<BlockPos,Cell> blocks = new LinkedHashMap<>();
     public final Map<BlockPos,Integer> biomes = new LinkedHashMap<>();
     public final Map<UUID,Entity> removed = new LinkedHashMap<>();

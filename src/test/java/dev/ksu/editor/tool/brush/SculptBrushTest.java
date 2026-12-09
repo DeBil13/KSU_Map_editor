@@ -77,7 +77,9 @@ public class SculptBrushTest {
         for (BlockPos p : new BlockPos[]{HIT.up(),HIT.down(),HIT.north(),HIT.south()})
             assertSame(wool,result.blocks.get(p).state);
         assertFalse(result.blocks.containsKey(HIT));
-        BrushPlan preview = BrushPlanner.plan(w,null,r,Limits.UNLIMITED,BrushAssets.EMPTY,BrushPlanner.PREVIEW_WORK,p -> {});
+        BrushPlanner job = BrushPlanner.preview(w,null,r,Limits.UNLIMITED,BrushAssets.EMPTY,false,p -> {});
+        while (job.step()) { }
+        BrushPlan preview = job.result();
         assertEquals(result.blocks.keySet(),preview.blocks.keySet());
         result.blocks.forEach((p,c) -> assertSame(c.state,preview.blocks.get(p).state));
     }

@@ -1,7 +1,6 @@
 package dev.ksu.editor.client;
 
-import dev.ksu.editor.tool.Limits;
-import dev.ksu.editor.tool.Mask;
+import dev.ksu.editor.tool.brush.BrushPlanner;
 import dev.ksu.editor.tool.ToolSettings;
 import dev.ksu.editor.tool.brush.BrushRegion;
 import dev.ksu.editor.tool.shape.ShapeVolume;
@@ -40,11 +39,7 @@ final class PaintShell {
 
     boolean build(EditorModel model, ToolSettings s, BrushRegion region, PreviewWorldChanges changes) {
         IBlockState state = model.material;
-        if (!mode(s,"paint") || model.selection != null || model.mask != Mask.OFF || !model.brush.assets.materials.isEmpty()
-                || s.get(FILL_ONLY) || s.get(PAINT_ON_BLOCKS) || s.get(STRENGTH)!=100 || s.get(FEATHER)!=0
-                || s.get(MIN_SLOPE)!=0 || s.get(MAX_SLOPE)!=90 || !s.get(MIRROR).equals("none")
-                || !model.limits.blocks.unrestricted() || model.limits.get(Limits.BLOCKS)!=0 || model.limits.get(Limits.BRUSH_WORK)!=0
-                || state == null || !state.isFullCube() || !state.isOpaqueCube() || state.getBlock().hasTileEntity(state)
+        if (!BrushPlanner.uniformPaint(s,model.selection,model.mask,model.brush.assets,model.limits,state)
                 || state.getBlock().getRenderLayer()!=BlockRenderLayer.SOLID) return false;
 
         Minecraft mc = Minecraft.getMinecraft();
@@ -69,7 +64,10 @@ final class PaintShell {
                 return false;
             }
             if (faces == null) return false;
-            region.visitFaces((pos,side) -> faces[side.ordinal()].offsets.add(pos.subtract(origin)));
+            region.visitFaces((pos,side) -> {
+                if (PreviewConfig.lowMemory()) throw new BrushPlanner.InsufficientMemory();
+                faces[side.ordinal()].offsets.add(pos.subtract(origin));
+            });
             modelKey = baked;
             material = state;
             radius = nextRadius;

@@ -20,6 +20,11 @@ import static org.junit.Assert.*;
 public class BrushTest {
     @BeforeClass public static void blocks() { Bootstrap.register(); }
 
+    private void columns(BrushFootprint shape,BlockPos p,EnumFacing face,dev.ksu.editor.tool.Box clip,BrushFootprint.Visitor visitor) {
+        java.util.function.BooleanSupplier cursor = shape.columns(p,face,clip,visitor);
+        while (cursor.getAsBoolean()) { }
+    }
+
     @Test public void materialWeightsHaveExactEndpointsAndSkipZeroWidthIntervals() {
         net.minecraft.block.state.IBlockState stone = Blocks.STONE.getDefaultState(), dirt = Blocks.DIRT.getDefaultState();
         java.util.List<BrushAssets.Material> entries = new java.util.ArrayList<>();
@@ -44,10 +49,10 @@ public class BrushTest {
         BlockPos centre = new BlockPos(-8,0,-11);
         BrushFootprint disk = new BrushFootprint("circle",2);
         Set<BlockPos> floor = new HashSet<>(), wall = new HashSet<>();
-        disk.visit(centre,EnumFacing.UP,null,(p,d) -> floor.add(p));
-        disk.visit(centre,EnumFacing.EAST,null,(p,d) -> wall.add(p));
+        columns(disk,centre,EnumFacing.UP,null,(p,d) -> floor.add(p));
+        columns(disk,centre,EnumFacing.EAST,null,(p,d) -> wall.add(p));
         Set<BlockPos> single = new HashSet<>();
-        new BrushFootprint("sphere",0).visit(centre,EnumFacing.WEST,null,(p,d) -> single.add(p));
+        columns(new BrushFootprint("sphere",0),centre,EnumFacing.WEST,null,(p,d) -> single.add(p));
         assertEquals(Collections.singleton(centre),single);
         assertEquals(13,floor.size());
         assertEquals(9,wall.size());
@@ -55,7 +60,7 @@ public class BrushTest {
         assertTrue(wall.contains(centre.up(2)));
         Box clip = new Box(centre,centre.add(1,0,2));
         Set<BlockPos> partial = new HashSet<>();
-        disk.visit(centre,EnumFacing.UP,clip,(p,d) -> partial.add(p));
+        columns(disk,centre,EnumFacing.UP,clip,(p,d) -> partial.add(p));
         floor.retainAll(partial);
         assertEquals(floor,partial);
         assertEquals(5,partial.size());

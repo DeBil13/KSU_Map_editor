@@ -367,57 +367,70 @@ public class TerrainBrushTest {
         }
     }
 
-    @Test public void brushPreviewKeepsMaterialAndOriginalShapeAtLargeRadii() {
+    @Test public void progressivePaintCoversTheWholeCircleAndSphere() {
         World floor = terrain((x,z) -> 64);
         for (String form : new String[]{"circle","sphere"}) {
             EditRequest r = dab(form,"paint");
-            for (int radius : new int[]{7,8,12,13,32,80,Integer.MAX_VALUE}) {
-                r.settings.set(RADIUS,radius);
-                BrushPlan ghost = BrushPlanner.plan(floor,null,r,Limits.UNLIMITED,BrushAssets.EMPTY,
-                        BrushPlanner.PREVIEW_WORK,p -> {});
-                assertSame(Blocks.DIRT.getDefaultState(),ghost.blocks.get(HIT).state);
-                assertTrue(ghost.blocks.size() <= 8192);
-                assertEquals(radius > (form.equals("circle") ? 32 : 10),ghost.partial);
-                if (radius <= 13) {
-                    BrushPlan full = plan(floor,r);
-                    assertTrue(full.blocks.keySet().containsAll(ghost.blocks.keySet()));
-                    if (!ghost.partial) assertEquals(full.blocks.keySet(),ghost.blocks.keySet());
-                }
-            }
+            int radius = form.equals("circle") ? 54 : 16;
+            r.settings.set(RADIUS,radius);
+            BrushPlanner job = BrushPlanner.preview(floor,null,r,Limits.UNLIMITED,BrushAssets.EMPTY,false,p -> {});
+            assertTrue(job.step());
+            int initial = job.result().blocks.size();
+            while (job.step()) { }
+            BrushPlan actual = job.result();
+            assertTrue(initial < actual.blocks.size());
+            assertTrue(actual.blocks.size()>8192);
+            assertTrue(actual.blocks.containsKey(HIT.east(radius)));
+            assertFalse(actual.blocks.containsKey(HIT.east(radius).north(radius)));
+            assertEquals(plan(floor,r).blocks.keySet(),actual.blocks.keySet());
         }
     }
 
-    @Test public void movingPreviewKeepsTheSamePaintAndBoundsItsWork() {
+    @Test public void texturedShellRetainsEveryExposedVoxelAndTheFutureInterior() {
         World floor = terrain((x,z) -> 64);
         EditRequest r = dab("sphere","paint");
-        r.settings.set(RADIUS,32);
-        BrushPlan moving = BrushPlanner.plan(floor,null,r,Limits.UNLIMITED,BrushAssets.EMPTY,16384,true,p -> {});
-        BrushPlan settled = BrushPlanner.plan(floor,null,r,Limits.UNLIMITED,BrushAssets.EMPTY,
-                BrushPlanner.PREVIEW_WORK,p -> {});
-        assertTrue(moving.partial);
-        assertTrue(moving.blocks.containsKey(HIT));
-        assertTrue(moving.blocks.size() <= 343);
-        assertTrue(settled.blocks.size() > moving.blocks.size());
-        moving.blocks.forEach((pos,cell) -> assertSame(cell.state,settled.blocks.get(pos).state));
+        r.settings.set(RADIUS,51);
+        BrushPlanner job = BrushPlanner.preview(floor,null,r,Limits.UNLIMITED,BrushAssets.EMPTY,true,p -> {});
+        while (job.step()) { }
+        BrushPlan shell = job.result();
+        assertSame(Blocks.DIRT.getDefaultState(),shell.stateAt(HIT));
+        assertFalse(shell.blocks.containsKey(HIT));
+        for (EnumFacing f : EnumFacing.VALUES) assertTrue(shell.blocks.containsKey(HIT.offset(f,51)));
+        assertNull(shell.stateAt(HIT.east(51).south(51)));
     }
 
-    @Test public void smallDistantSelectionGetsFullDetailInsideLargeBrush() {
+    @Test public void missingChunkDoesNotDiscardOrStallTheLoadedPartsOfAStroke() {
+        World floor = terrain((x,z) -> 64);
+        for (boolean shell : new boolean[]{false,true}) {
+            EditRequest r = dab("circle","paint");
+            r.settings.set(RADIUS,35);
+            BrushPlanner job = BrushPlanner.preview(floor,null,r,Limits.UNLIMITED,BrushAssets.EMPTY,shell,p -> {
+                if ((p.getX()>>4)==0) throw BrushPlanner.MissingChunk.INSTANCE;
+            });
+            int steps = 0;
+            boolean complete = false;
+            while (!complete) {
+                assertTrue(++steps < 20000);
+                try { complete = !job.step(); }
+                catch (BrushPlanner.MissingChunk skipped) { }
+            }
+            assertTrue(job.result().blocks.containsKey(HIT.east(35)));
+            assertTrue(job.result().blocks.containsKey(HIT.west(35)));
+            assertTrue(job.result().blocks.keySet().stream().noneMatch(p -> (p.getX()>>4)==0));
+        }
+    }
+
+    @Test public void distantSelectionAndMaskedAirKeepTheirRealShape() {
         EditRequest r = dab("sphere","paint");
         r.settings.set(RADIUS,100);
+        r.mask = Mask.ONLY;
+        r.maskBlocks = java.util.Collections.singleton(0);
         BlockPos far = HIT.east(60);
         Box selection = new Box(far,far.up(2));
-        BrushPlan ghost = BrushPlanner.plan(terrain((x,z) -> 64),selection,r,Limits.UNLIMITED,
-                BrushAssets.EMPTY,BrushPlanner.PREVIEW_WORK,p -> {});
-        assertFalse(ghost.partial);
-        assertEquals(3,ghost.blocks.size());
-        assertSame(Blocks.DIRT.getDefaultState(),ghost.blocks.get(far).state);
-    }
-
-    @Test public void clientWorkLimitKeepsAlreadyPlannedCells() {
-        EditRequest r = dab("cube","paint");
-        BrushPlan ghost = BrushPlanner.plan(terrain((x,z) -> 64),null,r,Limits.UNLIMITED,BrushAssets.EMPTY,100,p -> {});
-        assertTrue(ghost.partial);
-        assertFalse(ghost.blocks.isEmpty());
+        BrushPlanner job = BrushPlanner.preview(terrain((x,z) -> 64),selection,r,Limits.UNLIMITED,BrushAssets.EMPTY,true,p -> {});
+        while (job.step()) { }
+        assertEquals(2,job.result().blocks.size());
+        assertFalse(job.result().blocks.containsKey(far));
     }
 
     @Test public void flatRaiseAndRadiusZeroStillAddOneCellAboveTheHitLayer() {

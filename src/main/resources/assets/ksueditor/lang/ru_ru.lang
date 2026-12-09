@@ -425,8 +425,9 @@ ksu.param.paint_face_anchor=Привязка кисти
 ksu.param.paint_face_anchor.true=На грани блока
 ksu.param.paint_face_anchor.false=В центре блока
 ksu.param.paint_face_anchor.tip=Поместить центр кисти в соседнюю ячейку за указанной гранью или в блок под курсором.
-ksu.brush.preview.partial=Частичный предпросмотр · контур показывает весь мазок
-ksu.brush.preview.unloaded=Только контур · нужны данные незагруженного чанка
+ksu.brush.preview.building=Строится предпросмотр · контур показывает весь мазок
+ksu.brush.preview.memory=Только контур · достигнут резерв памяти клиента
+ksu.brush.preview.unloaded=Предпросмотр загруженных чанков · контур показывает весь мазок
 ksu.brush.preview.restricted=Только контур · проверьте настройки и ограничения кисти
 
 ksu.tool.sculpt=Скульптинг

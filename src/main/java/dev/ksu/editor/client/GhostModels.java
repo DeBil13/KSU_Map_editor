@@ -22,9 +22,11 @@ import org.lwjgl.opengl.GL14;
 
 /** Bakes ordinary block and fluid meshes against the proposed neighbouring states. */
 final class GhostModels implements IBlockAccess {
+    private dev.ksu.editor.tool.brush.BrushPlan scene;
     private final World world = Minecraft.getMinecraft().world;
     private final Map<BlockPos,IBlockState> states = new HashMap<>();
     private final Map<BlockPos,TileEntity> tiles = new HashMap<>();
+    private final Map<BlockPos,TileEntity> adjacentTiles = new HashMap<>();
     private BufferBuilder.State mesh;
     private BlockPos origin;
     private boolean fallback;
@@ -35,8 +37,8 @@ final class GhostModels implements IBlockAccess {
     private static final BlockRenderLayer[] LAYERS = BlockRenderLayer.values();
     private final java.util.Set<BlockPos> tileFallback = new java.util.HashSet<>();
 
-    static boolean detailed(int size) {
-        return size > 0 && size <= Math.min(2048,Math.max(64,BlockPreview.budget()/32));
+    static boolean detailedStructure(int size) {
+        return size > 0 && (PreviewConfig.structureModelCells == 0 || size <= PreviewConfig.structureModelCells);
     }
 
     static boolean renders(IBlockState state) {
@@ -47,16 +49,22 @@ final class GhostModels implements IBlockAccess {
     void put(BlockPos pos,IBlockState state,net.minecraft.nbt.NBTTagCompound tile) {
         states.put(pos,state);
         if (!state.getBlock().hasTileEntity(state)) return;
+        TileEntity preview = previewTile(pos,state,tile);
+        if (preview != null) tiles.put(pos,preview);
+        else if (state.getRenderType()==EnumBlockRenderType.ENTITYBLOCK_ANIMATED) tileFallback.add(pos);
+    }
+
+    private TileEntity previewTile(BlockPos pos,IBlockState state,net.minecraft.nbt.NBTTagCompound tile) {
         try {
             TileEntity preview = state.getBlock().createTileEntity(world,state);
             if (preview != null) {
                 preview.setWorld(world);
                 preview.setPos(pos);
                 if (tile != null) preview.readFromNBT(dev.ksu.editor.structure.StructureData.at(tile,pos));
-                tiles.put(pos,preview);
-            } else if (state.getRenderType()==EnumBlockRenderType.ENTITYBLOCK_ANIMATED) tileFallback.add(pos);
+            }
+            return preview;
         } catch (RuntimeException unavailable) {
-            if (state.getRenderType()==EnumBlockRenderType.ENTITYBLOCK_ANIMATED) tileFallback.add(pos);
+            return null;
         }
     }
 
@@ -87,16 +95,16 @@ final class GhostModels implements IBlockAccess {
         }
     }
 
-    BrushRenderLayout prepareBrushLayout() {
-        return new BrushRenderLayout(states);
+    BrushRenderLayout prepareBrushLayout(dev.ksu.editor.tool.brush.BrushPlan plan) {
+        scene = plan;
+        return new BrushRenderLayout(states,plan);
     }
 
     // Build only on the render thread: baked models and modded tiles may access the live world.
     // Each completed slice can be drawn while the remaining layers are still being prepared.
-    void advanceBrush(BlockPos anchor,List<BrushRenderLayout.Part> parts,boolean immediate) {
+    void advanceBrush(BlockPos anchor,List<BrushRenderLayout.Part> parts,long deadline) {
         origin = anchor;
         if (fallback || layerIndex >= LAYERS.length || states.isEmpty()) return;
-        long deadline = System.nanoTime() + 2_000_000L;
         Tessellator tess = Tessellator.getInstance();
         BufferBuilder buf = tess.getBuffer();
         buf.begin(GL11.GL_QUADS,DefaultVertexFormats.BLOCK);
@@ -112,7 +120,7 @@ final class GhostModels implements IBlockAccess {
                     while (cursor.hasNext()) {
                         BlockPos pos = cursor.next();
                         renderer.renderBlock(states.get(pos),pos,this,buf);
-                        if (!immediate && System.nanoTime() >= deadline) return;
+                        if (System.nanoTime() >= deadline) return;
                     }
                     cursor = null;
                     partIndex++;
@@ -135,8 +143,12 @@ final class GhostModels implements IBlockAccess {
         }
     }
 
-    boolean readyToDraw() {
-        return fallback || layerIndex == LAYERS.length || !brushLists.isEmpty() || !tiles.isEmpty() || states.isEmpty();
+    boolean hasTiles() { return !tiles.isEmpty(); }
+
+    boolean complete() { return fallback || states.isEmpty() || layerIndex == LAYERS.length; }
+
+    void finishSection() {
+        if (!fallback) states.keySet().removeIf(p -> !tiles.containsKey(p) && !tileFallback.contains(p));
     }
 
     void releaseBrush() {
@@ -199,9 +211,19 @@ final class GhostModels implements IBlockAccess {
 
     public IBlockState getBlockState(BlockPos pos) {
         IBlockState planned = states.get(pos);
+        if (planned == null && scene != null) {
+            IBlockState neighbor = scene.stateAt(pos);
+            if (neighbor != null) return neighbor;
+        }
         return planned == null ? world.getBlockState(pos) : planned;
     }
-    public TileEntity getTileEntity(BlockPos pos) { return states.containsKey(pos) ? tiles.get(pos) : world.getTileEntity(pos); }
+    public TileEntity getTileEntity(BlockPos pos) {
+        if (states.containsKey(pos)) return tiles.get(pos);
+        if (scene == null || scene.stateAt(pos)==null) return world.getTileEntity(pos);
+        dev.ksu.editor.tool.brush.BrushPlan.Cell cell = scene.blocks.get(pos);
+        if (cell == null || !cell.state.getBlock().hasTileEntity(cell.state)) return null;
+        return adjacentTiles.computeIfAbsent(pos.toImmutable(),key -> previewTile(key,cell.state,cell.tile));
+    }
     public boolean isAirBlock(BlockPos pos) { IBlockState s=getBlockState(pos); return s.getBlock().isAir(s,this,pos); }
     public int getCombinedLight(BlockPos pos,int minimum) { return world.getCombinedLight(pos,minimum); }
     public Biome getBiome(BlockPos pos) { return world.getBiome(pos); }

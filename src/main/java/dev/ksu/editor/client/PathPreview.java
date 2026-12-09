@@ -62,12 +62,12 @@ final class PathPreview {
             error = null;
             simplified = false;
             Set<BlockPos> visible = new LinkedHashSet<>();
-            int[] sampled = {0};
+            long[] sampled = {0};
             try {
                 profile.visit(settings, settings.limits, clip, p -> {
-                    if (++sampled[0] > detail) throw new BlockPreview.Full();
+                    if (++sampled[0] > detail || PreviewConfig.lowMemory()) throw new BlockPreview.Full();
                 }, p -> {
-                    if (visible.size() >= detail) throw new BlockPreview.Full();
+                    if (visible.size() >= detail || PreviewConfig.lowMemory()) throw new BlockPreview.Full();
                     visible.add(p);
                 });
                 blocks = visible;
@@ -93,7 +93,7 @@ final class PathPreview {
             try {
                 shape.checkNodeCount(draft.knots.size() + (endpoint == null ? 0L : 1L), settings.limits);
                 centers = shape.sample(line, settings.limits, (p, size) -> {
-                    if (size > detail) throw new BlockPreview.Full();
+                    if (size > detail || PreviewConfig.lowMemory()) throw new BlockPreview.Full();
                 });
             } catch (BlockPreview.Full full) { curveOnly = true; }
             catch (PathTool.Rejected e) { centerError = e.reason; }
@@ -109,7 +109,7 @@ final class PathPreview {
             Set<BlockPos> visible = new LinkedHashSet<>();
             try {
                 shape.visitBlocks(centers, settings, clip, settings.limits, p -> {
-                    if (visible.size() >= detail) throw new BlockPreview.Full();
+                    if (visible.size() >= detail || PreviewConfig.lowMemory()) throw new BlockPreview.Full();
                     visible.add(p);
                 });
                 blocks = visible;

@@ -24,7 +24,7 @@ final class ToolPreviews {
         for (Tool tool : Tool.values()) {
             if (tool.path != null) register(tool, this::path);
         }
-        for (Tool t : Tool.values()) if (t.brush) register(t, (screen, target, camera, scale) -> brush.draw(screen, blocks, target, camera));
+        for (Tool t : Tool.values()) if (t.brush) register(t, (screen, target, camera, scale) -> brush.draw(screen, target, camera));
         register(Tool.SELECT, this::selection);
         register(Tool.LINE, (screen, target, camera, scale) -> {
             if (screen.model.pathActive()) path(screen, target, camera, scale);
@@ -42,10 +42,8 @@ final class ToolPreviews {
     void draw(EditorScreen screen, BlockPos target, Vec3d camera, float scale) {
         EditorModel m = screen.model;
         screen.brushPreviewHint = null;
-        if (!m.tool.brush) {
-            brush.close();
-            blocks.releaseBrush();
-        }
+        if (!m.tool.brush || m.placement != null) brush.close();
+        if (m.tool.path == null) blocks.clear();
         Renderer renderer = renderers.get(m.tool);
         if (m.placement != null || renderer == null) { blocks.clear(); return; }
         renderer.draw(screen, m.pick == EditorModel.Pick.NONE ? target : null, camera, scale);

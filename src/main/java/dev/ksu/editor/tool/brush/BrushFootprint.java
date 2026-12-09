@@ -38,7 +38,7 @@ public final class BrushFootprint {
 
     interface Visitor { void visit(BlockPos point, double distance); }
 
-    void visit(BlockPos center, EnumFacing face, Box clip, Visitor visitor) {
+    java.util.function.BooleanSupplier columns(BlockPos center, EnumFacing face, Box clip, Visitor visitor) {
         int normal = face.getAxis().ordinal(), u = normal == 0 ? 2 : 0, v = 3 - normal - u;
         long uc = coordinate(center,u), vc = coordinate(center,v);
         long u0 = -radius, u1 = radius, v0 = -radius, v1 = radius;
@@ -50,22 +50,38 @@ public final class BrushFootprint {
         }
         if (u == 1) { u0 = Math.max(u0,-uc); u1 = Math.min(u1,255-uc); }
         if (v == 1) { v0 = Math.max(v0,-vc); v1 = Math.min(v1,255-vc); }
-        if (u0 > u1 || v0 > v1) return;
+        if (u0 > u1 || v0 > v1) return () -> false;
         if (!square) {
             double nearest = v0 > 0 ? v0 : v1 < 0 ? -v1 : 0;
             long span = (long)Math.sqrt((double)radius*radius - nearest*nearest);
             u0 = Math.max(u0,-span); u1 = Math.min(u1,span);
         }
-        for (long du = u0; du <= u1; du++) {
-            long span = square ? radius : (long)Math.sqrt((double)radius * radius - (double)du * du);
-            for (long dv = Math.max(v0, -span); dv <= Math.min(v1, span); dv++) {
-                long x = center.getX() + (u == 0 ? du : v == 0 ? dv : 0);
-                long y = center.getY() + (u == 1 ? du : v == 1 ? dv : 0);
-                long z = center.getZ() + (u == 2 ? du : v == 2 ? dv : 0);
-                if (y < 0 || y > 255) continue;
-                visitor.visit(position(x,y,z), distance(du,dv));
+        final long firstU = u0, lastU = u1, firstV = v0, lastV = v1;
+        return new java.util.function.BooleanSupplier() {
+            long du = firstU, dv, end;
+            boolean newRow = true;
+
+            public boolean getAsBoolean() {
+                if (du > lastU) return false;
+                if (newRow) {
+                    long span = square ? radius : (long)Math.sqrt((double)radius*radius - (double)du*du);
+                    dv = Math.max(firstV,-span);
+                    end = Math.min(lastV,span);
+                    newRow = false;
+                }
+                if (dv <= end) {
+                    long x = center.getX() + (u == 0 ? du : v == 0 ? dv : 0);
+                    long y = center.getY() + (u == 1 ? du : v == 1 ? dv : 0);
+                    long z = center.getZ() + (u == 2 ? du : v == 2 ? dv : 0);
+                    double d = distance(du,dv++);
+                    if (dv > end) { du++; newRow = true; }
+                    visitor.visit(position(x,y,z),d);
+                    return true;
+                }
+                if (dv > end) { du++; newRow = true; }
+                return true;
             }
-        }
+        };
     }
 
     static long coordinate(BlockPos p, int axis) { return axis == 0 ? p.getX() : axis == 1 ? p.getY() : p.getZ(); }

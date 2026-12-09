@@ -4,6 +4,7 @@ import dev.ksu.editor.network.EditRequest;
 import dev.ksu.editor.structure.Orientation;
 import dev.ksu.editor.tool.*;
 import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.init.Blocks;
@@ -44,15 +45,19 @@ public final class BrushPlanner {
     private long work;
     private final IBlockState paintMaterial;
     private final boolean preview, maskedTerrain;
-    final Box previewWindow;
-    private static final int PREVIEW_CELLS = 8192;
-    public static final long PREVIEW_WORK = 262144;
+    private BooleanSupplier next;
+    private Runnable finish;
+    private java.util.function.LongConsumer element;
+    private long index, last;
 
-    private static final class DetailLimit extends RuntimeException {
-        DetailLimit() { super(null,null,false,false); }
+    // Finish this site's elements before moving the outer cursor (stamp overlaps depend on order).
+    void elements(long from,long to,java.util.function.LongConsumer work) {
+        index = from;
+        last = to;
+        element = work;
     }
 
-    private BrushPlanner(World world, Box clip, EditRequest r, Limits limits, BrushAssets assets, long workLimit, boolean preview, boolean moving, Consumer<BlockPos> checked) {
+    private BrushPlanner(World world, Box clip, EditRequest r, Limits limits, BrushAssets assets, boolean preview, Consumer<BlockPos> checked) {
         this.world = world;
         this.clip = clip;
         this.request = r;
@@ -61,7 +66,7 @@ public final class BrushPlanner {
         paintMaterial = assets.materials.isEmpty() ? StructureData.material(r.material) : null;
         this.limits = limits;
         this.checked = checked;
-        this.workLimit = workLimit;
+        this.workLimit = limits.get(Limits.BRUSH_WORK);
         settings = r.settings;
         dab = r.dab;
         mode = settings.get(operation(settings.tool));
@@ -71,8 +76,6 @@ public final class BrushPlanner {
         surface = new BrushSurface(world, limits, this::read,state -> !maskedTerrain || r.mask.accepts(state,r.maskBlocks));
         String mirror = settings.get(MIRROR);
         axes = (mirror.contains("x") ? 1 : 0) | (mirror.contains("y") ? 2 : 0) | (mirror.contains("z") ? 4 : 0);
-        previewWindow = preview ? detailWindow(moving) : null;
-        plan.partial = previewWindow != null;
         BlockPos pivot = dab.pivot == null ? r.a : dab.pivot;
         if (dab.pivot == null && clip != null) {
             mirrorX = (long)clip.min.getX() + clip.max.getX();
@@ -83,51 +86,63 @@ public final class BrushPlanner {
         }
     }
 
-    // Limit source iteration, keeping the real shape, selection and mirror pivot for planning.
-    private Box detailWindow(boolean moving) {
-        if (mode.equals("stamp") || mode.equals("entities")) return null;
-        int span = moving ? 3 : footprint.flat ? 32 : 10;
-        boolean entireSelection = mode.equals("scatter") && settings.get(SELECTION_SCOPE) && clip != null;
-        if (footprint.radius <= span && !entireSelection) return null;
-        BlockPos center = region.center;
-        boolean mirroredPaint = axes != 0 && (settings.tool == Tool.SCULPT || mode.equals("paint") || mode.equals("erase") || mode.equals("tree"));
-        if (clip == null || mirroredPaint) return new Box(center.add(-span,-span,-span),center.add(span,span,span));
-
-        int x = Math.max(clip.min.getX(),Math.min(center.getX(),clip.max.getX()));
-        int y = Math.max(clip.min.getY(),Math.min(center.getY(),clip.max.getY()));
-        int z = Math.max(clip.min.getZ(),Math.min(center.getZ(),clip.max.getZ()));
-        BlockPos low = new BlockPos(Math.max(clip.min.getX(),x-span),Math.max(clip.min.getY(),y-span),Math.max(clip.min.getZ(),z-span));
-        BlockPos high = new BlockPos(Math.min(clip.max.getX(),x+span),Math.min(clip.max.getY(),y+span),Math.min(clip.max.getZ(),z+span));
-        if (low.equals(clip.min) && high.equals(clip.max)) return null;
-        return new Box(low,high);
+    /** The client has no snapshot for this sample yet. Only the current unit of work is skipped. */
+    public static final class MissingChunk extends RuntimeException {
+        public static final MissingChunk INSTANCE = new MissingChunk();
+        private MissingChunk() { super(null,null,false,false); }
     }
 
     public static BrushPlan plan(World world, Box clip, EditRequest r, Limits limits, BrushAssets assets, Consumer<BlockPos> check) {
-        return plan(world,clip,r,limits,assets,0,check);
-    }
-
-    public static BrushPlan plan(World world, Box clip, EditRequest r, Limits limits, BrushAssets assets,
-                                 long previewWork, Consumer<BlockPos> check) {
-        return plan(world,clip,r,limits,assets,previewWork,false,check);
-    }
-
-    public static BrushPlan plan(World world, Box clip, EditRequest r, Limits limits, BrushAssets assets,
-                                 long previewWork, boolean moving, Consumer<BlockPos> check) {
-        long max = limits.get(Limits.BRUSH_WORK);
-        if (previewWork > 0 && (max == 0 || previewWork < max)) max = previewWork;
-        BrushPlanner brush = new BrushPlanner(world, clip, r, limits, assets,max,previewWork > 0,moving,check);
-        try { brush.generate(); }
-        catch (DetailLimit exhausted) { brush.plan.partial = true; }
+        BrushPlanner brush = new BrushPlanner(world,clip,r,limits,assets,false,check);
+        brush.generate();
+        while (brush.step()) { /* The server completes one atomic plan. */ }
         return brush.plan;
     }
 
-    void sample() {
-        if (workLimit > 0 && ++work > workLimit) {
-            if (preview && !limits.exceeds(Limits.BRUSH_WORK,work)) throw new DetailLimit();
-            throw new PathTool.Rejected(PathTool.Problem.LIMIT);
+    public static BrushPlanner preview(World world, Box clip, EditRequest r, Limits limits, BrushAssets assets, boolean opaqueModel, Consumer<BlockPos> check) {
+        BrushPlanner brush = new BrushPlanner(world,clip,r,limits,assets,true,check);
+        if (opaqueModel && uniformPaint(r.settings,clip,r.mask,assets,limits,brush.paintMaterial)) {
+            brush.plan.solidRegion = brush.region;
+            brush.plan.solidMaterial = brush.paintMaterial;
+            brush.next = brush.region.surfaceColumns((pos,side) -> {
+                try {
+                    if (!brush.plan.blocks.containsKey(pos) && brush.surface.state(pos)!=brush.paintMaterial)
+                        brush.plan.block(pos,new BrushPlan.Cell(brush.paintMaterial,null,false));
+                } catch (MissingChunk unavailable) { /* The other side of a horizontal run may be loaded. */ }
+            });
+        } else brush.generate();
+        return brush;
+    }
+
+    /** Both shell renderers require every cell in the region to end up as the same opaque solid. */
+    public static boolean uniformPaint(ToolSettings settings,Box clip,Mask mask,BrushAssets assets,Limits limits,IBlockState material) {
+        return mode(settings,"paint") && settings.get(MIRROR).equals("none") && clip==null && mask==Mask.OFF && assets.materials.isEmpty()
+                && !settings.get(FILL_ONLY) && !settings.get(PAINT_ON_BLOCKS) && settings.get(STRENGTH)==100
+                && settings.get(FEATHER)==0 && settings.get(MIN_SLOPE)==0 && settings.get(MAX_SLOPE)==90
+                && limits.blocks.unrestricted() && limits.get(Limits.BLOCKS)==0 && limits.get(Limits.BRUSH_WORK)==0
+                && material!=null && material.isFullCube() && material.isOpaqueCube() && !material.getBlock().hasTileEntity(material);
+    }
+
+    public BrushPlan result() { return plan; }
+
+    /** Advance the same traversal in server order without restarting or clipping its footprint. */
+    public boolean step() {
+        if (element != null && index <= last) {
+            element.accept(index++);
+            return true;
         }
-        if (preview && plan.blocks.size() + plan.biomes.size() + plan.drops.size() + plan.removed.size() >= PREVIEW_CELLS)
-            throw new DetailLimit();
+        element = null;
+        if (next != null && next.getAsBoolean()) return true;
+        next = null;
+        if (element != null) return true;
+        if (finish != null) { Runnable complete = finish; finish = null; complete.run(); }
+        return false;
+    }
+
+    void onFinish(Runnable action) { finish = action; }
+
+    void sample() {
+        if (workLimit > 0 && ++work > workLimit) throw new PathTool.Rejected(PathTool.Problem.LIMIT);
     }
 
     void read(BlockPos pos) {
@@ -150,14 +165,14 @@ public final class BrushPlanner {
             if (cells * copies * 512 > available / 3) throw new InsufficientMemory();
         }
         if (settings.tool == Tool.SCULPT) { new SculptBrush(this).run(); return; }
-        if (mode.equals("entities")) { entities(); return; }
+        if (mode.equals("entities")) { elements(0,0,i -> entities()); return; }
         if (mode.equals("paint") || mode.equals("erase") || mode.equals("tree")) { new PaintBrush(this).run(); return; }
-        if (stamps(settings)) { new StampBrush(this).run(); return; }
+        if (stamps(settings)) { next = new StampBrush(this).sites(); return; }
         if (mode.equals("biome") && (dab.biome >= 255 || Biome.getBiome(dab.biome) == null))
             throw new IllegalArgumentException("biome id");
         boolean facing = mode.equals("extrude") || mode.equals("inset");
         TerrainBrush terrain = new TerrainBrush(this);
-        footprint.visit(request.a, facing ? dab.face : EnumFacing.UP, previewWindow == null ? clip : previewWindow, (point, distance) -> {
+        next = footprint.columns(request.a, facing ? dab.face : EnumFacing.UP, clip, (point, distance) -> {
             read(point);
             if (!hit(point, distance)) return;
             if (facing) terrain.face(point, distance);
@@ -175,8 +190,8 @@ public final class BrushPlanner {
         if (region.center.getY()<0 || region.center.getY()>255) return;
         EnumFacing normal = EnumFacing.getFacingFromAxis(EnumFacing.AxisDirection.POSITIVE,dab.face.getAxis());
         // A source outside the selection may reflect to a destination inside it.
-        Box bounds = previewWindow != null ? previewWindow : axes == 0 ? clip : null;
-        footprint.visit(region.center,normal,bounds,(point,distance) -> visitColumn(point,distance,normal,bounds,visit));
+        Box bounds = axes == 0 ? clip : null;
+        next = footprint.columns(region.center,normal,bounds,(point,distance) -> visitColumn(point,distance,normal,bounds,visit));
     }
 
     private void visitColumn(BlockPos point,double distance,EnumFacing axis,Box clip,Consumer<BlockPos> visit) {
@@ -192,16 +207,20 @@ public final class BrushPlanner {
             low = Math.max(low,BrushFootprint.coordinate(clip.min,normal)-center);
             high = Math.min(high,BrushFootprint.coordinate(clip.max,normal)-center);
         }
-        for (long offset = low; offset <= high; offset++) {
+        elements(low,high,offset -> {
             sample();
             BlockPos dest = BrushFootprint.position(point.getX()+offset*axis.getXOffset(),
                     point.getY()+offset*axis.getYOffset(),point.getZ()+offset*axis.getZOffset());
             double edge = distance;
             if (footprint.form.equals("sphere")) edge = Math.hypot(distance,offset);
             else if (footprint.form.equals("cube")) edge = Math.max(distance,Math.abs(offset));
-            if (!hit(dest,edge)) continue;
-            visit.accept(dest);
-        }
+            if (hit(dest,edge)) visit.accept(dest);
+        });
+    }
+
+    boolean usesPlants() {
+        return paintMaterial != null && paintMaterial.getBlock() instanceof net.minecraft.block.BlockBush
+                || assets.materials.stream().anyMatch(m -> m.state.getBlock() instanceof net.minecraft.block.BlockBush);
     }
 
     boolean hit(BlockPos pos, double distance) {
@@ -278,8 +297,8 @@ public final class BrushPlanner {
                 && !((net.minecraft.block.BlockBush) oriented.getBlock()).canBlockStay(world,dest,oriented)) return;
         if (!limits.blocks.editable(before) || !limits.blocks.editable(oriented)) throw new Restricted();
         // A later overlapping stamp can restore a cell to its original state.
-        if (oriented == before && (!exact || sameTile(dest,tile))) plan.blocks.remove(dest);
-        else plan.blocks.put(dest,new BrushPlan.Cell(oriented,tile,exact));
+        if (oriented == before && (!exact || sameTile(dest,tile))) plan.block(dest,null);
+        else plan.block(dest,new BrushPlan.Cell(oriented,tile,exact));
         plan.checkSize(limits);
     }
 
@@ -296,7 +315,10 @@ public final class BrushPlanner {
         copies(ground,(dest,bits) -> {
             if (!filter(dest,dest)) return;
             long column = ((long)dest.getX() << 32) ^ (dest.getZ() & 0xffffffffL);
-            if (Biome.getIdForBiome(world.getBiome(dest)) != dab.biome && biomeColumns.add(column)) plan.biomes.put(dest,dab.biome);
+            if (Biome.getIdForBiome(world.getBiome(dest)) != dab.biome && biomeColumns.add(column)) {
+                plan.biomes.put(dest,dab.biome);
+                plan.changed(dest);
+            }
             plan.checkSize(limits);
         });
     }

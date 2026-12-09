@@ -15,10 +15,13 @@ final class StampBrush {
 
     StampBrush(BrushPlanner b) { this.b = b; }
 
-    void run() {
-        if (b.assets.stamps.isEmpty()) return;
+    java.util.function.BooleanSupplier sites() {
+        if (b.assets.stamps.isEmpty()) return () -> false;
         BlockPos center = b.request.a;
-        if (b.mode.equals("stamp")) { site(center,0); return; }
+        if (b.mode.equals("stamp")) {
+            b.elements(0,0,i -> site(center,0));
+            return () -> false;
+        }
         int spacing = b.settings.get(SPACING);
         boolean entire = b.settings.get(SELECTION_SCOPE);
         if (entire && b.clip == null) throw new IllegalArgumentException("selection required");
@@ -31,20 +34,21 @@ final class StampBrush {
             z0 = Math.max(z0,b.clip.min.getZ()); z1 = Math.min(z1,b.clip.max.getZ());
         }
         long gridX = entire ? x0 : center.getX(), gridZ = entire ? z0 : center.getZ();
-        if (b.previewWindow != null) {
-            x0 = Math.max(x0,b.previewWindow.min.getX()); x1 = Math.min(x1,b.previewWindow.max.getX());
-            z0 = Math.max(z0,b.previewWindow.min.getZ()); z1 = Math.min(z1,b.previewWindow.max.getZ());
-        }
         long firstX = x0+Math.floorMod(gridX-x0,spacing), firstZ = z0+Math.floorMod(gridZ-z0,spacing);
-        if (firstZ > z1) return;
-        for (long x=firstX; x<=x1; x+=spacing) {
-            for (long z=firstZ; z<=z1; z+=spacing) {
+        final long endX = x1, endZ = z1;
+        return new java.util.function.BooleanSupplier() {
+            long x = firstX, z = firstZ;
+            public boolean getAsBoolean() {
+                if (x > endX || z > endZ) return false;
                 BlockPos p = BrushFootprint.position(x,center.getY(),z);
-                b.read(p);
                 double d = entire ? 0 : b.footprint.distance(x-center.getX(),z-center.getZ());
+                z += spacing;
+                if (z > endZ) { z = firstZ; x += spacing; }
+                b.read(p);
                 if (entire || d <= b.footprint.radius) site(p,d);
+                return true;
             }
-        }
+        };
     }
 
     private void site(BlockPos p, double distance) {
@@ -87,21 +91,22 @@ final class StampBrush {
         Orientation rotation = Orientation.IDENTITY.rotate(1,turn);
         int[] size = rotation.dimensions(data.width,data.height,data.length);
         BlockPos corner = base.add(-(size[0]-1)/2,0,-(size[2]-1)/2);
-        for (int i=0; i<data.size(); i++) {
+        b.elements(0,data.size()-1L,index -> {
+            int i = (int)index;
             b.sample();
-            if (data.skipped(i) || data.code(i) == 0 && !b.settings.get(ToolParameters.INCLUDE_AIR)) continue;
+            if (data.skipped(i) || data.code(i) == 0 && !b.settings.get(ToolParameters.INCLUDE_AIR)) return;
             BlockPos local = data.offset(i);
             BlockPos dest = corner.add(turn == 0 ? local : rotation.offset(local,data.width,data.height,data.length));
-            if (dest.getY() < 0 || dest.getY() > 255) continue;
+            if (dest.getY() < 0 || dest.getY() > 255) return;
             IBlockState state = StructureData.decode(data.code(i));
             final net.minecraft.nbt.NBTTagCompound tile;
             try { state = rotation.state(state); tile = dev.ksu.editor.structure.MicroTiles.transform(data.tile(i),rotation); }
-            catch (RuntimeException unsupported) { continue; }
+            catch (RuntimeException unsupported) { return; }
             final IBlockState rotated = state;
 
             b.copies(dest,(cell,bits) -> {
                 if ((sites & (1 << bits)) != 0) b.placeCell(cell,bits,rotated,tile,true);
             });
-        }
+        });
     }
 }

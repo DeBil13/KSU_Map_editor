@@ -43,7 +43,7 @@ final class QuickLinePreview {
                 try {
                     Footprints.visitLine(a, b, size, shape, clip, p -> {
                         if (p.getY() < 0 || p.getY() > 255) throw new PathTool.Rejected(PathTool.Problem.RANGE);
-                        if (result.size() >= detail) throw new BlockPreview.Full();
+                        if (result.size() >= detail || PreviewConfig.lowMemory()) throw new BlockPreview.Full();
                         result.add(p);
                     });
                     cells = result;
