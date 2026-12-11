@@ -342,7 +342,7 @@ public final class BrushPlanner {
                 if (!inGroup(entity,group)) continue;
                 BlockPos at = new BlockPos(entity.posX,entity.posY,entity.posZ);
                 if (clip != null && !clip.contains(at)) continue;
-                if (footprint.distance((long)at.getX()-center.getX(),(long)at.getZ()-center.getZ()) > footprint.radius) continue;
+                if (footprint.distance((long)at.getX()-center.getX(),(long)at.getZ()-center.getZ()) > footprint.boundary) continue;
                 BlockPos original = reflect(at,bits);
                 if (original == null || !region.contains(original) || !hit(original,region.distance(original))
                         || EntityList.getKey(entity) == null) continue;

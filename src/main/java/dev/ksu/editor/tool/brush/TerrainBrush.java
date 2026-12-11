@@ -168,7 +168,7 @@ final class TerrainBrush {
         for (EnumFacing dir : EnumFacing.HORIZONTALS) {
             BlockPos adjacent = source.offset(dir);
             if (brush.footprint.distance((long)adjacent.getX()-brush.request.a.getX(),
-                    (long)adjacent.getZ()-brush.request.a.getZ()) > brush.footprint.radius) continue;
+                    (long)adjacent.getZ()-brush.request.a.getZ()) > brush.footprint.boundary) continue;
             int y = height(adjacent, brush.region.distance(adjacent));
             if (y >= 0 && y < low.getY()-1 && matches(new BlockPos(adjacent.getX(),y,adjacent.getZ()))) low = new BlockPos(adjacent.getX(),y,adjacent.getZ());
         }

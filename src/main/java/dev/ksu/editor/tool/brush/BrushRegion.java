@@ -43,7 +43,7 @@ public final class BrushRegion {
     public boolean contains(BlockPos p) {
         double d = distance(p);
         long h = BrushFootprint.coordinate(p,axis) - BrushFootprint.coordinate(center,axis);
-        return d <= footprint.radius && h >= low(d) && h <= high(d);
+        return d <= footprint.boundary && h >= low(d) && h <= high(d);
     }
 
     double candidateCells(dev.ksu.editor.tool.Box clip) {
@@ -91,7 +91,7 @@ public final class BrushRegion {
                 if (side.getAxis()==normal.getAxis()) return;
                 BlockPos neighbor = base.offset(side);
                 double d = distance(neighbor);
-                if (neighbor.getY()>=0 && neighbor.getY()<=255 && d<=footprint.radius) {
+                if (neighbor.getY()>=0 && neighbor.getY()<=255 && d<=footprint.boundary) {
                     coveredLow = bottom(neighbor,d);
                     coveredHigh = top(neighbor,d);
                 }

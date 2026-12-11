@@ -82,7 +82,7 @@ public class TerrainBrushTest {
         BrushPlan result = plan(floor,r);
         java.util.Set<BlockPos> expected = new java.util.HashSet<>();
         for (int x=0;x<=2;x++) for (int y=-2;y<=0;y++) for (int z=-2;z<=2;z++)
-            if (x*x+y*y+z*z <= 4) expected.add(HIT.add(x,y,z));
+            if (x*x+y*y+z*z <= 2.5*2.5) expected.add(HIT.add(x,y,z));
         assertEquals(expected,result.blocks.keySet());
         assertTrue(result.blocks.values().stream().allMatch(cell -> cell.state.getBlock()==Blocks.AIR));
     }
@@ -211,12 +211,26 @@ public class TerrainBrushTest {
         }
     }
 
+    @Test public void sphereAtRadius26HasContinuousCapsInEveryDirection() {
+        EditRequest r = dab("sphere","paint");
+        r.settings.set(RADIUS,26);
+        BrushRegion region = new BrushRegion(r.settings,HIT,EnumFacing.UP);
+        for (EnumFacing normal : EnumFacing.VALUES) {
+            BlockPos pole = HIT.offset(normal,26);
+            assertFalse(region.contains(pole.offset(normal)));
+            for (EnumFacing tangent : EnumFacing.VALUES) if (tangent.getAxis() != normal.getAxis()) {
+                assertTrue(region.contains(pole.offset(tangent,5)));
+                assertFalse(region.contains(pole.offset(tangent,6)));
+            }
+        }
+    }
+
     @Test public void solidBrushesIncludeAirAndIgnoreHitFace() {
         World world = terrain((x,z) -> x <= 0 ? 64 : 62);
         for (String form : new String[]{"sphere","cube"}) {
             EditRequest r = dab(form,"paint");
             java.util.Set<BlockPos> reference = plan(world,r).blocks.keySet();
-            assertEquals(form.equals("sphere") ? 257 : 729,reference.size());
+            assertEquals(form.equals("sphere") ? 389 : 729,reference.size());
             for (EnumFacing face : EnumFacing.values()) {
                 r.dab.face = face;
                 assertEquals(reference,plan(world,r).blocks.keySet());
