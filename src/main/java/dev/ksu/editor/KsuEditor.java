@@ -20,6 +20,7 @@ public final class KsuEditor {
     private File legacyConfig;
 
     @Mod.EventHandler public void configure(FMLPreInitializationEvent event) {
+        EditorLog.configure(event.getModConfigurationDirectory().toPath());
         legacyConfig = event.getSuggestedConfigurationFile();
     }
 

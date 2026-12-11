@@ -1,5 +1,7 @@
 package dev.ksu.editor.client;
 
+import dev.ksu.editor.EditorLog;
+
 import dev.ksu.editor.network.*;
 import dev.ksu.editor.tool.*;
 import dev.ksu.editor.structure.*;
@@ -421,6 +423,7 @@ final class EditorModel {
     }
 
     private void submit(EditRequest request) {
+        if (EditorLog.debugEnabled()) EditorLog.debug("tool/"+request.operationName(),"Submit "+request.action+" at "+request.a);
         pending = true;
         EditorChannel.request(request);
     }

@@ -1,5 +1,7 @@
 package dev.ksu.editor.client;
 
+import dev.ksu.editor.EditorLog;
+
 import dev.ksu.editor.tool.Limits;
 import dev.ksu.editor.tool.Tool;
 import dev.ksu.editor.tool.brush.BrushAssets;
@@ -55,7 +57,7 @@ final class EditorPreferences {
                 java.nio.file.Files.createDirectories(target.getParentFile().toPath());
                 java.nio.file.Files.copy(legacy.toPath(),target.toPath());
             } catch (java.io.IOException error) {
-                org.apache.logging.log4j.LogManager.getLogger("ksueditor").warn("Could not migrate editor preferences",error);
+                EditorLog.warning("preferences","Could not migrate editor preferences",error);
             }
         }
         return target;

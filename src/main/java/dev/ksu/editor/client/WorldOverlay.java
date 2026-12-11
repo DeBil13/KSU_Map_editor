@@ -1,5 +1,7 @@
 package dev.ksu.editor.client;
 
+import dev.ksu.editor.EditorLog;
+
 import dev.ksu.editor.tool.*;
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
@@ -27,6 +29,13 @@ final class WorldOverlay {
     PathAxes.Axis highlightedAxis;
     private final ToolPreviews previews = new ToolPreviews();
     private final Limits limits;
+    private Tool loggedTool;
+    private BlockPos loggedTarget;
+    private long loggedRevision;
+    private Placement loggedPlacement;
+    private String loggedHint;
+    private long nextPreviewLog;
+    private String lastPreviewWarning;
     WorldOverlay(Limits limits) { this.limits = limits; }
     void close() { previews.close(); }
     RayTraceResult hover;
@@ -123,6 +132,25 @@ final class WorldOverlay {
         highlightedAxis = m.editingPath() ? screen.pathInput.activeAxis() : pointing && !look ? axes.pick(x, y) : null;
         if (m.placement == null && target != null) outline(new Box(target, target), origin, 1f, .78f, .39f);
         previews.draw(screen, target, origin, scale);
+        String hint = screen.brushPreviewHint;
+        boolean warning = "ksu.brush.preview.memory".equals(hint) || "ksu.brush.preview.restricted".equals(hint)
+                || "ksu.result.limit".equals(hint) || "ksu.result.range".equals(hint);
+        if (warning && !hint.equals(lastPreviewWarning)) EditorLog.warning("preview/"+m.tool.id,hint,null);
+        lastPreviewWarning = warning ? hint : null;
+        if (EditorLog.debugEnabled()) {
+            long now = System.nanoTime();
+            boolean changed = !java.util.Objects.equals(loggedTarget,target) || loggedRevision != m.settings().revision()
+                    || loggedPlacement != m.placement || !java.util.Objects.equals(loggedHint,hint);
+            if (loggedTool != m.tool || changed && now - nextPreviewLog >= 0) {
+                loggedTarget = target;
+                loggedPlacement = m.placement;
+                loggedHint = hint;
+                loggedRevision = m.settings().revision();
+                loggedTool = m.tool;
+                nextPreviewLog = now + 1_000_000_000L;
+                EditorLog.debug("preview/"+m.tool.id,"Target="+target+" placement="+(m.placement != null)+" status="+(hint == null ? "ready" : hint));
+            }
+        }
         screen.highlightContext(origin);
         handles.drawAxes(m, this, origin, scale, x, y);
         GlStateManager.glLineWidth(1);

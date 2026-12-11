@@ -132,6 +132,15 @@ public final class EditRequest implements IMessage {
         }
     }
 
+    public String operationName() {
+        if (settings != null && settings.tool.brush) {
+            String mode = settings.get(dev.ksu.editor.tool.brush.BrushOptions.operation(settings.tool));
+            return settings.tool.id+"/"+mode;
+        }
+        if (operation != null && action == Action.STRUCTURE) return action+"/"+operation;
+        return settings == null ? action.name() : settings.tool.id;
+    }
+
     @Override public void fromBytes(ByteBuf buf) { read(buf, ServerRules.current()); }
 
     public void read(ByteBuf buf, Limits limits) {
