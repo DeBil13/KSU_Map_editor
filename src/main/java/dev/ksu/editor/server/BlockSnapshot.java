@@ -8,7 +8,8 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.WorldServer;
+import net.minecraft.world.World;
+import java.util.function.Consumer;
 
 /** A history entry compares both the block state and the contents of its tile. */
 final class BlockSnapshot {
@@ -20,7 +21,7 @@ final class BlockSnapshot {
         this.tag = StructureData.at(tag, BlockPos.ORIGIN);
     }
 
-    static BlockSnapshot capture(WorldServer world, BlockPos pos) {
+    static BlockSnapshot capture(World world, BlockPos pos) {
         IBlockState state = world.getBlockState(pos);
         TileEntity tile = world.getTileEntity(pos);
         if (tile == null) return new BlockSnapshot(state,null);
@@ -41,13 +42,12 @@ final class BlockSnapshot {
     }
 
     // Use the registered block's factory, never let an imported NBT id choose a tile class.
-    TileEntity create(EntityPlayerMP player, BlockPos pos) {
-        WorldServer world = player.getServerWorld();
+    TileEntity create(World world, BlockPos pos, Consumer<TileEntity> authorize) {
         TileEntity tile;
         try { tile = state.getBlock().createTileEntity(world, state); }
         catch (RuntimeException unsupported) { throw new EditFailure(Result.BLOCK_DATA); }
         if (tile == null) throw new EditFailure(Result.BLOCK_DATA);
-        checkAccess(player, tile);
+        authorize.accept(tile);
         tile.setWorld(world);
         tile.setPos(pos);
         if (tag != null) {
@@ -61,24 +61,10 @@ final class BlockSnapshot {
 
     void validate(EntityPlayerMP player, BlockPos pos) {
         try {
-            if (state.getBlock().hasTileEntity(state)) create(player,pos);
+            if (state.getBlock().hasTileEntity(state)) create(player.getServerWorld(),pos,tile -> checkAccess(player,tile));
             else if (tag != null) throw new EditFailure(Result.BLOCK_DATA);
         } catch (EditFailure failure) { throw failure; }
         catch (RuntimeException invalidData) { throw new EditFailure(Result.BLOCK_DATA); }
     }
 
-    void write(EntityPlayerMP player, BlockPos pos) {
-        WorldServer world = player.getServerWorld();
-        TileEntity replacement = state.getBlock().hasTileEntity(state) ? create(player, pos) : null;
-        IBlockState previous = world.getBlockState(pos);
-        // Detach inventories before breakBlock can spill the contents already stored in history.
-        if (world.getTileEntity(pos) != null) world.removeTileEntity(pos);
-        if (state != previous && !world.setBlockState(pos, state, 2) && world.getBlockState(pos) != state)
-            throw new EditFailure(Result.WRITE_FAILED,pos);
-        if (replacement != null) {
-            world.setTileEntity(pos, replacement);
-            replacement.markDirty();
-            world.notifyBlockUpdate(pos, previous, state, 2);
-        }
-    }
 }

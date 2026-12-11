@@ -23,7 +23,7 @@ final class SelectionFill {
         if (!palette && (!r.palette.isEmpty() || material == null || r.material != 0 && !limits.blocks.material(material)))
             throw new EditFailure(Result.MATERIAL);
         // Replace the region as a batch, without invoking breakBlock on outgoing blocks.
-        ChangeSet changes = new ChangeSet(true);
+        ChangeSet changes = new ChangeSet();
         BrushAssets assets = new BrushAssets(r.palette,Collections.emptyList());
         long seed = player.getServerWorld().rand.nextLong();
         Runtime vm = Runtime.getRuntime();

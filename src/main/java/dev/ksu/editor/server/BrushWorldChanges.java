@@ -4,6 +4,7 @@ import dev.ksu.editor.network.EditorReply.Result;
 import dev.ksu.editor.tool.brush.BrushPlan;
 import dev.ksu.editor.tool.brush.BrushPlanner;
 import java.util.*;
+import dev.ksu.editor.tool.BiomeColumns;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityList;
 import net.minecraft.entity.item.EntityItem;
@@ -22,10 +23,11 @@ final class BrushWorldChanges {
     private final List<EntityEdit> entities = new ArrayList<>();
 
     BrushWorldChanges(WorldServer world, BrushPlan plan) {
+        Map<Chunk,int[]> snapshots = new HashMap<>();
         plan.biomes.forEach((pos,id) -> {
             Chunk chunk = world.getChunk(pos);
             int index = index(pos);
-            biomes.add(new BiomeEdit(pos,chunk.getBiomeArray()[index],id.byteValue()));
+            biomes.add(new BiomeEdit(pos,snapshots.computeIfAbsent(chunk,BiomeColumns::snapshot)[index],id));
         });
         for (Entity entity : plan.removed.values()) entities.add(new EntityEdit(entity,false));
         for (BrushPlan.Drop drop : plan.drops) {
@@ -46,31 +48,32 @@ final class BrushWorldChanges {
         if (!player.getServerWorld().isBlockModifiable(player,pos)) throw new EditFailure(Result.PROTECTED);
     }
 
+    void check(EntityPlayerMP player,boolean forward) {
+        for (BiomeEdit edit : biomes) allowed(player,edit.pos);
+        for (EntityEdit edit : entities) edit.check(player,forward);
+    }
+
     void apply(EntityPlayerMP player, boolean forward) {
         WorldServer world = player.getServerWorld();
-        byte[] previousBiomes = new byte[biomes.size()];
+        Map<Chunk,int[]> originals = new LinkedHashMap<>();
+        Map<Chunk,int[]> updated = new LinkedHashMap<>();
         for (int i=0; i<biomes.size(); i++) {
             BiomeEdit edit = biomes.get(i);
-            allowed(player,edit.pos);
-            previousBiomes[i] = world.getChunk(edit.pos).getBiomeArray()[index(edit.pos)];
+            Chunk chunk = world.getChunk(edit.pos);
+            int[] original = originals.computeIfAbsent(chunk,BiomeColumns::snapshot);
+            updated.computeIfAbsent(chunk,key -> original.clone())[index(edit.pos)] = forward ? edit.after : edit.before;
         }
-        for (EntityEdit edit : entities) edit.check(player,forward);
         Set<Chunk> dirty = new LinkedHashSet<>();
-        int painted = 0, touched = 0;
+        int touched = 0;
         try {
-            for (BiomeEdit edit : biomes) {
-                Chunk chunk = world.getChunk(edit.pos);
-                chunk.getBiomeArray()[index(edit.pos)] = forward ? edit.after : edit.before;
+            updated.forEach((chunk,ids) -> {
                 dirty.add(chunk);
-                painted++;
-            }
+                BiomeColumns.install(chunk,ids);
+            });
             for (EntityEdit edit : entities) { edit.write(world,forward); touched++; }
         } catch (RuntimeException failed) {
             for (int i=touched-1; i>=0; i--) entities.get(i).write(world,!forward);
-            for (int i=0; i<painted; i++) {
-                BiomeEdit edit = biomes.get(i);
-                world.getChunk(edit.pos).getBiomeArray()[index(edit.pos)] = previousBiomes[i];
-            }
+            for (Chunk chunk : dirty) BiomeColumns.install(chunk,originals.get(chunk));
             throw failed;
         } finally {
             for (Chunk chunk : dirty) {
@@ -83,8 +86,8 @@ final class BrushWorldChanges {
 
     private static final class BiomeEdit {
         final BlockPos pos;
-        final byte before, after;
-        BiomeEdit(BlockPos pos, byte before, byte after) { this.pos=pos; this.before=before; this.after=after; }
+        final int before, after;
+        BiomeEdit(BlockPos pos, int before, int after) { this.pos=pos; this.before=before; this.after=after; }
     }
 
     private static final class EntityEdit {

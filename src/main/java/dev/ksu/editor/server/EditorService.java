@@ -27,6 +27,7 @@ public final class EditorService {
                 EditorChannel.presence(observer,data);
         }
     }
+    private final Deque<UUID> waiting = new ArrayDeque<>();
     private long sequence;
 
     public void receivePart(EntityPlayerMP player, EditTransfer part) {
@@ -90,6 +91,7 @@ public final class EditorService {
         if (r.action == EditRequest.Action.CLOSE) {
             s.uploads.clear();
             s.chunks.clear();
+            cancelLoad(s);
             s.structures.draft = null;
             s.active = false;
             s.view = null;
@@ -104,6 +106,11 @@ public final class EditorService {
             return;
         }
 
+        if (s.loading != null) { send(player,s,Result.BUSY,s.id,0); return; }
+        execute(player,s,r,false);
+    }
+
+    private void execute(EntityPlayerMP player,Session s,EditRequest r,boolean resumed) {
         try {
             if (r.action == EditRequest.Action.STRUCTURE && r.operation == StructureAction.CANCEL) {
                 s.structures.require(r.stage);
@@ -119,9 +126,9 @@ public final class EditorService {
                 return;
             }
             long tick = player.getServerWorld().getTotalWorldTime();
-            if (tick < s.nextEdit) throw new EditFailure(Result.BUSY);
+            if (!resumed && tick < s.nextEdit) throw new EditFailure(Result.BUSY);
             long delay = ServerRules.current().get(Limits.COOLDOWN);
-            s.nextEdit = tick + Math.min(delay, Long.MAX_VALUE - tick);
+            if (!resumed) s.nextEdit = tick + Math.min(delay, Long.MAX_VALUE - tick);
             if (r.action == EditRequest.Action.FILL) {
                 ChangeSet changes = SelectionFill.plan(player,s.selection,r);
                 if (changes.size() > 0) s.apply(player,changes);
@@ -151,8 +158,8 @@ public final class EditorService {
                 if (s.selection == null) throw new EditFailure(Result.NO_SELECTION);
                 if (r.action == EditRequest.Action.RESIZE && r.face == null) throw new EditFailure(Result.INVALID);
                 Box resized = r.action == EditRequest.Action.CENTER ? s.selection.centeredAt(r.a) : s.selection.resizeFace(r.face, r.faceOffset);
-                ChangeSet.checkLocation(player, resized.min);
-                ChangeSet.checkLocation(player, resized.max);
+                ChangeSet.checkRange(player, resized.min);
+                ChangeSet.checkRange(player, resized.max);
                 if (resized.exceedsVolume(ServerRules.current().get(Limits.VOLUME))) throw new EditFailure(Result.LIMIT);
                 s.selection = resized;
                 send(player, s, Result.SELECTED, s.id, 0);
@@ -160,10 +167,10 @@ public final class EditorService {
             }
             if (r.settings == null) throw new EditFailure(Result.INVALID);
             if (!r.settings.allowedBy(ServerRules.current())) throw new EditFailure(Result.LIMIT);
-            ChangeSet.checkLocation(player, r.a);
             Tool tool = r.settings.tool;
-            if (tool.twoPoints) ChangeSet.checkLocation(player, r.b);
             if (tool == Tool.SELECT) {
+                ChangeSet.checkRange(player,r.a);
+                ChangeSet.checkRange(player,r.b);
                 Box selection = BrushShape.of(r.settings).selection(r.a, r.b);
                 if (selection.exceedsVolume(ServerRules.current().get(Limits.VOLUME))) throw new EditFailure(Result.LIMIT);
                 s.selection = selection;
@@ -171,13 +178,66 @@ public final class EditorService {
                 send(player, s, Result.SELECTED, s.id, 0);
                 return;
             }
+            ChangeSet.checkLocation(player,r.a);
+            if (tool.twoPoints) ChangeSet.checkLocation(player,r.b);
             ChangeSet changes = tool.brush ? brush(player,s,r) : EditOperations.plan(player, s.selection, r);
             if (changes.size() == 0) throw new EditFailure(Result.NO_CHANGE);
             s.apply(player, changes);
             s.action(tool.brush ? BrushOptions.operation(tool).key()+"."+r.settings.get(BrushOptions.operation(tool)) : tool.key(),r.a);
             send(player, s, changes.size() == 0 ? Result.NO_CHANGE : Result.CHANGED, s.id, changes.size());
+        } catch (EditChunks.Missing missing) {
+            if (s.loading == null) s.loading = new EditChunks(player.getServerWorld(),r);
+            Box batch = null;
+            if (r.action == EditRequest.Action.FILL || r.action == EditRequest.Action.STRUCTURE &&
+                    (r.operation.usesSource() || r.operation == StructureAction.COPY || r.operation == StructureAction.EXPORT))
+                batch = s.selection;
+            if (r.action == EditRequest.Action.STRUCTURE && r.operation == StructureAction.CONFIRM) {
+                StructureSession.Draft draft = s.structures.draft;
+                if (draft.source != null && draft.source.contains(missing.position)) batch = draft.source;
+                else if (draft.kind != StructureAction.DELETE && draft.original.skippedCount() == 0 && r.includeAir) {
+                    int[] size = r.orientation.dimensions(draft.original.width,draft.original.height,draft.original.length);
+                    batch = new Box(r.a,r.a.add(size[0]-1,size[1]-1,size[2]-1));
+                }
+            }
+            if (batch != null && batch.volume.shape != BrushShape.CUBE) batch = null;
+            s.loading.need(missing.position,batch);
+            waiting.addLast(s.player);
+            return;
         } catch (EditFailure e) {
             send(player,s,e.reason,s.id,0,null,e.pos);
+        }
+        cancelLoad(s);
+    }
+
+    private void cancelLoad(Session s) {
+        if (s.loading == null) return;
+        s.loading.close();
+        s.loading = null;
+        waiting.remove(s.player);
+    }
+
+    private void advanceLoad() {
+        UUID id = waiting.pollFirst();
+        if (id == null) return;
+        Session s = sessions.get(id);
+        if (s == null || s.loading == null) return;
+        EntityPlayerMP player = net.minecraftforge.fml.common.FMLCommonHandler.instance().getMinecraftServerInstance().getPlayerList().getPlayerByUUID(id);
+        if (player == null || !s.active || player.dimension != s.dimension || !player.isEntityAlive() || !AccessList.allows(player)) {
+            discard(id);
+            if (player != null) send(player,null,Result.CLOSED,s.id,0);
+            return;
+        }
+        try {
+            if (!s.loading.advance(pos -> ChangeSet.checkRange(player,pos))) { waiting.addLast(id); return; }
+            execute(player,s,s.loading.request,true);
+            if (!waiting.contains(id)) cancelLoad(s);
+        } catch (EditFailure failed) {
+            cancelLoad(s);
+            send(player,s,failed.reason,s.id,0,null,failed.pos);
+        } catch (RuntimeException failed) {
+            cancelLoad(s);
+            net.minecraftforge.fml.common.FMLLog.log.error("Could not finish a deferred editor operation",failed);
+            send(player,s,Result.INVALID,s.id,0);
         }
     }
 
@@ -194,7 +254,7 @@ public final class EditorService {
         try {
             BrushPlan plan = BrushPlanner.plan(player.getServerWorld(),session.selection,r,ServerRules.current(),
                     session.assets,pos -> ChangeSet.checkLocation(player,pos));
-            ChangeSet edit = new ChangeSet(BrushOptions.sculpts(r.settings) && r.mask != Mask.OFF);
+            ChangeSet edit = new ChangeSet();
             plan.blocks.forEach((pos,cell) -> {
                 if (cell.fromStructure) edit.put(player,pos,new BlockSnapshot(cell.state,cell.tile));
                 else edit.add(player,null,pos,cell.state);
@@ -299,12 +359,13 @@ public final class EditorService {
 
     private Session discard(UUID id) {
         Session s = sessions.remove(id);
-        if (s != null) { s.uploads.clear(); s.chunks.clear(); broadcast(new EditorPresence(id,s.dimension,null,null,null)); }
+        if (s != null) { cancelLoad(s); s.uploads.clear(); s.chunks.clear(); broadcast(new EditorPresence(id,s.dimension,null,null,null)); }
         return s;
     }
 
     @SubscribeEvent public void tick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
+        advanceLoad();
         for (Session s : sessions.values()) {
             if (!s.active) continue;
             s.chunks.tick();
@@ -340,9 +401,10 @@ public final class EditorService {
         if (e.getEntityLiving() instanceof EntityPlayerMP) revoke((EntityPlayerMP) e.getEntityLiving());
     }
 
-    public void reset() { observers.clear(); for (Session s : sessions.values()) s.uploads.clear(); sessions.clear(); }
+    public void reset() { observers.clear(); for (Session s : sessions.values()) { cancelLoad(s); s.uploads.clear(); } waiting.clear(); sessions.clear(); }
 
     private static final class Session {
+        EditChunks loading;
         long id, resumeToken;
         boolean active = true;
         final int dimension;

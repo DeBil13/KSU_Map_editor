@@ -48,13 +48,17 @@ final class ChangeSet {
         omitted.clear();
     }
 
-    static void checkLocation(EntityPlayerMP player, BlockPos pos) {
+    static void checkRange(EntityPlayerMP player, BlockPos pos) {
         WorldServer world = player.getServerWorld();
         double reach = ServerRules.reach();
         if (pos.getY() < 0 || pos.getY() >= world.getHeight() || !world.getWorldBorder().contains(pos)
                 || (reach > 0 && player.getDistanceSqToCenter(pos) > reach * reach))
             throw new EditFailure(Result.RANGE);
-        if (!world.isBlockLoaded(pos, false)) throw new EditFailure(Result.UNLOADED);
+    }
+
+    static void checkLocation(EntityPlayerMP player, BlockPos pos) {
+        checkRange(player,pos);
+        if (!player.getServerWorld().isBlockLoaded(pos,false)) throw new EditChunks.Missing(pos);
     }
 
     void add(EntityPlayerMP player, Box clip, BlockPos pos, IBlockState after) {
@@ -104,11 +108,6 @@ final class ChangeSet {
     int size() { return changes.size() + (brushChanges == null ? 0 : brushChanges.size()); }
 
     private boolean recorded;
-    private final boolean quiet;
-
-    ChangeSet() { this(false); }
-    ChangeSet(boolean quiet) { this.quiet = quiet; }
-
     void apply(EntityPlayerMP player, boolean forward) {
         prune();
         while (!tryApply(player,forward)) prune();
@@ -135,19 +134,19 @@ final class ChangeSet {
         }
         if (!omitted.isEmpty()) return false;
 
+        if (brushChanges != null) brushChanges.check(player,forward);
         Change current = null;
         boolean writing = false;
         try {
-            BlockRestore batch = recorded || quiet ? new BlockRestore(player) : null;
+            BlockRestore batch = new BlockRestore(player);
             for (Change c : changes) {
                 current = c;
                 writing = true;
                 BlockSnapshot desired = forward ? c.after : c.before;
-                if (batch == null) desired.write(player,c.pos);
-                else batch.state(c.pos,desired);
+                batch.state(c.pos,desired);
             }
             current = null;
-            if (batch != null) batch.finish();
+            batch.finish();
             List<BlockSnapshot> settled = null;
             if (!recorded) {
                 settled = new ArrayList<>(changes.size());
