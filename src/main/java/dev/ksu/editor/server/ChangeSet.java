@@ -1,5 +1,7 @@
 package dev.ksu.editor.server;
 
+import dev.ksu.editor.EditorLog;
+
 import dev.ksu.editor.network.EditorReply.Result;
 import dev.ksu.editor.tool.Box;
 import dev.ksu.editor.tool.Limits;
@@ -164,6 +166,7 @@ final class ChangeSet {
             return true;
         } catch (RuntimeException failure) {
             if (writing) {
+                EditorLog.critical("history","Rolling back a failed world edit at "+(current == null ? "finalization" : current.pos),failure);
                 BlockRestore rollback = new BlockRestore(player);
                 for (int i=0; i<changes.size(); i++) rollback.state(changes.get(i).pos,originals.get(i));
                 rollback.finish();

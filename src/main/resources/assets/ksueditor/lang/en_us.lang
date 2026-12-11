@@ -461,3 +461,7 @@ ksu.param.smooth_effect.basins=Raise depressions
 ksu.param.smooth_effect.transport=Downhill transport
 ksu.param.smooth_effect.drainage=Erosion and deposition
 ksu.desc.coat=Replace occupied blocks throughout a volume or on its exposed surface.
+ksu.param.level_mode=Flatten mode
+ksu.param.level_mode.tip=Choose how many layers to change per stroke.
+ksu.param.level_mode.layered=Layered
+ksu.param.level_mode.instant=Instant

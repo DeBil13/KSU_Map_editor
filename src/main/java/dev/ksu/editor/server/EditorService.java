@@ -1,5 +1,7 @@
 package dev.ksu.editor.server;
 
+import dev.ksu.editor.EditorLog;
+
 import dev.ksu.editor.tool.shape.BrushShape;
 import dev.ksu.editor.network.*;
 import io.netty.buffer.ByteBuf;
@@ -111,6 +113,8 @@ public final class EditorService {
     }
 
     private void execute(EntityPlayerMP player,Session s,EditRequest r,boolean resumed) {
+        if (EditorLog.debugEnabled()) EditorLog.debug("execution/"+r.operationName(),
+                (resumed ? "Resumed " : "Started ")+r.action+(r.dab == null ? "" : r.dab.heldRepeat ? " repeat" : " press")+" player="+s.player+" target="+r.a);
         try {
             if (r.action == EditRequest.Action.STRUCTURE && r.operation == StructureAction.CANCEL) {
                 s.structures.require(r.stage);
@@ -126,7 +130,7 @@ public final class EditorService {
                 return;
             }
             long tick = player.getServerWorld().getTotalWorldTime();
-            if (!resumed && tick < s.nextEdit) throw new EditFailure(Result.BUSY);
+            if (!resumed && !r.isBrushPress() && tick < s.nextEdit) throw new EditFailure(Result.BUSY);
             long delay = ServerRules.current().get(Limits.COOLDOWN);
             if (!resumed) s.nextEdit = tick + Math.min(delay, Long.MAX_VALUE - tick);
             if (r.action == EditRequest.Action.FILL) {
@@ -205,6 +209,9 @@ public final class EditorService {
             return;
         } catch (EditFailure e) {
             send(player,s,e.reason,s.id,0,null,e.pos);
+        } catch (RuntimeException unexpected) {
+            EditorLog.critical("execution/"+r.operationName(),"Unexpected failure applying "+r.action+" for "+s.player,unexpected);
+            send(player,s,Result.INVALID,s.id,0);
         }
         cancelLoad(s);
     }
@@ -236,7 +243,7 @@ public final class EditorService {
             send(player,s,failed.reason,s.id,0,null,failed.pos);
         } catch (RuntimeException failed) {
             cancelLoad(s);
-            net.minecraftforge.fml.common.FMLLog.log.error("Could not finish a deferred editor operation",failed);
+            EditorLog.critical("execution","Could not finish a deferred editor operation",failed);
             send(player,s,Result.INVALID,s.id,0);
         }
     }
@@ -332,6 +339,14 @@ public final class EditorService {
 
     private void send(EntityPlayerMP player, Session s, Result result, long token, int count, StructureData data,
                       net.minecraft.util.math.BlockPos failureAt,int skipped) {
+        switch (result) {
+            case INVALID: case LIMIT: case RANGE: case PROTECTED: case CONFLICT: case BLOCK_DATA:
+            case WRITE_FAILED: case MEMORY: case DENIED:
+                EditorLog.warning("execution",result+" player="+player.getUniqueID()+" session="+token+" at="+failureAt,null);
+                break;
+            default:
+                if (EditorLog.debugEnabled()) EditorLog.debug("execution",result+" player="+player.getUniqueID()+" session="+token+" count="+count);
+        }
         EditorReply reply = new EditorReply(result, token, player.dimension);
         reply.skipped = skipped;
         reply.failureAt = failureAt;

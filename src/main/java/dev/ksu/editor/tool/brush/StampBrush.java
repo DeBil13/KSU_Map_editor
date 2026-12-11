@@ -45,7 +45,7 @@ final class StampBrush {
                 z += spacing;
                 if (z > endZ) { z = firstZ; x += spacing; }
                 b.read(p);
-                if (entire || d <= b.footprint.radius) site(p,d);
+                if (entire || d <= b.footprint.boundary) site(p,d);
                 return true;
             }
         };

@@ -40,6 +40,24 @@ public class EditorPreferencesTest {
         gameDirectory.set(null, previousDirectory);
     }
 
+    @Test public void overlappingPressesTrackTheirOwnSeedsAndWaitForEveryReply() {
+        Bootstrap.register();
+        dev.ksu.editor.network.EditorReply open = new dev.ksu.editor.network.EditorReply(
+                dev.ksu.editor.network.EditorReply.Result.OPENED,1,0);
+        EditorModel model = new EditorModel(open,new EditorPreferences(new File(temp.getRoot(),"presses.cfg")));
+        model.tool = Tool.BRUSH;
+        BrushWorkspace b = model.brush;
+        net.minecraft.util.math.BlockPos pos = net.minecraft.util.math.BlockPos.ORIGIN;
+        dev.ksu.editor.tool.brush.BrushDab first = b.request(model,pos,null,true).dab;
+        dev.ksu.editor.tool.brush.BrushDab second = b.request(model,pos,null,true).dab;
+        assertNotEquals(first.seed,second.seed);
+        assertNotNull(first.upload);
+        assertNull(second.upload);
+        assertTrue(b.reply(dev.ksu.editor.network.EditorReply.Result.BUSY));
+        assertFalse(b.reply(dev.ksu.editor.network.EditorReply.Result.CHANGED));
+        assertNotNull(b.request(model,pos,null,true).dab.upload);
+    }
+
     @Test public void restoresTheActiveToolMaskAndWeightedVariantsOnlyInTheirOwnProfile() throws Exception {
         Bootstrap.register();
         dev.ksu.editor.network.EditorReply open = new dev.ksu.editor.network.EditorReply(

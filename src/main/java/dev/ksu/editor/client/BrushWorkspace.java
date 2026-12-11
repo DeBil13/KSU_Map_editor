@@ -25,6 +25,8 @@ final class BrushWorkspace {
     BlockPos pivot;
     StructureData clipboard;
     long revision, seed;
+    private int outstanding;
+    private boolean batchFailed;
     private long uploaded = -1, submitted = -1;
 
     BrushWorkspace(long seed) { this.seed = seed; }
@@ -86,6 +88,8 @@ final class BrushWorkspace {
         revision++;
     }
 
+    boolean hasPendingStroke() { return outstanding > 0; }
+
     EditRequest request(EditorModel model, BlockPos target, EnumFacing face, boolean send) {
         EditRequest r = new EditRequest(EditRequest.Action.APPLY,model.token);
         r.a = r.b = target;
@@ -101,8 +105,11 @@ final class BrushWorkspace {
         r.dab.revision = revision * 3 + group;
         r.dab.pivot = pivot;
         if (send) {
+            boolean needsUpload = r.dab.revision != (outstanding == 0 ? uploaded : submitted);
+            outstanding++;
+            seed = BrushNoise.mix(seed+1);
             submitted = r.dab.revision;
-            if (uploaded != submitted) {
+            if (needsUpload) {
                 if (group == 1) r.dab.upload = new BrushAssets(assets.materials,java.util.Collections.emptyList());
                 else if (group == 2) r.dab.upload = new BrushAssets(java.util.Collections.emptyList(),assets.stamps);
                 else r.dab.upload = BrushAssets.EMPTY;
@@ -111,12 +118,19 @@ final class BrushWorkspace {
         return r;
     }
 
-    void reply(EditorReply.Result result) {
-        if (submitted < 0) return;
-        if (result == EditorReply.Result.CHANGED || result == EditorReply.Result.NO_CHANGE) {
-            uploaded = submitted;
-            seed = BrushNoise.mix(seed+1);
-        } else if (result == EditorReply.Result.STALE) uploaded = -1;
-        submitted = -1;
+    boolean reply(EditorReply.Result result) {
+        if (result == EditorReply.Result.OPENED) {
+            outstanding = 0;
+            batchFailed = false;
+            submitted = uploaded = -1;
+        }
+        if (outstanding == 0) return false;
+        if (result != EditorReply.Result.CHANGED && result != EditorReply.Result.NO_CHANGE) batchFailed = true;
+        if (--outstanding == 0) {
+            uploaded = batchFailed ? -1 : submitted;
+            submitted = -1;
+            batchFailed = false;
+        }
+        return outstanding > 0;
     }
 }

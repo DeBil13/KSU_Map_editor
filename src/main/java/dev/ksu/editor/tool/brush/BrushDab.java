@@ -8,13 +8,14 @@ import net.minecraft.util.math.BlockPos;
 /** Per-gesture values. An unchanged palette or schematic collection is referenced by revision. */
 public final class BrushDab {
     public long seed, revision;
+    public boolean heldRepeat;
     public BrushAssets upload;
     public EnumFacing face = EnumFacing.UP;
     public BlockPos pivot;
     public int biome = 1;
 
     public void write(ByteBuf buf) {
-        buf.writeLong(seed).writeLong(revision).writeByte(face.getIndex()).writeInt(biome).writeBoolean(pivot != null);
+        buf.writeLong(seed).writeLong(revision).writeByte(face.getIndex()).writeInt(biome).writeBoolean(heldRepeat).writeBoolean(pivot != null);
         if (pivot != null) buf.writeLong(pivot.toLong());
         buf.writeBoolean(upload != null);
         if (upload != null) upload.write(buf);
@@ -28,6 +29,7 @@ public final class BrushDab {
         if (index >= EnumFacing.VALUES.length || dab.revision < 0) throw new IllegalArgumentException("brush header");
         dab.face = EnumFacing.VALUES[index];
         dab.biome = buf.readInt();
+        dab.heldRepeat = buf.readBoolean();
         if (buf.readBoolean()) dab.pivot = BlockPos.fromLong(buf.readLong());
         if (buf.readBoolean()) {
             int start = buf.readerIndex();

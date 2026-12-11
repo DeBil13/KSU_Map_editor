@@ -43,6 +43,7 @@ public final class BrushPlanner {
     private final long mirrorX, mirrorY, mirrorZ;
     final int axes;
     private long work;
+    private long levelCellBudget = Long.MAX_VALUE;
     private final IBlockState paintMaterial;
     private final boolean preview, maskedTerrain, fillOnly;
     private BooleanSupplier next;
@@ -155,6 +156,11 @@ public final class BrushPlanner {
         if (settings.get(STRENGTH) == 0) return;
         if (settings.tool != Tool.SCULPT && settings.get(MIN_SLOPE) > settings.get(MAX_SLOPE)) throw new IllegalArgumentException("slope range");
         if (usesPalette(settings) && assets.paintsNothing()) return;
+        if (!preview && instantLevel(settings)) {
+            // The height of each column is known only after sampling the terrain.
+            Runtime vm = Runtime.getRuntime();
+            levelCellBudget = (vm.maxMemory() - (vm.totalMemory() - vm.freeMemory())) / (3L * 512);
+        }
         if (!preview && (settings.tool == Tool.SCULPT || usesPalette(settings) || mode.equals("erase") || mode.equals("tree"))) {
             double cells = region.candidateCells(axes == 0 ? clip : null);
             if (cells == 0) return;
@@ -306,6 +312,7 @@ public final class BrushPlanner {
         if (oriented == before && (!exact || sameTile(dest,tile))) plan.block(dest,null);
         else plan.block(dest,new BrushPlan.Cell(oriented,tile,exact));
         plan.checkSize(limits);
+        if (plan.blocks.size() > levelCellBudget) throw new InsufficientMemory();
     }
 
     private boolean sameTile(BlockPos pos, NBTTagCompound expected) {
@@ -342,7 +349,7 @@ public final class BrushPlanner {
                 if (!inGroup(entity,group)) continue;
                 BlockPos at = new BlockPos(entity.posX,entity.posY,entity.posZ);
                 if (clip != null && !clip.contains(at)) continue;
-                if (footprint.distance((long)at.getX()-center.getX(),(long)at.getZ()-center.getZ()) > footprint.radius) continue;
+                if (footprint.distance((long)at.getX()-center.getX(),(long)at.getZ()-center.getZ()) > footprint.boundary) continue;
                 BlockPos original = reflect(at,bits);
                 if (original == null || !region.contains(original) || !hit(original,region.distance(original))
                         || EntityList.getKey(entity) == null) continue;

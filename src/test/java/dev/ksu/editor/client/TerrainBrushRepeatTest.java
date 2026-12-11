@@ -5,7 +5,7 @@ import static org.junit.Assert.*;
 
 public class TerrainBrushRepeatTest {
     @Test public void heldBrushStartsSlowlyAndNeverRepeatsFasterThanFourDabsPerSecond() {
-        TerrainBrushRepeat repeat = new TerrainBrushRepeat(0);
+        TerrainBrushRepeat repeat = new TerrainBrushRepeat(0,0);
         repeat.start(100);
         repeat.accepted(); // Acknowledgement for the initial click.
         long millis = 100;
@@ -26,22 +26,22 @@ public class TerrainBrushRepeatTest {
         assertTrue(repeat.due(millis + 450));
     }
 
-    @Test public void releasingAndClickingCannotBypassTheLastDab() {
-        TerrainBrushRepeat repeat = new TerrainBrushRepeat(0);
-        assertTrue(repeat.allowPress(100));
+    @Test public void aNewPressStartsItsOwnHoldIntervalAndReleaseCancelsLateReplies() {
+        TerrainBrushRepeat repeat = new TerrainBrushRepeat(0,170);
         repeat.start(100);
         repeat.stop();
-        assertFalse(repeat.allowPress(200));
-        assertFalse(repeat.due(449));
-        assertTrue(repeat.due(450));
-        repeat.sent(450);
+        repeat.start(110);
+        assertFalse(repeat.due(279));
+        assertTrue(repeat.due(280));
+        repeat.sent(280);
         repeat.stop();
-        assertFalse(repeat.allowPress(799));
-        assertTrue(repeat.allowPress(800));
+        repeat.accepted();
+        repeat.busy(300);
+        assertFalse(repeat.due(1000));
     }
 
     @Test public void retriesKeepTheirStageAndTheServerCanRequireLongerIntervals() {
-        TerrainBrushRepeat repeat = new TerrainBrushRepeat(1);
+        TerrainBrushRepeat repeat = new TerrainBrushRepeat(1,0);
         repeat.start(0);
         repeat.sent(450);
         repeat.busy(452);
@@ -52,7 +52,7 @@ public class TerrainBrushRepeatTest {
         assertFalse(repeat.due(1251));
         assertTrue(repeat.due(1252));
 
-        TerrainBrushRepeat limited = new TerrainBrushRepeat(12);
+        TerrainBrushRepeat limited = new TerrainBrushRepeat(12,0);
         limited.start(1000);
         assertFalse(limited.due(1599));
         assertTrue(limited.due(1600));

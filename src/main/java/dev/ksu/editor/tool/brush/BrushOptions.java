@@ -10,6 +10,13 @@ import static dev.ksu.editor.tool.ToolParameters.*;
 public final class BrushOptions {
     public static final Choice MODE = new Choice("brush_mode", "paint", "paint", "raise", "lower", "smooth",
             "level", "biome", "stamp", "scatter", "entities", "tree", "erase");
+    public static final Choice LEVEL_MODE = new Choice("level_mode","layered","layered","instant") {
+        @Override public boolean visible(ToolSettings s) { return mode(s,"level"); }
+    };
+    public static boolean instantLevel(ToolSettings s) {
+        return mode(s,"level") && s.get(LEVEL_MODE).equals("instant");
+    }
+
     public static final Choice DIRECTION = new Choice("terrain_direction","vertical","vertical","normal") {
         @Override public boolean visible(ToolSettings s) { return (mode(s,"raise") || mode(s,"lower")) && !thawing(s); }
     };
@@ -52,7 +59,7 @@ public final class BrushOptions {
     public static final Toggle SELECTION_SCOPE = new Toggle("scatter_selection", false) {
         @Override public boolean visible(ToolSettings settings) { return mode(settings, "scatter"); }
     };
-    public static final ToolParameter<?>[] OPTIONS = {MODE, DIRECTION, LOWER_EFFECT, SMOOTH_EFFECT, TREE, TREE_SPREAD, FACE_ANCHOR, PAINT_ON_BLOCKS, STRENGTH, FORM, STEP, SMOOTHING, HEIGHT_SOURCE, HEIGHT,
+    public static final ToolParameter<?>[] OPTIONS = {MODE, DIRECTION, LOWER_EFFECT, SMOOTH_EFFECT, TREE, TREE_SPREAD, FACE_ANCHOR, PAINT_ON_BLOCKS, STRENGTH, FORM, STEP, SMOOTHING, LEVEL_MODE, HEIGHT_SOURCE, HEIGHT,
             FEATHER, MIN_SLOPE, MAX_SLOPE, MIRROR, ENTITY_GROUP, SPACING, SELECTION_SCOPE, INCLUDE_AIR, FILL_ONLY};
 
     public static Choice operation(Tool tool) { return tool == Tool.COAT ? CoatingBrush.MODE : tool == Tool.SCULPT ? SculptBrush.MODE : MODE; }

@@ -9,11 +9,14 @@ import net.minecraft.util.math.BlockPos;
 public final class BrushFootprint {
     final int radius;
     final String form;
+    final double boundary;
     final boolean square, flat;
 
     public BrushFootprint(String form, int radius) {
         this.form = form;
         this.radius = radius;
+        // Count voxel centers inside the sphere inscribed in its (2r + 1)-block box.
+        boundary = form.equals("sphere") ? radius + 0.5 : radius;
         square = form.equals("square") || form.equals("cube");
         flat = form.equals("square") || form.equals("circle");
     }
@@ -25,7 +28,7 @@ public final class BrushFootprint {
     int depth(double distance) {
         if (flat) return 1;
         if (form.equals("cone")) return layers(Math.max(0, radius - distance));
-        if (form.equals("sphere")) return layers(Math.sqrt(Math.max(0, (double)radius * radius - Math.rint(distance * distance))));
+        if (form.equals("sphere")) return layers(Math.sqrt(Math.max(0, boundary * boundary - Math.rint(distance * distance))));
         return layers(radius);
     }
 
@@ -53,7 +56,7 @@ public final class BrushFootprint {
         if (u0 > u1 || v0 > v1) return () -> false;
         if (!square) {
             double nearest = v0 > 0 ? v0 : v1 < 0 ? -v1 : 0;
-            long span = (long)Math.sqrt((double)radius*radius - nearest*nearest);
+            long span = (long)Math.sqrt(boundary*boundary - nearest*nearest);
             u0 = Math.max(u0,-span); u1 = Math.min(u1,span);
         }
         final long firstU = u0, lastU = u1, firstV = v0, lastV = v1;
@@ -64,7 +67,7 @@ public final class BrushFootprint {
             public boolean getAsBoolean() {
                 if (du > lastU) return false;
                 if (newRow) {
-                    long span = square ? radius : (long)Math.sqrt((double)radius*radius - (double)du*du);
+                    long span = square ? radius : (long)Math.sqrt(boundary*boundary - (double)du*du);
                     dv = Math.max(firstV,-span);
                     end = Math.min(lastV,span);
                     newRow = false;
