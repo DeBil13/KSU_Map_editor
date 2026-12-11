@@ -2,6 +2,7 @@ package dev.ksu.editor.server;
 
 import dev.ksu.editor.tool.Limits;
 import dev.ksu.editor.tool.BlockPolicy;
+import dev.ksu.editor.tool.BlockRoutes;
 import java.util.Arrays;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -66,7 +67,32 @@ public final class ServerRules {
         String mode = config.getProperty("mode", "blacklist").trim();
         if (!mode.equals("blacklist") && !mode.equals("whitelist"))
             throw new IllegalArgumentException(path + ": expected blacklist or whitelist");
-        return new BlockPolicy(mode.equals("whitelist"), Arrays.asList(config.getProperty(mode, "").split(",")));
+        if (!config.containsKey("routes.version") && config.stringPropertyNames().stream().noneMatch(k -> k.startsWith("route.")))
+            installRoutes(path,config);
+        return new BlockPolicy(mode.equals("whitelist"), Arrays.asList(config.getProperty(mode, "").split(",")),
+                BlockRoutes.parse(config));
+    }
+
+    // Upgrade old files once, preserving the administrator's lists, whitespace and comments.
+    private static void installRoutes(Path path, Properties config) throws IOException {
+        StringBuilder section = new StringBuilder("\n\n");
+        try (InputStream in = ServerRules.class.getResourceAsStream("/ksu-editor-blocks.properties")) {
+            if (in == null) throw new FileNotFoundException(path.toString());
+            BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+            boolean routes = false;
+            for (String line; (line = reader.readLine()) != null;) {
+                if (line.startsWith("routes.version=")) routes = true;
+                if (routes) section.append(line).append('\n');
+            }
+            if (!routes) throw new IOException("Block configuration has no route template");
+        }
+        config.load(new StringReader(section.toString()));
+        Path tmp = Files.createTempFile(path.toAbsolutePath().getParent(), "ksu-blocks-", ".tmp");
+        try {
+            Files.copy(path,tmp,StandardCopyOption.REPLACE_EXISTING);
+            Files.write(tmp,section.toString().getBytes(StandardCharsets.UTF_8),StandardOpenOption.APPEND);
+            Files.move(tmp,path,StandardCopyOption.REPLACE_EXISTING);
+        } finally { Files.deleteIfExists(tmp); }
     }
 
     private static void install(Path path, File legacy) throws IOException {

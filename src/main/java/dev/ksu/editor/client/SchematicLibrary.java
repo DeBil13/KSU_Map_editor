@@ -1,5 +1,6 @@
 package dev.ksu.editor.client;
 
+import dev.ksu.editor.EditorLog;
 import dev.ksu.editor.structure.SchematicIO;
 import dev.ksu.editor.structure.SchematicImport;
 import dev.ksu.editor.structure.LitematicIO;
@@ -8,7 +9,6 @@ import dev.ksu.editor.structure.StructureData;
 import java.io.*;
 import java.nio.file.*;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -56,9 +56,14 @@ final class SchematicLibrary {
         if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw new SchematicIO.Problem("missing");
         if (limits.exceeds(Limits.FILE_BYTES, Files.size(path))) throw new SchematicIO.Problem("size");
         try (InputStream in = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
-            if (path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(LITEMATIC))
-                return LitematicIO.read(in,blocksOnly,limits);
-            return new SchematicImport(SchematicIO.read(in,blocksOnly,limits), Collections.emptyMap());
+            boolean lite = path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(LITEMATIC);
+            SchematicImport result = lite ? LitematicIO.read(in,blocksOnly,limits) : SchematicIO.readImport(in,blocksOnly,limits);
+            if (EditorLog.debugEnabled()) EditorLog.debug("import","Read " + path.getFileName()
+                    + ", blocksOnly=" + blocksOnly + ", unresolved IDs=" + result.missing.size());
+            return result;
+        } catch (IOException failure) {
+            EditorLog.warning("import","Failed to import " + path.getFileName(),failure);
+            throw failure;
         }
     }
 

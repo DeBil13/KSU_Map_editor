@@ -13,10 +13,16 @@ import net.minecraft.item.Item;
 /** Registry names survive changes to a modpack's numeric block IDs. */
 public final class BlockPolicy {
     public static final BlockPolicy DEFAULT = new BlockPolicy(false, Collections.emptyList());
+    public final BlockRoutes routes;
     private final boolean whitelist;
     private final Set<String> entries;
 
     public BlockPolicy(boolean whitelist, Collection<String> names) {
+        this(whitelist,names,BlockRoutes.EMPTY);
+    }
+
+    public BlockPolicy(boolean whitelist, Collection<String> names, BlockRoutes routes) {
+        this.routes = routes;
         this.whitelist = whitelist;
         Set<String> parsed = new LinkedHashSet<>();
         for (String raw : names) {
@@ -57,6 +63,7 @@ public final class BlockPolicy {
         packet.writeBoolean(whitelist);
         packet.writeVarInt(entries.size());
         for (String name : entries) packet.writeString(name);
+        routes.write(packet);
     }
 
     static BlockPolicy read(ByteBuf buf) {
@@ -66,6 +73,6 @@ public final class BlockPolicy {
         if (count < 0 || count > packet.readableBytes()) throw new IllegalArgumentException("block policy count");
         List<String> names = new ArrayList<>();
         for (int i = 0; i < count; i++) names.add(packet.readString(32767));
-        return new BlockPolicy(whitelist, names);
+        return new BlockPolicy(whitelist, names, BlockRoutes.read(packet));
     }
 }

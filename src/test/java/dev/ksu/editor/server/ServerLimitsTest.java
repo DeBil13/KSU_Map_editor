@@ -18,6 +18,48 @@ import static dev.ksu.editor.tool.ToolParameters.*;
 public class ServerLimitsTest {
     @Rule public final TemporaryFolder temp = new TemporaryFolder();
 
+    @Test public void existingBlockConfigIsSeededOnlyOnceAndAllDefaultsSurviveTheWire() throws Exception {
+        net.minecraft.init.Bootstrap.register();
+        File legacy = new File(temp.getRoot(), "ksueditor.cfg");
+        Path policy = temp.getRoot().toPath().resolve("ksu-editor-blocks.properties");
+        String original = "# custom rules\nmode=blacklist\nblacklist=minecraft:bedrock";
+        Files.write(policy,original.getBytes(StandardCharsets.UTF_8));
+        try {
+            ServerRules.load(legacy);
+            assertFalse(ServerRules.current().blocks.allows(net.minecraft.init.Blocks.BEDROCK));
+            String installed = new String(Files.readAllBytes(policy),StandardCharsets.UTF_8);
+            assertTrue(installed.startsWith(original));
+            Properties config = new Properties();
+            config.load(new java.io.StringReader(installed));
+            ByteBuf buf = Unpooled.buffer();
+            try {
+                ServerRules.current().write(buf);
+                BlockRoutes routes = Limits.read(buf).blocks.routes;
+                assertEquals(0,buf.readableBytes());
+                Set<String> sources = new HashSet<>();
+                for (String key : config.stringPropertyNames()) {
+                    if (!key.startsWith("route.")) continue;
+                    String rule = config.getProperty(key);
+                    String source = rule.split(" -> ")[0].split("@")[0];
+                    assertTrue(source, sources.add(source));
+                    BlockRoutes.Target target = routes.get(new net.minecraft.util.ResourceLocation(source),Integer.MAX_VALUE);
+                    assertNotNull(rule,target);
+                    assertNotNull(rule,target.resolve());
+                }
+                assertTrue(sources.contains("minecraft:red_wool"));
+                assertFalse(sources.contains("minecraft:deepslate"));
+            } finally { buf.release(); }
+            String empty = original + "\nroutes.version=1\n";
+            Files.write(policy,empty.getBytes(StandardCharsets.UTF_8));
+            ServerRules.load(legacy);
+            assertEquals(empty,new String(Files.readAllBytes(policy),StandardCharsets.UTF_8));
+            assertNull(ServerRules.current().blocks.routes.get(new net.minecraft.util.ResourceLocation("minecraft:red_wool"),0));
+        } finally {
+            Files.delete(policy);
+            ServerRules.load(legacy);
+        }
+    }
+
     @Test public void serverSelectsTheConfiguredBlockListAndDistributesIt() throws Exception {
         net.minecraft.init.Bootstrap.register();
         File legacy = new File(temp.getRoot(), "ksueditor.cfg");

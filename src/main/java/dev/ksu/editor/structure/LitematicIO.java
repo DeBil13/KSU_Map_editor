@@ -1,6 +1,7 @@
 package dev.ksu.editor.structure;
 
 import dev.ksu.editor.tool.Limits;
+import dev.ksu.editor.tool.BlockRoutes;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Field;
@@ -22,6 +23,7 @@ public final class LitematicIO {
         try {
             NBTTagCompound root = SchematicIO.readRoot(input,limits);
             int version = root.getInteger("Version");
+            int dataVersion = Math.max(0,root.getInteger("MinecraftDataVersion"));
             if (version < 1 || version > 7) throw new Problem("liteVersion");
             NBTTagCompound entries = root.getCompoundTag("Regions");
             if (entries.isEmpty()) throw new Problem("format");
@@ -46,7 +48,7 @@ public final class LitematicIO {
             skipped.set(0,volume);
             Map<Integer,NBTTagCompound> tiles = new HashMap<>();
             Map<String,Long> missing = new TreeMap<>();
-            for (Region region : regions) region.copy(min,w,l,version,blocksOnly,codes,skipped,tiles,missing);
+            for (Region region : regions) region.copy(min,w,l,version,dataVersion,blocksOnly,limits.blocks.routes,codes,skipped,tiles,missing);
             return new SchematicImport(new StructureData(w,h,l,codes,skipped,tiles),missing);
         } catch (Problem problem) {
             throw problem;
@@ -116,7 +118,7 @@ public final class LitematicIO {
             return slot;
         }
 
-        void copy(long[] origin,int w,int l,int version,boolean blocksOnly,int[] codes,BitSet skipped,
+        void copy(long[] origin,int w,int l,int version,int dataVersion,boolean blocksOnly,BlockRoutes routes,int[] codes,BitSet skipped,
                   Map<Integer,NBTTagCompound> tiles,Map<String,Long> missing) throws Problem {
             if (!compounds(tag,"Entities").isEmpty() && !blocksOnly) throw new Problem("entities");
             int length = palette.tagCount();
@@ -126,7 +128,7 @@ public final class LitematicIO {
             boolean[] hasTile = new boolean[length];
             for (int i=0; i<length; i++) {
                 NBTTagCompound entry = palette.getCompoundTagAt(i);
-                IBlockState state = resolve(entry);
+                IBlockState state = resolve(entry,routes,dataVersion);
                 if (state == null) absent[i] = entry.getString("Name");
                 else {
                     states[i] = StructureData.encode(state);
@@ -167,23 +169,40 @@ public final class LitematicIO {
         }
     }
 
-    private static IBlockState resolve(NBTTagCompound entry) throws Problem {
+    private static IBlockState resolve(NBTTagCompound entry,BlockRoutes routes,int dataVersion) throws Problem {
         if (!entry.hasKey("Name",8) || entry.getString("Name").isEmpty()) throw new Problem("format");
         ResourceLocation key = new ResourceLocation(entry.getString("Name"));
-        if (!Block.REGISTRY.containsKey(key)) return null;
-        Block block = Block.REGISTRY.getObject(key);
-        IBlockState state = block.getDefaultState();
+        BlockRoutes.Target route = routes.get(key,dataVersion);
+        if (route == null && !Block.REGISTRY.containsKey(key)) return null;
+        IBlockState state = route == null ? Block.REGISTRY.getObject(key).getDefaultState() : route.resolve();
+        if (state == null) return null;
+        Block block = state.getBlock();
         if (entry.hasKey("Properties") && !entry.hasKey("Properties",10)) throw new Problem("format");
         NBTTagCompound props = entry.getCompoundTag("Properties");
         for (String name : props.getKeySet()) {
             if (!props.hasKey(name,8)) throw new Problem("format");
+            String value = props.getString(name);
             IProperty<?> property = block.getBlockState().getProperty(name);
+            if (route != null) {
+                // Flattened slabs and leaves use different property names in modern palettes.
+                if (property == null && name.equals("type") && (value.equals("top") || value.equals("bottom")))
+                    property = block.getBlockState().getProperty("half");
+                if (property == null && block.getBlockState().getProperty("decayable") != null) {
+                    if (name.equals("distance")) continue;
+                    if (name.equals("persistent") && (value.equals("true") || value.equals("false"))) {
+                        property = block.getBlockState().getProperty("decayable");
+                        value = Boolean.toString(!Boolean.parseBoolean(value));
+                    }
+                }
+                // The legacy all-bark variant is encoded by axis=none.
+                if (name.equals("axis") && property != null && "none".equals(state.getValue(property).toString())) continue;
+            }
             if (property == null) {
                 // A dry modern state can represent the same block in a pre-waterlogging world.
-                if ("waterlogged".equals(name) && "false".equals(props.getString(name))) continue;
+                if ("waterlogged".equals(name) && "false".equals(value)) continue;
                 return null;
             }
-            state = apply(state,property,props.getString(name));
+            state = apply(state,property,value);
             if (state == null) return null;
         }
         return state;

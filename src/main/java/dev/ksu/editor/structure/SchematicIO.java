@@ -2,8 +2,8 @@ package dev.ksu.editor.structure;
 
 import com.google.common.io.ByteStreams;
 import dev.ksu.editor.tool.Limits;
+import dev.ksu.editor.tool.BlockRoutes;
 import java.io.*;
-import java.util.Arrays;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
@@ -34,6 +34,12 @@ public final class SchematicIO {
     }
 
     public static StructureData read(InputStream file, boolean blocksOnly, Limits limits) throws IOException {
+        SchematicImport result = readImport(file,blocksOnly,limits);
+        if (!result.missing.isEmpty()) throw new Problem("unknown");
+        return result.data;
+    }
+
+    public static SchematicImport readImport(InputStream file, boolean blocksOnly, Limits limits) throws IOException {
         try {
             NBTTagCompound tag = readRoot(file, limits);
             if (tag.hasKey("Materials") && !"Alpha".equals(tag.getString("Materials"))) throw new Problem("format");
@@ -53,14 +59,25 @@ public final class SchematicIO {
             if (ids.length != n || data.length != n || tag.hasKey("AddBlocks") && (add.length < (n + 1L) / 2
                     || add.length > n / 2 + 1)) throw new Problem("format");
 
-            int[] remap = new int[4096];
-            Arrays.fill(remap, -1);
+            String[] sources = new String[4096];
+            int[] codesById = new int[sources.length];
+            boolean[] fixedMeta = new boolean[sources.length];
+            Map<String,Long> missing = new HashMap<>();
             NBTTagCompound names = tag.getCompoundTag("SchematicaMapping");
             for (String name : names.getKeySet()) {
                 int original = names.getShort(name) & 65535;
-                if (original >= remap.length || remap[original] != -1) throw new Problem("format");
+                if (original >= sources.length || sources[original] != null) throw new Problem("format");
+                sources[original] = name;
                 ResourceLocation key = new ResourceLocation(name);
-                remap[original] = Block.REGISTRY.containsKey(key) ? Block.getIdFromBlock(Block.REGISTRY.getObject(key)) : -2;
+                BlockRoutes.Target route = limits.blocks.routes.get(key,0);
+                if (route != null) {
+                    IBlockState target = route.resolve();
+                    codesById[original] = target == null ? -1 : StructureData.encode(target);
+                    fixedMeta[original] = true;
+                } else {
+                    codesById[original] = Block.REGISTRY.containsKey(key)
+                            ? Block.getIdFromBlock(Block.REGISTRY.getObject(key)) << 4 : -1;
+                }
             }
             if (tag.hasKey("KSUSkipped") && !tag.hasKey("KSUSkipped", 7)) throw new Problem("format");
             byte[] skipMask = tag.getByteArray("KSUSkipped");
@@ -84,20 +101,29 @@ public final class SchematicIO {
                 if (skipped.get(i)) continue;
                 int id = ids[i] & 255;
                 if (add.length != 0) id |= ((add[i >> 1] >> ((i & 1) * 4)) & 15) << 8;
-                if (remap[id] == -2) throw new Problem("unknown");
-                if (remap[id] >= 0) id = remap[id];
                 if ((data[i] & 255) > 15) throw new Problem("format");
-                codes[i] = (id << 4) | data[i];
-                IBlockState state;
-                try { state = StructureData.decode(codes[i]); }
-                catch (RuntimeException unknown) { throw new Problem("unknown"); }
+                int base = sources[id] == null ? id << 4 : codesById[id];
+                codes[i] = fixedMeta[id] ? base : base | data[i];
+                IBlockState state = null;
+                if (base >= 0) {
+                    try { state = StructureData.decode(codes[i]); }
+                    catch (RuntimeException unknown) { /* Review unavailable named variants below. */ }
+                }
+                if (state == null) {
+                    if (sources[id] == null) throw new Problem("unknown");
+                    missing.merge(sources[id],1L,Long::sum);
+                    skipped.set(i);
+                    saved.remove(i);
+                    codes[i] = 0;
+                    continue;
+                }
                 if (saved.containsKey(i) && !state.getBlock().hasTileEntity(state)) throw new Problem("format");
                 if (blocksOnly && state.getBlock().hasTileEntity(state)) {
                     skipped.set(i);
                     codes[i] = 0;
                 }
             }
-            return new StructureData(x, y, z, codes, skipped, saved);
+            return new SchematicImport(new StructureData(x, y, z, codes, skipped, saved),missing);
         } catch (Problem problem) {
             throw problem;
         } catch (IOException | RuntimeException malformed) {
