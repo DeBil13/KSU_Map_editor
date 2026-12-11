@@ -15,6 +15,8 @@ public final class AccessList extends WorldSavedData {
     private static final String KEY = "ksueditor_access";
     private final Set<UUID> members = new HashSet<>();
 
+    private final Set<UUID> lanGuests = new HashSet<>();
+
     public AccessList(String name) { super(name); }
 
     static AccessList get(MinecraftServer server) {
@@ -28,7 +30,25 @@ public final class AccessList extends WorldSavedData {
     }
 
     static boolean allows(EntityPlayerMP player) {
-        return get(player.getServer()).members.contains(player.getUniqueID());
+        MinecraftServer server = player.getServer();
+        AccessList list = get(server);
+        UUID profile = player.getGameProfile().getId();
+        if (!server.isDedicatedServer() && !player.connection.netManager.isLocalChannel())
+            return list.lanGuests.contains(profile);
+        return list.members.contains(profile);
+    }
+
+    void set(MinecraftServer server, UUID id, boolean grant) {
+        if (!server.isDedicatedServer()) {
+            EntityPlayerMP target = server.getPlayerList().getPlayerByUUID(id);
+            if (target == null || !target.connection.netManager.isLocalChannel()) {
+                if (grant ? lanGuests.add(id) : lanGuests.remove(id)) markDirty();
+                if (!grant) set(id,false);
+                return;
+            }
+            if (!grant && lanGuests.remove(id)) markDirty();
+        }
+        set(id,grant);
     }
 
     void set(UUID id, boolean grant) {
@@ -36,22 +56,32 @@ public final class AccessList extends WorldSavedData {
     }
 
     @Override public void readFromNBT(NBTTagCompound root) {
-        members.clear();
-        NBTTagList entries = root.getTagList("players", Constants.NBT.TAG_COMPOUND);
+        read(root,"players",members);
+        read(root,"lanGuests",lanGuests);
+    }
+
+    private static void read(NBTTagCompound root,String key,Set<UUID> ids) {
+        ids.clear();
+        NBTTagList entries = root.getTagList(key, Constants.NBT.TAG_COMPOUND);
         for (int i = 0; i < entries.tagCount(); i++) {
             NBTTagCompound entry = entries.getCompoundTagAt(i);
-            if (entry.hasUniqueId("id")) members.add(entry.getUniqueId("id"));
+            if (entry.hasUniqueId("id")) ids.add(entry.getUniqueId("id"));
         }
     }
 
     @Override public NBTTagCompound writeToNBT(NBTTagCompound root) {
+        write(root,"players",members);
+        write(root,"lanGuests",lanGuests);
+        return root;
+    }
+
+    private static void write(NBTTagCompound root,String key,Set<UUID> ids) {
         NBTTagList entries = new NBTTagList();
-        for (UUID id : members) {
+        for (UUID id : ids) {
             NBTTagCompound entry = new NBTTagCompound();
             entry.setUniqueId("id", id);
             entries.appendTag(entry);
         }
-        root.setTag("players", entries);
-        return root;
+        root.setTag(key, entries);
     }
 }

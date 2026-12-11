@@ -31,16 +31,20 @@ final class CameraChunks {
         world = player.getServerWorld();
     }
 
-    void target(BlockPos pos, int distance) {
+    BlockPos camera() { return eye == null ? player.getPosition() : eye; }
+
+    boolean target(BlockPos pos, int distance) {
         if (distance >= 2 && distance <= 32 && pos.getY() >= 0 && pos.getY() <= 255
                 && world.getWorldBorder().contains(pos) && inReach(pos)) {
             eye = pos;
             requested = distance;
+            return true;
         }
+        return false;
     }
 
     private boolean inReach(BlockPos pos) {
-        int reach = ServerRules.reach();
+        long reach = ServerRules.reach();
         // The client quantizes the eye to whole blocks.
         return reach == 0 || player.getDistanceSq(pos) <= (reach + 2.0) * (reach + 2.0);
     }

@@ -2,6 +2,7 @@ package dev.ksu.editor.client;
 
 import dev.ksu.editor.CommonProxy;
 import dev.ksu.editor.network.*;
+import io.netty.buffer.ByteBuf;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.INetHandler;
 import net.minecraft.util.MovementInput;
@@ -15,9 +16,37 @@ import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
 public final class ClientProxy extends CommonProxy {
-    private INetHandler opening;
+    private INetHandler opening, workspaceConnection;
+    private EditorModel workspace;
+    private net.minecraft.world.World workspaceWorld;
+    private final EditTransfer.Inbox downloads = new EditTransfer.Inbox();
+
+    private void forgetWorkspace() {
+        downloads.clear();
+        workspace = null;
+        workspaceConnection = null;
+        workspaceWorld = null;
+    }
+
+    private net.minecraft.world.World observing;
+    @SubscribeEvent public void observe(TickEvent.ClientTickEvent e) {
+        if (e.phase != TickEvent.Phase.END) return;
+        Minecraft mc=Minecraft.getMinecraft();
+        if (workspace != null && (workspaceConnection != mc.getConnection() || workspaceWorld != mc.world)) forgetWorkspace();
+        if (mc.world==null) observing=null;
+        else if (mc.world!=observing && mc.player!=null && mc.getConnection()!=null) {
+            EditorChannel.request(new EditRequest(EditRequest.Action.WATCH,0));
+            observing=mc.world;
+        }
+    }
+    private final EditorMarkers markers = new EditorMarkers();
+    @Override public void presence(INetHandler connection,EditorPresence data) {
+        Minecraft mc=Minecraft.getMinecraft();
+        mc.addScheduledTask(() -> { if (mc.getConnection()==connection) markers.receive(mc,data); });
+    }
 
     @Override public void init() {
+        PreviewConfig.load(new java.io.File(net.minecraftforge.fml.common.Loader.instance().getConfigDir(),"ksu-editor-preview.cfg"));
         EditorKeys.init();
         MinecraftForge.EVENT_BUS.register(this);
     }
@@ -38,14 +67,37 @@ public final class ClientProxy extends CommonProxy {
         }
     }
 
+    @Override public void receivePart(INetHandler connection, EditTransfer part) {
+        Minecraft mc = Minecraft.getMinecraft();
+        mc.addScheduledTask(() -> {
+            if (workspace == null || connection != mc.getConnection() || workspaceConnection != connection
+                    || part.kind != EditTransfer.Kind.REPLY || part.session != workspace.token) return;
+            ByteBuf bytes = downloads.append(part, workspace.limits);
+            if (bytes == null) return;
+            try {
+                EditorReply reply = new EditorReply();
+                reply.read(bytes, workspace.limits);
+                if (reply.session == part.session && !bytes.isReadable()) receive(connection, reply);
+            } finally { bytes.release(); }
+        });
+    }
+
     @Override public void receive(INetHandler connection, EditorReply reply) {
         Minecraft mc = Minecraft.getMinecraft();
         mc.addScheduledTask(() -> {
             if (connection != mc.getConnection() || mc.player == null) return;
-            EditorScreen screen = current();
+            EditorScreen screen = session();
             if (reply.result == EditorReply.Result.OPENED) {
                 if (opening == connection && screen == null && mc.currentScreen == null && mc.player.dimension == reply.dimension) {
-                    mc.displayGuiScreen(new EditorScreen(reply));
+                    if (workspace != null && workspaceConnection == connection && workspace.token == reply.resumeToken
+                            && workspace.dimension == reply.dimension) workspace.resume(reply);
+                    else {
+                        forgetWorkspace();
+                        workspace = new EditorModel(reply);
+                        workspaceConnection = connection;
+                        workspaceWorld = mc.world;
+                    }
+                    mc.displayGuiScreen(new EditorScreen(workspace));
                 } else if (screen == null) {
                     EditorChannel.request(new EditRequest(EditRequest.Action.CLOSE, reply.session));
                 }
@@ -53,12 +105,24 @@ public final class ClientProxy extends CommonProxy {
             } else if (reply.result == EditorReply.Result.DENIED) {
                 opening = null;
                 if (screen != null && screen.model.token == reply.session) mc.displayGuiScreen(null);
+                if (workspace != null && (reply.session == 0 || reply.session == workspace.token)) forgetWorkspace();
                 mc.player.sendStatusMessage(new TextComponentTranslation(reply.result.key()), true);
             } else if (screen != null && reply.session == screen.model.token) {
-                if (reply.result == EditorReply.Result.CLOSED || reply.dimension != mc.player.dimension) mc.displayGuiScreen(null);
+                if (reply.result == EditorReply.Result.CLOSED || reply.dimension != mc.player.dimension) {
+                    mc.displayGuiScreen(null);
+                    forgetWorkspace();
+                }
                 else screen.reply(reply);
+            } else if (workspace != null && reply.session == workspace.token) {
+                if (reply.result == EditorReply.Result.CLOSED) forgetWorkspace();
+                else workspace.accept(reply); // A copy or edit may finish just after its window closed.
             }
         });
+    }
+
+    private static EditorScreen session() {
+        net.minecraft.client.gui.GuiScreen screen = Minecraft.getMinecraft().currentScreen;
+        return screen instanceof BlockInventory.Picker ? ((BlockInventory.Picker) screen).owner() : current();
     }
 
     private static EditorScreen current() {
@@ -69,6 +133,7 @@ public final class ClientProxy extends CommonProxy {
     @SubscribeEvent public void renderWorld(RenderWorldLastEvent e) {
         EditorScreen screen = current();
         if (screen != null) screen.worldOverlay.render(screen);
+        markers.draw(Minecraft.getMinecraft(),screen != null);
     }
 
     @SubscribeEvent public void renderTick(TickEvent.RenderTickEvent e) {

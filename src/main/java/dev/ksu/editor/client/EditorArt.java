@@ -10,6 +10,11 @@ import net.minecraft.client.gui.Gui;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Item;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.ResourceLocation;
 
 /** Small replaceable sprites and native Minecraft item previews used by the desk and inventory. */
@@ -32,8 +37,21 @@ final class EditorArt extends Gui {
     }
 
     static ItemStack stack(IBlockState state) {
+        if (state == null) return ItemStack.EMPTY;
         Block block = state.getBlock();
-        return new ItemStack(block, 1, block.damageDropped(state));
+        Item item = Item.getItemFromBlock(block);
+        ItemStack byMeta = new ItemStack(item,1,item.getHasSubtypes() ? block.getMetaFromState(state) : 0);
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc != null && mc.world != null && mc.player != null) {
+            try {
+                BlockPos pos = mc.player.getPosition();
+                RayTraceResult hit = new RayTraceResult(
+                        new Vec3d(pos),EnumFacing.UP,pos);
+                ItemStack picked = block.getPickBlock(state,hit,mc.world,pos,mc.player);
+                if (!picked.isEmpty() && (BlockInventory.stateOf(picked)==state || BlockInventory.stateOf(byMeta)!=state)) return picked;
+            } catch (RuntimeException unavailable) { /* Some mod items need a tile in the world. */ }
+        }
+        return byMeta;
     }
 
     static void item(ItemStack stack, int x, int y, int size, boolean counts) {

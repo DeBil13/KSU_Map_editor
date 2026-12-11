@@ -3,6 +3,7 @@ package dev.ksu.editor.client;
 import dev.ksu.editor.tool.Tool;
 import java.util.EnumMap;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraftforge.client.settings.*;
@@ -16,6 +17,7 @@ final class EditorKeys {
     };
 
     static final KeyBinding OPEN = register("open", KeyConflictContext.UNIVERSAL, KeyModifier.NONE, Keyboard.KEY_F8);
+    static final KeyBinding CONTEXT = bind("context", Keyboard.KEY_F);
     static final KeyBinding APPLY = bind("apply", -100);
     static final KeyBinding LOOK = bind("look", -99);
     static final KeyBinding PANELS = bind("panels", Keyboard.KEY_TAB);
@@ -25,6 +27,19 @@ final class EditorKeys {
     static final KeyBinding MATERIAL = bind("material", -98);
     static final KeyBinding MASK = bind("mask", Keyboard.KEY_M);
     static final KeyBinding HEIGHT = bind("height", Keyboard.KEY_V);
+    static final KeyBinding FILL = bind("fill", Keyboard.KEY_B);
+    static final KeyBinding COPY = register("copy", IN_EDITOR, KeyModifier.CONTROL, Keyboard.KEY_C);
+    static final KeyBinding CUT = register("cut", IN_EDITOR, KeyModifier.CONTROL, Keyboard.KEY_X);
+    static final KeyBinding PASTE = register("paste", IN_EDITOR, KeyModifier.CONTROL, Keyboard.KEY_V);
+    static final KeyBinding ERASE = bind("erase", Keyboard.KEY_Q);
+    static final KeyBinding DELETE = bind("delete", Keyboard.KEY_DELETE);
+    static final KeyBinding EXTRUDE = bind("path.extrude", Keyboard.KEY_G);
+    static final KeyBinding PATH_CLOSE = bind("pen.close", Keyboard.KEY_O);
+    static final KeyBinding PATH_EXTEND = register("pen.extend", IN_EDITOR, KeyModifier.SHIFT, -100);
+    static final KeyBinding PATH_REORDER = register("path.reorder", IN_EDITOR, KeyModifier.CONTROL, -100);
+    static final KeyBinding PATH_POSITION = bind("pen.position", Keyboard.KEY_N);
+    static final KeyBinding PEN_AUTO = bind("pen.auto", Keyboard.KEY_R);
+    static final KeyBinding CONFIRM = bind("confirm", Keyboard.KEY_RETURN);
     static final KeyBinding UNDO = register("undo", IN_EDITOR, KeyModifier.CONTROL, Keyboard.KEY_Z);
     static final KeyBinding REDO = register("redo", IN_EDITOR, KeyModifier.CONTROL, Keyboard.KEY_Y);
     static final KeyBinding FORWARD = bind("forward", Keyboard.KEY_W);
@@ -38,13 +53,28 @@ final class EditorKeys {
 
     static void init() {
         for (Tool t : Tool.values()) {
-            int key = t.ordinal() < 9 ? Keyboard.KEY_1 + t.ordinal() : Keyboard.KEY_NONE;
+            int key = t == Tool.LINE ? Keyboard.KEY_5 : t == Tool.PEN ? Keyboard.KEY_6 : t == Tool.COAT ? Keyboard.KEY_4 : t == Tool.SCULPT ? Keyboard.KEY_3 : Keyboard.KEY_1 + t.ordinal();
             TOOLS.put(t, bind("tool." + t.id, key));
         }
     }
 
+    // Alt and Alt+Shift pull tangent handles from a knot even with a plain GUI apply binding.
+    static boolean penHandleGesture(int code) {
+        return code != Keyboard.KEY_NONE && code == APPLY.getKeyCode() && APPLY.getKeyModifier() == KeyModifier.NONE
+                && !GuiScreen.isCtrlKeyDown() && GuiScreen.isAltKeyDown();
+    }
+
+    static boolean coarseStep() { return KeyModifier.CONTROL.isActive(); }
+
+    static boolean lookMatches(int code) {
+        return code != Keyboard.KEY_NONE && code == LOOK.getKeyCode() && held(LOOK);
+    }
+
     static boolean held(KeyBinding key) {
-        return GameSettings.isKeyDown(key) && (key.getKeyModifier() == KeyModifier.NONE
+        int code = key.getKeyCode();
+        boolean down = code < 0 ? org.lwjgl.input.Mouse.isButtonDown(code+100) :
+                code > 0 && code < Keyboard.KEYBOARD_SIZE && Keyboard.isKeyDown(code);
+        return down && (key.getKeyModifier() == KeyModifier.NONE
                 || key.getKeyModifier().isActive(key.getKeyConflictContext()));
     }
 
