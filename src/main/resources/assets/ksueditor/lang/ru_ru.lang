@@ -461,3 +461,7 @@ ksu.param.smooth_effect.basins=Подъём низин
 ksu.param.smooth_effect.transport=Перенос по склону
 ksu.param.smooth_effect.drainage=Эрозия и осаждение
 ksu.desc.coat=Заменяет материал занятых блоков по объёму или по открытой поверхности.
+ksu.param.level_mode=Способ выравнивания
+ksu.param.level_mode.tip=Выберите, сколько слоёв меняет один мазок.
+ksu.param.level_mode.layered=Послойно
+ksu.param.level_mode.instant=Моментально

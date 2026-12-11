@@ -498,6 +498,60 @@ public class TerrainBrushTest {
         }
     }
 
+    @Test public void instantLevelAndRepeatedLayersReachTheSameHeightBeyondAFlatFootprint() {
+        for (int goal : new int[]{53,76}) {
+            EditRequest r = dab("circle","level");
+            r.settings.set(RADIUS,2);
+            r.settings.set(HEIGHT_SOURCE,FIXED);
+            r.settings.set(HEIGHT,goal);
+            r.settings.set(STEP,3);
+            int[] height = {64};
+            World world = terrain((x,z) -> height[0]);
+            r.settings.set(LEVEL_MODE,"instant");
+            BrushPlan full = plan(world,r);
+            assertEquals(13*Math.abs(goal-64),full.blocks.size());
+            BrushPlanner preview = BrushPlanner.preview(world,null,r,Limits.UNLIMITED,BrushAssets.EMPTY,false,p -> {});
+            while (preview.step()) { }
+            assertEquals(full.blocks.keySet(),preview.result().blocks.keySet());
+
+            r.settings.set(LEVEL_MODE,"layered");
+            java.util.Set<BlockPos> layers = new java.util.HashSet<>();
+            while (height[0] != goal) {
+                int dy = Integer.signum(goal-height[0])*Math.min(3,Math.abs(goal-height[0]));
+                BrushPlan layer = plan(world,r);
+                assertEquals(13*Math.abs(dy),layer.blocks.size());
+                layers.addAll(layer.blocks.keySet());
+                height[0] += dy;
+            }
+            assertEquals(full.blocks.keySet(),layers);
+            assertTrue(plan(world,r).blocks.isEmpty());
+        }
+    }
+
+    @Test public void instantLevelClipsTallColumnsAndHonorsTheSurfaceMask() {
+        EditRequest r = dab("circle","level");
+        r.settings.set(HEIGHT,100);
+        r.settings.set(LEVEL_MODE,"instant");
+        r.mask = Mask.ONLY;
+        r.maskBlocks = java.util.Collections.singleton(Mask.sample(Blocks.GRASS.getDefaultState()));
+        Box clip = new Box(HIT,HIT.east(1).up(5));
+        World floor = terrain((x,z) -> 64,p -> p.getX() == 0 ? Blocks.GRASS : Blocks.STONE);
+        BrushPlan result = BrushPlanner.plan(floor,clip,r,Limits.UNLIMITED,BrushAssets.EMPTY,p -> {});
+        assertEquals(5,result.blocks.size());
+        for (int y=1; y<=5; y++) assertTrue(result.blocks.containsKey(HIT.up(y)));
+    }
+
+    @Test public void instantLevelHonorsColumnLimitBeforeApplication() {
+        EditRequest r = dab("circle","level");
+        r.settings.set(HEIGHT,80);
+        r.settings.set(LEVEL_MODE,"instant");
+        Limits limits = new Limits(java.util.Collections.singletonMap(Limits.LEVEL_STEP,5L));
+        try {
+            BrushPlanner.plan(terrain((x,z) -> 64),null,r,limits,BrushAssets.EMPTY,p -> {});
+            fail("Expected server height limit");
+        } catch (PathTool.Rejected limit) { assertEquals(PathTool.Problem.LIMIT,limit.reason); }
+    }
+
     @Test public void excludedTerrainCannotSetTheLevelOrPullDownAnEligibleLedge() {
         World ledge = terrain((x,z) -> x == 0 ? 64 : 62,p -> p.getX() == 0 ? Blocks.STONE : Blocks.GRASS);
         EditRequest level = dab("cube","level");

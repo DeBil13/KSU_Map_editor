@@ -75,6 +75,11 @@ final class TerrainBrush {
         boolean canAdd = !brush.mode.equals("lower");
         int min = (int)Math.max(0, (long)y + brush.region.low(distance) - (canAdd ? 1 : 0));
         int max = (int)Math.min(255, (long)y + brush.region.high(distance));
+        if (brush.mode.equals("level") && FIXED.equals(brush.settings.get(HEIGHT_SOURCE))) {
+            int goal = brush.settings.get(HEIGHT);
+            min = Math.min(min,goal);
+            max = Math.max(max,goal);
+        }
         return brush.surface.height(point,min,max);
     }
 
@@ -102,8 +107,11 @@ final class TerrainBrush {
                     else cursorLevel = height(brush.request.a,0);
                 }
                 if (cursorLevel < 0) return;
-                int limit = Math.min(step,brush.limits.bound(Limits.LEVEL_STEP,255));
-                delta = clamp(cursorLevel-ground.getY(),limit);
+                delta = cursorLevel-ground.getY();
+                int limit = brush.limits.bound(Limits.LEVEL_STEP,255);
+                if (BrushOptions.instantLevel(brush.settings)) {
+                    if (Math.abs(delta) > limit) throw new dev.ksu.editor.tool.PathTool.Rejected(dev.ksu.editor.tool.PathTool.Problem.LIMIT);
+                } else delta = clamp(delta,Math.min(step,limit));
                 break;
             case "smooth":
                 delta = brush.settings.get(BrushOptions.SMOOTH_EFFECT).equals("average")
@@ -113,7 +121,7 @@ final class TerrainBrush {
         }
         for (int i=0; i<Math.abs(delta); i++) {
             BlockPos pos = delta > 0 ? ground.up(i+1) : ground.down(i);
-            if (pos.getY() < 0 || pos.getY() > 255 || !brush.region.contains(pos)) break;
+            if (pos.getY() < 0 || pos.getY() > 255 || !brush.mode.equals("level") && !brush.region.contains(pos)) break;
             IBlockState before = brush.surface.state(pos);
             if (BrushSurface.ground(before) == (delta > 0)) break;
             brush.block(pos,delta > 0 ? soil : Blocks.AIR.getDefaultState(),null,false,ground,ground);

@@ -136,6 +136,10 @@ final class BrushPreview {
             usingShell = false;
             building = false;
             hint = "ksu.brush.preview.memory";
+        } catch (dev.ksu.editor.tool.PathTool.Rejected rejected) {
+            clearScene();
+            building = false;
+            hint = rejected.reason == dev.ksu.editor.tool.PathTool.Problem.LIMIT ? "ksu.result.limit" : "ksu.result.range";
         } catch (BrushPlanner.Restricted | IllegalArgumentException unavailable) {
             clearScene();
             building = false;
