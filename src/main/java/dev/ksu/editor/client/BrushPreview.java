@@ -83,6 +83,8 @@ final class BrushPreview {
         long start = System.nanoTime(), budget = PreviewConfig.frameMillis * 1_000_000L;
         try {
             if (changed) {
+                if (!newTarget) changes.logRestart(m.tool.id,target,
+                        poll ? (mode(s,"entities") ? "entity scan" : "chunk loaded") : "tool inputs or resources");
                 changes.reset(target);
                 clearScene();
                 currentWorld = world;

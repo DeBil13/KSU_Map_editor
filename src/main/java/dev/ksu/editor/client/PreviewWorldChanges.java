@@ -1,5 +1,6 @@
 package dev.ksu.editor.client;
 
+import dev.ksu.editor.EditorLog;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
@@ -14,6 +15,16 @@ final class PreviewWorldChanges implements IWorldEventListener {
     private World world;
     private int x0,y0,z0,x1,y1,z1;
     boolean dirty;
+    private String cause;
+    private long nextLog;
+
+    void logRestart(String tool,BlockPos target,String fallback) {
+        if (!EditorLog.debugEnabled()) return;
+        long now = System.nanoTime();
+        if (now - nextLog < 0) return;
+        nextLog = now + 1_000_000_000L;
+        EditorLog.debug("preview/"+tool,"Recalculate at " + target + ", reason=" + (cause == null ? fallback : cause));
+    }
 
     void attach(World next) {
         if (world == next) return;
@@ -28,6 +39,7 @@ final class PreviewWorldChanges implements IWorldEventListener {
         y0 = y1 = anchor.getY();
         z0 = z1 = anchor.getZ();
         dirty = false;
+        cause = null;
     }
 
     void include(BlockPos p) {
@@ -44,7 +56,10 @@ final class PreviewWorldChanges implements IWorldEventListener {
         // NetHandlerPlayClient invalidates exactly the whole column after a chunk packet.
         if (ay != 0 || (by != 256 && by != 255) || (ax & 15) != 0 || (az & 15) != 0
                 || bx != ax + 15 || bz != az + 15) return;
-        if (bx >= x0-1 && ax <= x1+1 && bz >= z0-1 && az <= z1+1) dirty = true;
+        if (!dirty && bx >= x0-1 && ax <= x1+1 && bz >= z0-1 && az <= z1+1) {
+            dirty = true;
+            if (EditorLog.debugEnabled()) cause = "chunk " + (ax >> 4) + "," + (az >> 4);
+        }
     }
 
     // Lighting and render-only refreshes can continue for many frames after a large edit.
@@ -54,7 +69,10 @@ final class PreviewWorldChanges implements IWorldEventListener {
     @Override public void notifyBlockUpdate(World w,BlockPos p,IBlockState old,IBlockState next,int flags) {
         if (dirty || old == next || (old != null && old.equals(next))) return;
         if (p.getX() >= x0-1 && p.getX() <= x1+1 && p.getY() >= y0-1 && p.getY() <= y1+1
-                && p.getZ() >= z0-1 && p.getZ() <= z1+1) dirty = true;
+                && p.getZ() >= z0-1 && p.getZ() <= z1+1) {
+            dirty = true;
+            if (EditorLog.debugEnabled()) cause = "block " + p;
+        }
     }
     @Override public void playSoundToAllNearExcept(EntityPlayer p,SoundEvent s,SoundCategory c,double x,double y,double z,float v,float pitch) {}
     @Override public void playRecord(SoundEvent s,BlockPos p) {}

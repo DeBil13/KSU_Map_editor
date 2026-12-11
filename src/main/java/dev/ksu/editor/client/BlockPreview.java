@@ -75,6 +75,7 @@ final class BlockPreview {
         Object resources = mc.getBlockRendererDispatcher().getBlockModelShapes().getModelManager().getMissingModel();
         if (cached != cells || filter != mask || maskBlocks != sample || fill != material || fillOnly != airOnly
                 || mc.world != world || resources != resourceModel || (changes.dirty && !building)) {
+            if (changes.dirty && !building && cached == cells) changes.logRestart("path",anchor,"world");
             clear();
             world = mc.world;
             resourceModel = resources;
