@@ -141,6 +141,10 @@ public final class EditRequest implements IMessage {
         return settings == null ? action.name() : settings.tool.id;
     }
 
+    public boolean isBrushPress() {
+        return action == Action.APPLY && settings != null && settings.tool.brush && dab != null && !dab.heldRepeat;
+    }
+
     @Override public void fromBytes(ByteBuf buf) { read(buf, ServerRules.current()); }
 
     public void read(ByteBuf buf, Limits limits) {

@@ -90,8 +90,7 @@ final class EditorModel {
         if (submittedDraft != null && reply.result == EditorReply.Result.CHANGED) submittedDraft.clear();
         submittedDraft = null;
         submittedMaterial = null;
-        pending = false;
-        brush.reply(reply.result);
+        pending = brush.reply(reply.result);
         if (reply.data != null && (reply.result == EditorReply.Result.COPIED ||
                 reply.result == EditorReply.Result.CHANGED || reply.result == EditorReply.Result.NO_CHANGE))
             brush.clipboard = reply.data;
@@ -205,8 +204,8 @@ final class EditorModel {
     }
 
     /** Returns true for a submitted terrain dab, allowing a held button to continue the stroke. */
-    boolean click(RayTraceResult hit) {
-        if (pending) return false;
+    boolean click(RayTraceResult hit, boolean heldRepeat) {
+        if (pending && (heldRepeat || !tool.brush || placement != null || pick != Pick.NONE || !brush.hasPendingStroke())) return false;
         if (hit == null) { note("ksu.hint.miss"); return false; }
         if (placement != null) {
             if (placement.canMove()) placement.attach(hit.getBlockPos().offset(hit.sideHit),hit.sideHit);
@@ -231,7 +230,9 @@ final class EditorModel {
                 note("ksu.ui.noSelection");
                 return false;
             }
-            submit(brush.request(this, target, hit.sideHit, true));
+            EditRequest stroke = brush.request(this,target,hit.sideHit,true);
+            stroke.dab.heldRepeat = heldRepeat;
+            submit(stroke);
             return true;
         }
         if (tool == Tool.LINE && material == null) { note("ksu.result.material"); return false; }

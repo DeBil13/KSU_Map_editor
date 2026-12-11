@@ -25,6 +25,7 @@ final class EditorPreferences {
     static final int PALETTE_SIZE = 10;
     private static final double[] SPEEDS = {0.25, 0.5, 1, 2, 4, 8};
     private final Configuration config;
+    final int heldIntervalMillis;
     private final List<IBlockState> recent = new ArrayList<>();
     private final EnumMap<Tool, ToolSettings> tools = new EnumMap<>(Tool.class);
     private int speed, preferredScale;
@@ -68,6 +69,8 @@ final class EditorPreferences {
     EditorPreferences(File file, Limits limits) {
         config = new Configuration(file);
         config.load();
+        heldIntervalMillis = config.getInt("heldIntervalMillis","brush",0,0,Integer.MAX_VALUE,
+                "Delay between held brush strokes. Zero uses the accelerating repeat cadence.");
         migrateTerrainMode();
         for (Tool tool : Tool.values()) {
             ToolSettings settings = new ToolSettings(tool, limits);

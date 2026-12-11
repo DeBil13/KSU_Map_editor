@@ -23,6 +23,25 @@ public class EditRequestSettingsTest {
         assertNull(level.get(HEIGHT));
     }
 
+    @Test public void onlyDiscreteBrushPressesBypassTheServerIntervalAfterDecoding() {
+        for (Tool tool : new Tool[]{Tool.BRUSH,Tool.COAT,Tool.SCULPT}) for (boolean repeat : new boolean[]{false,true}) {
+            EditRequest request = new EditRequest(EditRequest.Action.APPLY,42);
+            request.a = request.b = net.minecraft.util.math.BlockPos.ORIGIN;
+            request.settings = new ToolSettings(tool);
+            request.dab = new BrushDab();
+            request.dab.heldRepeat = repeat;
+            PacketBuffer buf = new PacketBuffer(Unpooled.buffer());
+            try {
+                request.toBytes(buf);
+                EditRequest copy = new EditRequest();
+                copy.fromBytes(buf);
+                assertEquals(!repeat,copy.isBrushPress());
+                copy.action = EditRequest.Action.UNDO;
+                assertFalse(copy.isBrushPress());
+            } finally { buf.release(); }
+        }
+    }
+
     @Test public void serverRejectsInvalidIncompleteAndForeignParameters() {
         assertNull(brush("brush_mode", "level", "radius", "3", "height_source", FIXED, "height", ""));
         assertNull(brush("brush_mode", "level", "radius", "3", "height_source", FIXED, "height", "256"));

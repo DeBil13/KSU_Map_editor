@@ -114,7 +114,7 @@ public final class EditorService {
 
     private void execute(EntityPlayerMP player,Session s,EditRequest r,boolean resumed) {
         if (EditorLog.debugEnabled()) EditorLog.debug("execution/"+r.operationName(),
-                (resumed ? "Resumed " : "Started ")+r.action+" player="+s.player+" target="+r.a);
+                (resumed ? "Resumed " : "Started ")+r.action+(r.dab == null ? "" : r.dab.heldRepeat ? " repeat" : " press")+" player="+s.player+" target="+r.a);
         try {
             if (r.action == EditRequest.Action.STRUCTURE && r.operation == StructureAction.CANCEL) {
                 s.structures.require(r.stage);
@@ -130,7 +130,7 @@ public final class EditorService {
                 return;
             }
             long tick = player.getServerWorld().getTotalWorldTime();
-            if (!resumed && tick < s.nextEdit) throw new EditFailure(Result.BUSY);
+            if (!resumed && !r.isBrushPress() && tick < s.nextEdit) throw new EditFailure(Result.BUSY);
             long delay = ServerRules.current().get(Limits.COOLDOWN);
             if (!resumed) s.nextEdit = tick + Math.min(delay, Long.MAX_VALUE - tick);
             if (r.action == EditRequest.Action.FILL) {

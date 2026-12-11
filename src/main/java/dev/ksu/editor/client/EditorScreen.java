@@ -77,7 +77,7 @@ final class EditorScreen extends GuiScreen {
     EditorScreen(EditorModel workspace) {
         connection = Minecraft.getMinecraft().getConnection();
         model = workspace;
-        brushRepeat = new TerrainBrushRepeat(model.limits.get(Limits.COOLDOWN));
+        brushRepeat = new TerrainBrushRepeat(model.limits.get(Limits.COOLDOWN),model.preferences.heldIntervalMillis);
         worldOverlay = new WorldOverlay(model.limits);
         pathInput = new PathInput(model, worldOverlay);
         desk = new EditorDesk(model, worldOverlay, purpose -> inventoryOnRelease = purpose, this::openNumber, mode -> openDialog(mode, null));
@@ -238,7 +238,7 @@ final class EditorScreen extends GuiScreen {
     private void updateHeldBrush(long nowMillis) {
         if (!Display.isActive() || !EditorKeys.held(EditorKeys.APPLY)) brushRepeat.stop();
         if (brushRepeat.due(nowMillis) && !model.pending && worldOverlay.hover != null) {
-            if (model.click(worldOverlay.hover)) brushRepeat.sent(nowMillis);
+            if (model.click(worldOverlay.hover,true)) brushRepeat.sent(nowMillis);
             else brushRepeat.stop();
         }
     }
@@ -259,6 +259,7 @@ final class EditorScreen extends GuiScreen {
             }
             desk.showOperations();
         } else if (reply.result == EditorReply.Result.EXPORT_READY) openDialog(EditorDialog.Mode.SAVE, reply.data);
+        if (model.pending) { desk.refresh(width,height); return; }
         if (reply.result == EditorReply.Result.BUSY) brushRepeat.busy(Minecraft.getSystemTime());
         else if (reply.result == EditorReply.Result.CHANGED || reply.result == EditorReply.Result.NO_CHANGE) brushRepeat.accepted();
         else brushRepeat.stop();
@@ -440,6 +441,11 @@ final class EditorScreen extends GuiScreen {
                 height - 1 - Mouse.getEventY() * height / mc.displayHeight)) model.resize(Integer.signum(wheel));
     }
 
+    @Override public void handleKeyboardInput() throws IOException {
+        if (!Keyboard.getEventKeyState() && Keyboard.getEventKey() == EditorKeys.APPLY.getKeyCode()) brushRepeat.stop();
+        super.handleKeyboardInput();
+    }
+
     @Override protected void keyTyped(char ch, int code) {
         checkWindow();
         if (code == Keyboard.KEY_ESCAPE && worldOverlay.handles.cancel()) return;
@@ -537,10 +543,7 @@ final class EditorScreen extends GuiScreen {
             }
         }
         if (apply) {
-            boolean brushGesture = model.tool.brush && model.placement == null && model.pick == EditorModel.Pick.NONE
-                    && model.settings().ready();
-            if (brushGesture && !brushRepeat.allowPress(Minecraft.getSystemTime())) return;
-            if (model.click(hit) || brushGesture && (hit == null || model.pending)) brushRepeat.start(Minecraft.getSystemTime());
+            if (model.click(hit,false)) brushRepeat.start(Minecraft.getSystemTime());
             else brushRepeat.stop();
         } else if (model.placement != null) return;
         else if (EditorKeys.MATERIAL.isActiveAndMatches(code)) model.sample(EditorModel.Pick.MATERIAL, hit);
