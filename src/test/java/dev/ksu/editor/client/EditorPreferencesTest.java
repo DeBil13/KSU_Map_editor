@@ -179,6 +179,18 @@ public class EditorPreferencesTest {
         assertEquals(35,saved.weight);
     }
 
+    @Test public void inventoryMaskIgnoresPlacementOrientationButKeepsItemVariants() {
+        for (net.minecraft.block.Block block : new net.minecraft.block.Block[]{Blocks.VINE,Blocks.LADDER,Blocks.TORCH}) {
+            ItemStack stack = new ItemStack(block);
+            int sample = BlockInventory.maskSample(stack,BlockInventory.stateOf(stack));
+            for (net.minecraft.block.state.IBlockState placed : block.getBlockState().getValidStates())
+                assertTrue(dev.ksu.editor.tool.Mask.ONLY.accepts(placed,Collections.singleton(sample)));
+        }
+        ItemStack red = new ItemStack(Blocks.WOOL,1,14);
+        int sample = BlockInventory.maskSample(red,BlockInventory.stateOf(red));
+        assertFalse(dev.ksu.editor.tool.Mask.ONLY.accepts(Blocks.WOOL.getStateFromMeta(4),Collections.singleton(sample)));
+    }
+
     @Test public void inventoryResolvesBlockVariantsAndPlacementOnlyMetadata() {
         Bootstrap.register();
         assertSame(Blocks.PISTON.getDefaultState(), BlockInventory.stateOf(new ItemStack(Blocks.PISTON)));

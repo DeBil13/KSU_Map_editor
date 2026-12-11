@@ -103,7 +103,7 @@ final class EditorDesk {
             net.minecraft.block.state.IBlockState sample = Mask.state(id);
             mask.tile(null, EditorArt.stack(sample),
                     tr("ksu.mask.remove", EditorModel.stateName(sample)), true,
-                    () -> model.useBlock(Pick.MASK, sample));
+                    () -> model.toggleMask(id,sample));
         }
 
         if (pages > 1) mask.row((maskPage + 1) + " / " + pages, "actions/next", ItemStack.EMPTY,

@@ -153,7 +153,7 @@ final class EditorModel {
             case PIVOT: brush.pivot = hit.getBlockPos(); break;
             case BIOME:
                 int biome = Biome.getIdForBiome(Minecraft.getMinecraft().world.getBiome(hit.getBlockPos()));
-                if (biome >= 0 && biome < 255) brush.biome = biome;
+                if (dev.ksu.editor.tool.BiomeColumns.supports(biome)) brush.biome = biome;
                 else note("ksu.brush.invalidBiome");
                 break;
             case PALETTE: case MATERIAL: case MASK:
@@ -173,13 +173,7 @@ final class EditorModel {
     void useBlock(Pick kind, IBlockState state) {
         pick = Pick.NONE;
         if (kind == Pick.MASK) {
-            int id = Mask.sample(state);
-            Set<Integer> next = new LinkedHashSet<>(maskBlocks);
-            boolean added = next.add(id);
-            if (!added) next.remove(id);
-            maskBlocks = Collections.unmodifiableSet(next);
-            if (added && mask == Mask.OFF) mask = Mask.ONLY;
-            note(added ? "ksu.mask.added" : "ksu.mask.removed", state.getBlock().getLocalizedName());
+            toggleMask(Mask.sample(state),state);
         } else if (kind == Pick.MATERIAL || kind == Pick.PALETTE) {
             if (!limits.blocks.material(state)) {
                 note("ksu.result.material");
@@ -190,6 +184,16 @@ final class EditorModel {
             preferences.remember(state);
             note("ksu.picked.material", stateName(state));
         }
+    }
+
+    void toggleMask(int id,IBlockState state) {
+        pick = Pick.NONE;
+        Set<Integer> next = new LinkedHashSet<>(maskBlocks);
+        boolean added = next.add(id);
+        if (!added) next.remove(id);
+        maskBlocks = Collections.unmodifiableSet(next);
+        if (added && mask == Mask.OFF) mask = Mask.ONLY;
+        note(added ? "ksu.mask.added" : "ksu.mask.removed", state.getBlock().getLocalizedName());
     }
 
     BlockPos target(RayTraceResult hit) {

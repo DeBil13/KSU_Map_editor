@@ -47,7 +47,8 @@ final class BlockInventory {
         }
         IBlockState state = stateOf(slot.getStack());
         if (state == null) return;
-        editor.model.useBlock(purpose, state);
+        if (purpose == EditorModel.Pick.MASK) editor.model.toggleMask(maskSample(slot.getStack(),state),state);
+        else editor.model.useBlock(purpose,state);
         back();
     }
 
@@ -100,6 +101,10 @@ final class BlockInventory {
         }
         @Override public void updateScreen() { if (editor.validSession()) super.updateScreen(); else mc.displayGuiScreen(null); }
         @Override public void onGuiClosed() { super.onGuiClosed(); closed(); }
+    }
+
+    static int maskSample(ItemStack stack,IBlockState state) {
+        return stack.getHasSubtypes() ? dev.ksu.editor.tool.Mask.sample(state) : Block.getIdFromBlock(state.getBlock());
     }
 
     static IBlockState stateOf(ItemStack stack) {
