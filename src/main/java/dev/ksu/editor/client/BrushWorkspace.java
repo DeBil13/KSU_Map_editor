@@ -97,7 +97,7 @@ final class BrushWorkspace {
         r.dab.face = face == null ? EnumFacing.UP : face;
         r.dab.biome = biome;
         r.dab.seed = seed;
-        int group = BrushOptions.mode(r.settings,"paint") ? 1 : BrushOptions.stamps(r.settings) ? 2 : 0;
+        int group = BrushOptions.usesPalette(r.settings) ? 1 : BrushOptions.stamps(r.settings) ? 2 : 0;
         r.dab.revision = revision * 3 + group;
         r.dab.pivot = pivot;
         if (send) {

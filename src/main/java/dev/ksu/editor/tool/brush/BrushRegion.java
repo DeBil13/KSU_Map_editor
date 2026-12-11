@@ -20,10 +20,10 @@ public final class BrushRegion {
 
     public BrushRegion(ToolSettings settings, BlockPos target, EnumFacing hit) {
         footprint = new BrushFootprint(settings.get(form(settings.tool)), settings.get(RADIUS));
-        boolean directional = settings.tool == Tool.SCULPT || mode(settings,"tree") || mode(settings,"erase") || mode(settings,"paint") || mode(settings,"extrude") || mode(settings,"inset");
+        boolean directional = settings.tool == Tool.SCULPT || settings.tool == Tool.COAT || mode(settings,"tree") || mode(settings,"erase") || mode(settings,"paint") || alongFace(settings);
         EnumFacing face = directional ? hit : EnumFacing.UP;
         axis = face.getAxis().ordinal();
-        boolean adding = mode(settings,"grow") || mode(settings,"raise") || mode(settings,"extrude") || mode(settings,"paint") && settings.get(PAINT_ON_BLOCKS);
+        boolean adding = mode(settings,"grow") || mode(settings,"raise") || mode(settings,"paint") && settings.get(PAINT_ON_BLOCKS);
         // A single layer applied outwards occupies the adjacent cell, including a radius-zero dab.
         boolean surfaceLayer = adding && (footprint.flat || footprint.radius == 0);
         boolean faceAnchor = mode(settings, "paint") && settings.get(FACE_ANCHOR);

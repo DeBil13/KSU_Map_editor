@@ -24,7 +24,7 @@ final class BrushControls extends ClientToolControls {
     @Override void header(FloatingPanel p, EditorModel m, Consumer<EditorDialog.Mode> dialog) {
         if (m.tool == Tool.SCULPT && m.brush.page == Page.RESOURCES) m.brush.page = Page.TOOL;
         for (Page page : Page.values()) {
-            if (page == Page.RESOURCES && !BrushOptions.stamps(m.settings()) && !BrushOptions.mode(m.settings(),"paint")
+            if (page == Page.RESOURCES && !BrushOptions.stamps(m.settings()) && !BrushOptions.usesPalette(m.settings())
                     && !BrushOptions.mode(m.settings(),"biome")) continue;
             String icon = page == Page.TOOL ? "height" : page == Page.FILTERS ? "mask" : "import";
             p.tile("actions/"+icon,ItemStack.EMPTY,tr("ksu.brush.page."+page.name().toLowerCase(Locale.ROOT)),
@@ -57,7 +57,7 @@ final class BrushControls extends ClientToolControls {
         }
         boolean stamps = BrushOptions.stamps(m.settings());
         if (b.page == Page.TOOL) {
-            if (stamps || BrushOptions.mode(m.settings(),"paint") || BrushOptions.mode(m.settings(),"biome"))
+            if (stamps || BrushOptions.usesPalette(m.settings()) || BrushOptions.mode(m.settings(),"biome"))
                 p.row(tr("ksu.brush.page.resources"),"actions/import",ItemStack.EMPTY,tr("ksu.brush.page.resources"),
                         false,() -> b.page = Page.RESOURCES);
             return;

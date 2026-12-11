@@ -53,7 +53,7 @@ final class EditorKeys {
 
     static void init() {
         for (Tool t : Tool.values()) {
-            int key = t == Tool.LINE ? Keyboard.KEY_5 : t == Tool.PEN ? Keyboard.KEY_6 : t == Tool.SCULPT ? Keyboard.KEY_3 : Keyboard.KEY_1 + t.ordinal();
+            int key = t == Tool.LINE ? Keyboard.KEY_5 : t == Tool.PEN ? Keyboard.KEY_6 : t == Tool.COAT ? Keyboard.KEY_4 : t == Tool.SCULPT ? Keyboard.KEY_3 : Keyboard.KEY_1 + t.ordinal();
             TOOLS.put(t, bind("tool." + t.id, key));
         }
     }

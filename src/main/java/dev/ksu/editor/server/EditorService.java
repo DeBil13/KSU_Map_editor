@@ -248,7 +248,7 @@ public final class EditorService {
             session.assetRevision = r.dab.revision;
         }
         if (r.dab.revision != session.assetRevision) throw new EditFailure(Result.STALE);
-        if (BrushOptions.mode(r.settings,"paint") && session.assets.materials.isEmpty()
+        if (BrushOptions.usesPalette(r.settings) && session.assets.materials.isEmpty()
                 && !ServerRules.current().blocks.material(StructureData.material(r.material)))
             throw new EditFailure(Result.MATERIAL);
         try {

@@ -22,7 +22,7 @@ public final class SculptBrush {
     public static final ToolParameter.Choice MATERIAL = new ToolParameter.Choice("sculpt_material","surface","surface","active") {
         @Override public boolean visible(ToolSettings s) { return !mode(s,"carve"); }
     };
-    public static final ToolParameter<?>[] OPTIONS = {MODE,FORM,STRENGTH,FEATHER,PRESERVE,MATERIAL,MIRROR};
+    public static final ToolParameter<?>[] OPTIONS = {MODE,FORM,STRENGTH,FEATHER,PRESERVE,MATERIAL,MIRROR,dev.ksu.editor.tool.ToolParameters.FILL_ONLY};
 
     private final BrushPlanner brush;
     private final boolean polish, carve, preserve, useActive;

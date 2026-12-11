@@ -11,7 +11,7 @@ public final class ToolParameters {
         @Override public boolean visible(ToolSettings s) {
             String mode = s.get(BrushOptions.MODE);
             return !(mode.equals("paint") || mode.equals("entities") || mode.equals("stamp") || mode.equals("scatter")
-                    || mode.equals("erase") || mode.equals("tree") || mode.equals("biome") || mode.equals("melt") || mode.equals("slide"));
+                    || mode.equals("erase") || mode.equals("tree") || mode.equals("biome") || BrushOptions.thawing(s) || mode.equals("smooth") && s.get(BrushOptions.SMOOTH_EFFECT).equals("transport"));
         }
     };
     public static final IntRange DIAMETER = new IntRange("diameter", 1, 1);

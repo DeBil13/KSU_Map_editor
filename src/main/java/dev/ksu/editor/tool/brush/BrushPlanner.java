@@ -44,7 +44,7 @@ public final class BrushPlanner {
     final int axes;
     private long work;
     private final IBlockState paintMaterial;
-    private final boolean preview, maskedTerrain;
+    private final boolean preview, maskedTerrain, fillOnly;
     private BooleanSupplier next;
     private Runnable finish;
     private java.util.function.LongConsumer element;
@@ -72,6 +72,7 @@ public final class BrushPlanner {
         mode = settings.get(operation(settings.tool));
         region = new BrushRegion(settings,r.a,dab.face);
         footprint = region.footprint;
+        fillOnly = settings.tool.parameters.contains(FILL_ONLY) && !mode.equals("erase") && !mode.equals("carve") && settings.get(FILL_ONLY);
         maskedTerrain = sculpts(settings) && r.mask != Mask.OFF;
         surface = new BrushSurface(world, limits, this::read,state -> !maskedTerrain || r.mask.accepts(state,r.maskBlocks));
         String mirror = settings.get(MIRROR);
@@ -153,8 +154,8 @@ public final class BrushPlanner {
     private void generate() {
         if (settings.get(STRENGTH) == 0) return;
         if (settings.tool != Tool.SCULPT && settings.get(MIN_SLOPE) > settings.get(MAX_SLOPE)) throw new IllegalArgumentException("slope range");
-        if (mode.equals("paint") && assets.paintsNothing()) return;
-        if (!preview && (settings.tool == Tool.SCULPT || mode.equals("paint") || mode.equals("erase") || mode.equals("tree"))) {
+        if (usesPalette(settings) && assets.paintsNothing()) return;
+        if (!preview && (settings.tool == Tool.SCULPT || usesPalette(settings) || mode.equals("erase") || mode.equals("tree"))) {
             double cells = region.candidateCells(axes == 0 ? clip : null);
             if (cells == 0) return;
             Runtime vm = Runtime.getRuntime();
@@ -164,24 +165,29 @@ public final class BrushPlanner {
             double copies = 1 << Integer.bitCount(axes);
             if (cells * copies * 512 > available / 3) throw new InsufficientMemory();
         }
+        if (settings.tool == Tool.COAT) { new CoatingBrush(this).run(); return; }
         if (settings.tool == Tool.SCULPT) { new SculptBrush(this).run(); return; }
         if (mode.equals("entities")) { elements(0,0,i -> entities()); return; }
         if (mode.equals("paint") || mode.equals("erase") || mode.equals("tree")) { new PaintBrush(this).run(); return; }
         if (stamps(settings)) { next = new StampBrush(this).sites(); return; }
-        if (mode.equals("biome") && (dab.biome >= 255 || Biome.getBiome(dab.biome) == null))
+        if (mode.equals("biome") && (!dev.ksu.editor.tool.BiomeColumns.supports(dab.biome) || Biome.getBiome(dab.biome) == null))
             throw new IllegalArgumentException("biome id");
-        boolean facing = mode.equals("extrude") || mode.equals("inset");
+        boolean facing = alongFace(settings);
         TerrainBrush terrain = new TerrainBrush(this);
         next = footprint.columns(request.a, facing ? dab.face : EnumFacing.UP, clip, (point, distance) -> {
             read(point);
             if (!hit(point, distance)) return;
-            if (facing) terrain.face(point, distance);
+            if (mode.equals("biome")) {
+                // A biome belongs to the X/Z column, including empty space and covered ground.
+                int y = point.getY();
+                if (clip != null && !clip.contains(point)) y = clip.centerCell().getY();
+                biome(new BlockPos(point.getX(),y,point.getZ()));
+            } else if (facing) terrain.face(point, distance);
             else {
                 int h = terrain.height(point, distance);
                 if (h < 0) return;
                 BlockPos ground = new BlockPos(point.getX(), h, point.getZ());
-                if (mode.equals("biome")) biome(ground);
-                else terrain.column(ground, distance);
+                terrain.column(ground, distance);
             }
         });
     }
@@ -284,7 +290,7 @@ public final class BrushPlanner {
         IBlockState before = surface.state(dest);
         if (maskedTerrain && before.getBlock()!=Blocks.AIR
                 && !request.mask.accepts(before,request.maskBlocks)) return;
-        if (!mode.equals("erase") && !mode.equals("carve") && settings.get(FILL_ONLY) && !world.isAirBlock(dest)) return;
+        if (fillOnly && !world.isAirBlock(dest)) return;
         IBlockState oriented = state;
         if (bits != 0) {
             Orientation orientation = Orientation.IDENTITY;

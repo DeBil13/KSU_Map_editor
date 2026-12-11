@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.Set;
 import static dev.ksu.editor.tool.ToolParameters.*;
 import dev.ksu.editor.tool.brush.BrushOptions;
+import dev.ksu.editor.tool.brush.CoatingBrush;
 import dev.ksu.editor.tool.brush.SculptBrush;
 
 public enum Tool {
@@ -15,7 +16,8 @@ public enum Tool {
     BRUSH("brush", false, true, RADIUS, BrushOptions.OPTIONS),
     LINE("line", true, LineStroke.INSTANCE, LineStroke.OPTIONS),
     PEN("pen", false, PenStroke.INSTANCE, PenStroke.OPTIONS),
-    SCULPT("sculpt", false, true, RADIUS, SculptBrush.OPTIONS);
+    SCULPT("sculpt", false, true, RADIUS, SculptBrush.OPTIONS),
+    COAT("coat", false, true, RADIUS, CoatingBrush.OPTIONS);
 
     public final String id;
     public final PathTool path;
@@ -41,8 +43,10 @@ public enum Tool {
         List<ToolParameter<?>> fields = new ArrayList<>();
         if (wheel != null) fields.add(wheel);
         Collections.addAll(fields, rest);
-        if (!brush) fields.add(BrushShape.PARAMETER);
-        fields.add(FILL_ONLY);
+        if (!brush) {
+            fields.add(BrushShape.PARAMETER);
+            fields.add(FILL_ONLY);
+        }
         Set<String> ids = new HashSet<>();
         for (ToolParameter<?> field : fields)
             if (!ids.add(field.id)) throw new IllegalArgumentException("Duplicate parameter " + id + "." + field.id);

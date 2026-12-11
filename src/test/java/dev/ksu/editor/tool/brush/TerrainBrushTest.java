@@ -32,6 +32,7 @@ public class TerrainBrushTest {
         return new World(null,null,new WorldProviderSurface(),null,false) {
             @Override protected IChunkProvider createChunkProvider() { return null; }
             @Override protected boolean isChunkLoaded(int x, int z, boolean empty) { return true; }
+            @Override public net.minecraft.world.biome.Biome getBiome(BlockPos pos) { return net.minecraft.init.Biomes.PLAINS; }
             @Override public int getHeight() { return 256; }
             @Override public IBlockState getBlockState(BlockPos p) {
                 return (p.getY() <= height.applyAsInt(p.getX(),p.getZ()) ? solid.apply(p) : Blocks.AIR).getDefaultState();
@@ -343,14 +344,55 @@ public class TerrainBrushTest {
 
     @Test public void paintAndSculptOnlyTouchCellsOfTheDisplayedFormAtACliff() {
         World world = terrain((x,z) -> x == 2 ? 99 : x == -2 ? 62 : 64);
-        for (String form : FORM.choices) for (String operation : new String[]{"paint","raise","lower","smooth","extrude","inset"}) {
-            EditRequest r = dab(form,operation);
+        for (String form : FORM.choices) for (String operation : new String[]{"paint","raise","lower","smooth","raise.normal","lower.normal"}) {
+            EditRequest r = dab(form,operation.split("\\.")[0]);
+            if (operation.endsWith(".normal")) r.settings.set(DIRECTION,"normal");
             BrushRegion region = new BrushRegion(r.settings,HIT,r.dab.face);
             BrushPlan plan = plan(world,r);
             if (!operation.equals("smooth")) assertFalse(form+" "+operation,plan.blocks.isEmpty());
             for (BlockPos p : plan.blocks.keySet()) assertTrue(form+" "+operation+" "+p,region.contains(p));
             assertFalse(plan.blocks.containsKey(new BlockPos(2,99,0)));
         }
+    }
+
+    @Test public void coatingUsesOriginalSixSidedExposureAndMaskInPreviewAndApply() {
+        World wall = terrain((x,z) -> x <= 0 ? 90 : 30, p -> p.getZ() == 0 ? Blocks.GRASS : Blocks.STONE);
+        EditRequest r = dab("cube","paint");
+        r.settings = new ToolSettings(Tool.COAT);
+        r.settings.set(FORM,"cube");
+        r.settings.set(RADIUS,2);
+        r.mask = Mask.ONLY;
+        r.maskBlocks = java.util.Collections.singleton(Mask.sample(Blocks.GRASS.getDefaultState()));
+        for (String mode : CoatingBrush.MODE.choices) {
+            r.settings.set(CoatingBrush.MODE,mode);
+            BrushPlan server = plan(wall,r);
+            assertTrue(server.blocks.containsKey(HIT));
+            assertEquals(mode.equals("depth"),server.blocks.containsKey(HIT.west()));
+            assertFalse(server.blocks.containsKey(HIT.east()));
+            assertFalse(server.blocks.containsKey(HIT.north()));
+            BrushPlanner preview = BrushPlanner.preview(wall,null,r,Limits.UNLIMITED,BrushAssets.EMPTY,false,p -> {});
+            while (preview.step()) { }
+            assertEquals(server.blocks.keySet(),preview.result().blocks.keySet());
+        }
+    }
+
+    @Test public void biomePaintIncludesEmptyColumnsClipsSelectionAndTransmitsExtendedIds() {
+        World voidWorld = terrain((x,z) -> 0);
+        EditRequest r = dab("circle","biome");
+        r.dab.biome = net.minecraft.world.biome.Biome.getIdForBiome(net.minecraft.init.Biomes.DESERT);
+        Box selection = new Box(HIT,HIT.east(2).south(2));
+        BrushPlan plan = BrushPlanner.plan(voidWorld,selection,r,Limits.UNLIMITED,BrushAssets.EMPTY,p -> {});
+        assertEquals(9,plan.biomes.size());
+        for (BlockPos pos : plan.biomes.keySet()) assertTrue(selection.contains(pos));
+        r.mask = Mask.ONLY;
+        r.maskBlocks = java.util.Collections.singleton(Mask.sample(Blocks.STONE.getDefaultState()));
+        assertTrue(plan(voidWorld,r).biomes.isEmpty());
+        r.dab.biome = 1003;
+        io.netty.buffer.ByteBuf bytes = io.netty.buffer.Unpooled.buffer();
+        try {
+            r.dab.write(bytes);
+            assertEquals(1003,BrushDab.read(bytes,Limits.UNLIMITED).biome);
+        } finally { bytes.release(); }
     }
 
     @Test public void faceOrientationAndShapeControlTheOutlineAndActualPaintDepth() {

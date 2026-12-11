@@ -24,7 +24,7 @@ final class TerrainBrush {
         EnumFacing face = brush.dab.face;
         int depth = brush.footprint.depth(distance);
 
-        boolean outward = brush.mode.equals("extrude");
+        boolean outward = brush.mode.equals("raise");
         int search = brush.limits.bound(Limits.SEARCH, depth);
         BlockPos skin = skin(point,face,search,outward);
         if (skin == null) return;
@@ -72,7 +72,7 @@ final class TerrainBrush {
 
     int height(BlockPos point, double distance) {
         int y = brush.region.center.getY();
-        boolean canAdd = !(brush.mode.equals("lower") || brush.mode.equals("biome") || brush.mode.equals("melt"));
+        boolean canAdd = !brush.mode.equals("lower");
         int min = (int)Math.max(0, (long)y + brush.region.low(distance) - (canAdd ? 1 : 0));
         int max = (int)Math.min(255, (long)y + brush.region.high(distance));
         return brush.surface.height(point,min,max);
@@ -80,7 +80,7 @@ final class TerrainBrush {
 
     void column(BlockPos ground, double distance) {
         IBlockState soil = brush.surface.state(ground);
-        if (brush.mode.equals("melt")) {
+        if (BrushOptions.thawing(brush.settings)) {
             Material m = soil.getMaterial();
             if (m == Material.ICE || m == Material.PACKED_ICE)
                 brush.block(ground, Blocks.WATER.getDefaultState(),null,false,ground,ground);
@@ -89,7 +89,7 @@ final class TerrainBrush {
                         null,false,ground,ground);
             return;
         }
-        if (brush.mode.equals("slide")) { slide(ground,soil); return; }
+        if (brush.mode.equals("smooth") && brush.settings.get(BrushOptions.SMOOTH_EFFECT).equals("transport")) { transferDownhill(ground,soil); return; }
         int step = Math.min(256,layers(distance));
         int delta;
         switch (brush.mode) {
@@ -105,8 +105,11 @@ final class TerrainBrush {
                 int limit = Math.min(step,brush.limits.bound(Limits.LEVEL_STEP,255));
                 delta = clamp(cursorLevel-ground.getY(),limit);
                 break;
-            case "smooth": delta = clamp(smoothedHeight(ground) - ground.getY(), step); break;
-            default: delta = relief(ground,step);
+            case "smooth":
+                delta = brush.settings.get(BrushOptions.SMOOTH_EFFECT).equals("average")
+                        ? clamp(smoothedHeight(ground) - ground.getY(),step) : relief(ground,step);
+                break;
+            default: throw new IllegalStateException(brush.mode);
         }
         for (int i=0; i<Math.abs(delta); i++) {
             BlockPos pos = delta > 0 ? ground.up(i+1) : ground.down(i);
@@ -153,16 +156,13 @@ final class TerrainBrush {
             highest = Math.max(highest,neighbor);
         }
         int mean = Math.round(sum/(float)weights);
-        if (brush.mode.equals("deposit")) return Math.min(step,Math.max(0,mean-h));
-        if (brush.mode.equals("erode")) {
-            // A steep drainage edge cuts faster; a local low point receives sediment.
-            if (h-lowest > 1) return -Math.min(step,(h-lowest)/2);
-            return h == lowest && highest > h+1 ? Math.min(step,Math.max(1,mean-h)) : 0;
-        }
-        return clamp(mean-h,step);
+        if (brush.settings.get(BrushOptions.SMOOTH_EFFECT).equals("basins")) return Math.min(step,Math.max(0,mean-h));
+        // A steep drainage edge cuts faster; a local low point receives sediment.
+        if (h-lowest > 1) return -Math.min(step,(h-lowest)/2);
+        return h == lowest && highest > h+1 ? Math.min(step,Math.max(1,mean-h)) : 0;
     }
 
-    private void slide(BlockPos source, IBlockState soil) {
+    private void transferDownhill(BlockPos source, IBlockState soil) {
         if (brush.settings.get(FILL_ONLY) || soil.getBlock().hasTileEntity(soil)) return;
         BlockPos low = source;
         for (EnumFacing dir : EnumFacing.HORIZONTALS) {

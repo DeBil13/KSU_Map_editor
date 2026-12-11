@@ -88,7 +88,7 @@ final class EditorDialog extends DeskDialog {
         } else if (mode == Mode.BRUSH_BIOME) {
             files = new ArrayList<>();
             for (Biome biome : Biome.REGISTRY) {
-                if (Biome.getIdForBiome(biome) < 255) files.add(Biome.REGISTRY.getNameForObject(biome).toString());
+                if (dev.ksu.editor.tool.BiomeColumns.supports(Biome.getIdForBiome(biome))) files.add(Biome.REGISTRY.getNameForObject(biome).toString());
             }
             Collections.sort(files);
             Biome current = Biome.getBiome(model.brush.biome);

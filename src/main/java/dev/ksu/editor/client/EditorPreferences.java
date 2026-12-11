@@ -66,6 +66,7 @@ final class EditorPreferences {
     EditorPreferences(File file, Limits limits) {
         config = new Configuration(file);
         config.load();
+        migrateTerrainMode();
         for (Tool tool : Tool.values()) {
             ToolSettings settings = new ToolSettings(tool, limits);
             tools.put(tool, settings);
@@ -85,6 +86,24 @@ final class EditorPreferences {
             if (state != null && !recent.contains(state)) recent.add(state);
             if (recent.size() == PALETTE_SIZE) break;
         }
+    }
+
+    private void migrateTerrainMode() {
+        String category = "tools.brush";
+        if (!config.hasKey(category,"brush_mode")) return;
+        net.minecraftforge.common.config.Property mode = config.get(category,"brush_mode","paint");
+        String next, key, value;
+        switch (mode.getString()) {
+            case "extrude": next = "raise"; key = "terrain_direction"; value = "normal"; break;
+            case "inset": next = "lower"; key = "terrain_direction"; value = "normal"; break;
+            case "melt": next = "lower"; key = "lower_effect"; value = "thaw"; break;
+            case "slide": next = "smooth"; key = "smooth_effect"; value = "transport"; break;
+            case "erode": next = "smooth"; key = "smooth_effect"; value = "drainage"; break;
+            case "deposit": next = "smooth"; key = "smooth_effect"; value = "basins"; break;
+            default: return;
+        }
+        config.get(category,key,value).set(value);
+        mode.set(next);
     }
 
     ToolSettings settings(Tool tool) { return tools.get(tool); }
