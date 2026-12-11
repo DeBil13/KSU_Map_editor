@@ -74,7 +74,7 @@ final class BrushPreview {
         boolean poll = false;
         if (tick != now && !building) {
             tick = now;
-            poll = mode(s,"entities") || mode(s,"biome") || missingChunks.stream().anyMatch(p -> world.isBlockLoaded(p,false));
+            poll = mode(s,"entities") || missingChunks.stream().anyMatch(p -> world.isBlockLoaded(p,false));
         }
         Object resources = Minecraft.getMinecraft().getBlockRendererDispatcher().getBlockModelShapes().getModelManager().getMissingModel();
         boolean changed = s != currentSettings || newTarget || selection != m.selection || mask != m.mask || samples != m.maskBlocks

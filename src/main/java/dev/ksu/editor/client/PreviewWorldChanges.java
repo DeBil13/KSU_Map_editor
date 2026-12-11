@@ -40,14 +40,22 @@ final class PreviewWorldChanges implements IWorldEventListener {
     }
 
     @Override public void markBlockRangeForRenderUpdate(int ax,int ay,int az,int bx,int by,int bz) {
-        if (bx >= x0-1 && ax <= x1+1 && by >= y0-1 && ay <= y1+1 && bz >= z0-1 && az <= z1+1) dirty = true;
+        // Chunk.read replaces storage (including biomes) without individual block events.
+        // NetHandlerPlayClient invalidates exactly the whole column after a chunk packet.
+        if (ay != 0 || (by != 256 && by != 255) || (ax & 15) != 0 || (az & 15) != 0
+                || bx != ax + 15 || bz != az + 15) return;
+        if (bx >= x0-1 && ax <= x1+1 && bz >= z0-1 && az <= z1+1) dirty = true;
     }
 
-    @Override public void notifyLightSet(BlockPos p) {
-        markBlockRangeForRenderUpdate(p.getX(),p.getY(),p.getZ(),p.getX(),p.getY(),p.getZ());
-    }
+    // Lighting and render-only refreshes can continue for many frames after a large edit.
+    // They do not change which cells a tool will write.
+    @Override public void notifyLightSet(BlockPos p) {}
 
-    @Override public void notifyBlockUpdate(World w,BlockPos p,IBlockState old,IBlockState next,int flags) { notifyLightSet(p); }
+    @Override public void notifyBlockUpdate(World w,BlockPos p,IBlockState old,IBlockState next,int flags) {
+        if (dirty || old == next || (old != null && old.equals(next))) return;
+        if (p.getX() >= x0-1 && p.getX() <= x1+1 && p.getY() >= y0-1 && p.getY() <= y1+1
+                && p.getZ() >= z0-1 && p.getZ() <= z1+1) dirty = true;
+    }
     @Override public void playSoundToAllNearExcept(EntityPlayer p,SoundEvent s,SoundCategory c,double x,double y,double z,float v,float pitch) {}
     @Override public void playRecord(SoundEvent s,BlockPos p) {}
     @Override public void spawnParticle(int i,boolean a,double x,double y,double z,double u,double v,double w,int... args) {}

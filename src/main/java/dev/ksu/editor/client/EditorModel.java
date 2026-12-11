@@ -99,7 +99,10 @@ final class EditorModel {
             brush.clipboard = placement.original;
         if (proposedBounds && reply.result == EditorReply.Result.SELECTED) cornerOrder = proposedOrder;
         proposedBounds = false;
-        selection = reply.selection;
+        // Keep the cache key stable when a reply merely echoes the same selection.
+        if (selection == null || reply.selection == null || !selection.min.equals(reply.selection.min)
+                || !selection.max.equals(reply.selection.max) || selection.volume.shape != reply.selection.volume.shape
+                || selection.volume.axis != reply.selection.volume.axis) selection = reply.selection;
         hasClipboard = reply.clipboard;
         if (reply.result == EditorReply.Result.STAGED) {
             placement = new Placement(reply);
